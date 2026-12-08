@@ -18,7 +18,7 @@ Deno.serve(async req=>{
  if(method==="email"&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact))return json({error:"Enter a valid email address."},400);
  if(method==="text"&&!/^\+?\d{7,15}$/.test(contact.replace(/[\s().-]/g,"")))return json({error:"Enter a valid phone number."},400);
  const check=await fetch("https://steadyhandsop.com/sites/"+encodeURIComponent(site)+"/index.html",{method:"HEAD",signal:AbortSignal.timeout(7000)});if(!check.ok)return json({error:"Website preview not found."},400);
- const business=names[site]||trim(b.businessName).slice(0,160)||site;
+ const business=trim(b.businessName);if(!business||business.length>160)return json({error:"Enter a valid business name."},400);
  const key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,url=Deno.env.get("SUPABASE_URL")!;
  const ip=req.headers.get("cf-connecting-ip")||req.headers.get("x-forwarded-for")?.split(",")[0]?.trim()||"unknown";
  const hmac=await crypto.subtle.importKey("raw",new TextEncoder().encode(key),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
