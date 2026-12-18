@@ -18,6 +18,20 @@ Deno.serve(async req=>{
   const raw=await req.text();if(raw.length>2048)return json({error:"Request too large."},413);
   const body=JSON.parse(raw);const offset=Number(body?.offset??0);
   if(!Number.isSafeInteger(offset)||offset<0||offset>1000000)return json({error:"Invalid page."},400);
+  if(body.action==="agreements"){
+    const {data,error}=await db.from("portal_integration_acceptances")
+      .select("id,user_id,project_id,choice,version,disclosure,accepted_at,connected_at,disconnected_at")
+      .order("accepted_at",{ascending:false}).order("id").range(offset,offset+50);
+    if(error)return json({error:"Unable to load agreement history. Check the consent setup."},503);
+    const rows=(data||[]).slice(0,50);
+    const names=new Map<string,string>();
+    if(rows.length){
+      const lookup=await db.from("portal_website_projects").select("id,display_name").in("id",[...new Set(rows.map(r=>r.project_id))]);
+      if(lookup.error)return json({error:"Unable to load business profiles."},503);
+      for(const p of lookup.data||[])names.set(p.id,p.display_name);
+    }
+    return json({action:"agreements",rows:rows.map(r=>({...r,profile_name:names.get(r.project_id)||"Business profile"})),more:(data||[]).length>50});
+  }
   // Explicit allowlist: never select, decrypt or return encrypted_credentials.
   const {data,error}=await db.from("portal_email_connections").select("project_id,provider,email,connected_at").order("connected_at",{ascending:false}).order("project_id").order("provider").range(offset,offset+50);
   if(error)throw Error("database");
