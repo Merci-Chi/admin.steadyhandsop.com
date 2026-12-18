@@ -24,6 +24,52 @@ const unb64 = (value: string) => Uint8Array.from(atob(value), c => c.charCodeAt(
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const aad = (owner: string, id: string) => enc.encode("admin-vault-v1:" + owner + ":" + id);
 
+const MASTER_TTL_MS = 5 * 60 * 1000;
+
+async function masterKey() {
+  const pepper = unb64(need("ADMIN_VAULT_PEPPER"));
+  const master = need("ADMIN_VAULT_PASSWORD");
+  if (pepper.length !== 32 || master.length < 12 || master.length > 256) throw new Error("configuration");
+  const root = await crypto.subtle.importKey("raw", pepper, {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
+  const material = await crypto.subtle.sign("HMAC",root,enc.encode("vault-master-key-v1:" + master));
+  return crypto.subtle.importKey("raw",material,{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);
+}
+
+async function matchesMaster(password: string) {
+  const key = await masterKey();
+  const expected = await crypto.subtle.sign("HMAC",key,enc.encode("verify:" + need("ADMIN_VAULT_PASSWORD")));
+  return crypto.subtle.verify("HMAC",key,expected,enc.encode("verify:" + password));
+}
+
+const tokenPayload = (uid: string, sessionId: string, expiry: number) =>
+  enc.encode(JSON.stringify(["vault-unlock-v1",uid,sessionId,expiry]));
+
+async function mintUnlock(uid: string, sessionId: string) {
+  const expiresAt = Date.now() + MASTER_TTL_MS;
+  const signature = await crypto.subtle.sign("HMAC",await masterKey(),tokenPayload(uid,sessionId,expiresAt));
+  return {unlockToken: expiresAt + "." + b64(new Uint8Array(signature)), expiresAt};
+}
+
+async function validUnlock(token: unknown, uid: string, sessionId: string) {
+  if (typeof token !== "string" || token.length > 100) return false;
+  const parts = token.split(".");
+  if (parts.length !== 2 || !/^\d{13}$/.test(parts[0])) return false;
+  const expiry = Number(parts[0]);
+  if (expiry <= Date.now() || expiry > Date.now() + MASTER_TTL_MS) return false;
+  let signature;
+  try { signature = unb64(parts[1]); } catch { return false; }
+  if (signature.length !== 32) return false;
+  return crypto.subtle.verify("HMAC",await masterKey(),signature,tokenPayload(uid,sessionId,expiry));
+}
+
+function verifiedSessionId(jwt: string) {
+  // Only called after Auth getUser validates this same JWT.
+  try {
+    const payload = JSON.parse(atob(jwt.split(".")[1].replace(/-/g,"+").replace(/_/g,"/")));
+    return typeof payload.session_id === "string" && uuid.test(payload.session_id) ? payload.session_id : null;
+  } catch { return null; }
+}
+
 async function derive(password: string, salt: Uint8Array) {
   // Independent random server pepper plus per-entry password and random salt.
   const pepper = unb64(need("ADMIN_VAULT_PEPPER"));
@@ -45,7 +91,8 @@ Deno.serve(async (req) => {
     const db = createClient(need("SUPABASE_URL"), need("SUPABASE_SERVICE_ROLE_KEY"), {
       auth:{persistSession:false, autoRefreshToken:false},
     });
-    const {data:{user}, error:authError} = await db.auth.getUser(auth.replace(/^Bearer\s+/i, ""));
+    const jwt = auth.replace(/^Bearer\s+/i, "");
+    const {data:{user}, error:authError} = await db.auth.getUser(jwt);
     if (authError || !user) return json({error:"Sign in required."}, 401);
     if (user.email?.toLowerCase() !== OWNER_EMAIL || !user.email_confirmed_at)
       return json({error:"Access denied."}, 403);
@@ -64,6 +111,23 @@ Deno.serve(async (req) => {
     let body;
     try { body = JSON.parse(raw); } catch { return json({error:"Invalid request."},400); }
     if (!body || typeof body !== "object") return json({error:"Invalid request."},400);
+    const sessionId = verifiedSessionId(jwt);
+    if (!sessionId) return json({error:"Sign in again."},401);
+
+    if (body.action === "unlock") {
+      if (typeof body.masterPassword !== "string" || !body.masterPassword.length ||
+          body.masterPassword.length > 256) return json({error:"Enter your master password."},400);
+      const {data: reserved,error: attemptError} = await db.rpc("admin_vault_master_attempt",{p_owner:user.id});
+      if (attemptError) throw new Error("database");
+      if (reserved !== true) return json({error:"Too many unlock attempts. Wait 10 minutes."},429);
+      if (!(await matchesMaster(body.masterPassword))) return json({error:"Incorrect master password."},403);
+      return json(await mintUnlock(user.id,sessionId));
+    }
+
+    // Every other operation requires a current, account-and-session-bound unlock token.
+    if (!(await validUnlock(body.unlockToken,user.id,sessionId)))
+      return json({error:"Vault locked. Enter your master password."},423);
+
     const table = db.from("admin_secret_vault");
     if (body.action === "list") {
       const {data,error} = await table.select("id,title,created_at")

@@ -4,16 +4,22 @@
   const URL = 'https://glonbvrcudwuzjundrii.supabase.co/functions/v1/admin-secret-vault';
   const APIKEY = 'sb_publishable_VZbed_uuOXSE744UrAfHXw_z2xDdYtr';
   let active = null, mode = null, generation = 0, timer, busy = false, started = false, allowed = false;
+  let unlockToken = '', unlockEpoch = 0, unlockTimer, unlocking = false;
   const dialog = $('vaultDialog'), form = $('vaultForm');
 
   async function call(action, extra = {}) {
+    const token = unlockToken;
+    if (action !== 'unlock' && !token) throw Error('Vault locked.');
     const {data:{session}} = await window.steadyHandsCRMClient.auth.getSession();
     if (!session || session.user.email?.toLowerCase() !== EMAIL) throw Error('Sign in with the vault owner account.');
     const res = await fetch(URL,{method:'POST',cache:'no-store',headers:{
       'Content-Type':'application/json',apikey:APIKEY,Authorization:'Bearer '+session.access_token
-    },body:JSON.stringify({action,...extra})});
+    },body:JSON.stringify({action,...extra,unlockToken:token})});
     const data = await res.json().catch(()=>({}));
-    if (!res.ok) throw Error(data.error || 'Vault is not available. Check setup.');
+    if (!res.ok) {
+      if (res.status === 423 && token === unlockToken) lockVault();
+      throw Error(data.error || 'Vault is not available. Check setup.');
+    }
     return data;
   }
   function clear() {
@@ -33,16 +39,51 @@
     clear();
     if (dialog.open) dialog.close();
   }
+  function lockVault() {
+    ++unlockEpoch; unlockToken = ''; unlocking = false;
+    clearTimeout(unlockTimer); close();
+    $('vaultMaster').value = ''; $('vaultUnlock').disabled = false;
+    $('vaultList').replaceChildren(); $('vaultContent').hidden = true;
+    $('vaultLock').hidden = !allowed;
+    $('vaultNotice').textContent = allowed ? 'Vault locked. Enter your master password.' : 'Access denied.';
+  }
+  $('vaultUnlockForm').addEventListener('submit',async event=>{
+    event.preventDefault(); if (!allowed || unlocking || unlockToken) return;
+    const epoch = ++unlockEpoch;
+    const extra = {masterPassword:$('vaultMaster').value};
+    $('vaultMaster').value = '';
+    unlocking = true; $('vaultUnlock').disabled = true;
+    $('vaultNotice').textContent = 'Checking master password…';
+    try {
+      const data = await call('unlock',extra);
+      if (!allowed || epoch !== unlockEpoch || document.hidden) return;
+      if (typeof data.unlockToken !== 'string' || data.expiresAt <= Date.now()) throw Error('Unable to unlock. Check Edge Function deployment.');
+      unlockToken = data.unlockToken;
+      $('vaultLock').hidden = true;
+      unlockTimer = setTimeout(lockVault,Math.max(0,data.expiresAt - Date.now()));
+      await load();
+    } catch (error) {
+      if (epoch === unlockEpoch) {
+        if (unlockToken) lockVault();
+        $('vaultNotice').textContent = error.message;
+      }
+    } finally {
+      extra.masterPassword = '';
+      if (epoch === unlockEpoch) { unlocking = false; $('vaultUnlock').disabled = false; }
+    }
+  });
+  $('vaultLockNow').addEventListener('click',lockVault);
   function button(label, cls, click) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'client-btn '+cls; b.textContent = label;
     b.addEventListener('click',click); return b;
   }
   async function load() {
-    if (!allowed) return;
+    if (!allowed || !unlockToken) return;
+    const epoch = unlockEpoch;
     try {
       const data = await call('list');
-      if (!allowed) return;
+      if (!allowed || !unlockToken || epoch !== unlockEpoch) return;
       const list = $('vaultList'); list.replaceChildren();
       for (const row of data.rows || []) {
         const item = document.createElement('article'); item.className = 'vault-entry';
@@ -57,12 +98,13 @@
       $('vaultNotice').textContent = 'Each entry requires its own password every time it is opened.';
       $('vaultContent').hidden = false;
     } catch (error) {
-      $('vaultContent').hidden = true;
+      if (epoch !== unlockEpoch) return;
+      lockVault();
       $('vaultNotice').textContent = error.message;
     }
   }
   function open(action,row=null) {
-    if (!allowed) return;
+    if (!allowed || !unlockToken) return;
     close(); active = row; mode = action;
     const add = mode === 'add';
     $('vaultNewFields').hidden = !add;
@@ -75,7 +117,7 @@
     (add ? $('vaultName') : $('vaultPassword')).focus();
   }
   form.addEventListener('submit',async event => {
-    event.preventDefault(); if (busy || !mode || !allowed) return;
+    event.preventDefault(); if (busy || !mode || !allowed || !unlockToken) return;
     let password = $('vaultPassword').value;
     const g = generation, action = mode;
     if (action === 'add' && password !== $('vaultConfirm').value) {
@@ -110,8 +152,8 @@
   });
   dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
   dialog.addEventListener('close',()=>{if (!dialog.open) clear();});
-  document.addEventListener('visibilitychange',()=>{if (document.hidden) close();});
-  window.addEventListener('pagehide',close);
+  document.addEventListener('visibilitychange',()=>{if (document.hidden) lockVault();});
+  window.addEventListener('pagehide',lockVault);
   window.addEventListener('blur',close);
   function start() {
     if (started) return; started = true;
@@ -121,11 +163,10 @@
     allowed = true;
     window.steadyHandsCRMClient.auth.onAuthStateChange((event,session)=>{
       if (event === 'SIGNED_OUT' || session?.user?.email?.toLowerCase() !== EMAIL) {
-        allowed = false; close(); $('vaultList').replaceChildren(); $('vaultContent').hidden = true;
-        $('vaultNotice').textContent = 'Access denied.';
+        allowed = false; lockVault();
       }
     });
-    load();
+    lockVault();
   }
   if (window.steadyHandsAdminSession) start();
   else window.addEventListener('steadyhands:admin-ready',start,{once:true});

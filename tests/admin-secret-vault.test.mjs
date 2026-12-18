@@ -37,3 +37,34 @@ test('actual derivation and authenticated encryption reject wrong password or en
   await assert.rejects(crypto.subtle.decrypt(params,wrong,encrypted));
   await assert.rejects(crypto.subtle.decrypt({...params,additionalData:enc.encode('entry2')},key,encrypted));
 });
+
+test('master gate runs before listing or decrypting',()=>{
+  assert.match(src,/admin_vault_master_attempt/);
+  assert.match(src,/matchesMaster\(body.masterPassword\)/);
+  assert.ok(src.indexOf('validUnlock(body.unlockToken') < src.indexOf('const table = db.from("admin_secret_vault")'));
+  assert.match(browser,/unlockToken = ''/);
+  assert.match(browser,/visibilitychange.*lockVault/);
+  const migration=readFileSync(new URL('../sql/admin-secret-vault-master.sql',import.meta.url),'utf8');
+  assert.match(migration,/master_attempt_count < 10/);
+  assert.match(migration,/from public, anon, authenticated/);
+});
+test('master password and token checks enforce validity, expiration, account, session and rotation',async()=>{
+  const helpers=src.slice(src.indexOf('const MASTER_TTL_MS'),src.indexOf('function verifiedSessionId'))
+    .replace(/: (string|number|unknown)(?=[,)])/g,'');
+  const enc=new TextEncoder(), unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+  const b64=v=>btoa(String.fromCharCode(...v));
+  const pepper=b64(crypto.getRandomValues(new Uint8Array(32)));
+  let master='a distinct master password';
+  const need=k=>k==='ADMIN_VAULT_PEPPER'?pepper:master;
+  const {matchesMaster,mintUnlock,validUnlock}=new Function('enc','unb64','b64','need',helpers+'; return {matchesMaster,mintUnlock,validUnlock};')(enc,unb64,b64,need);
+  assert.equal(await matchesMaster(master),true);
+  assert.equal(await matchesMaster('incorrect password'),false);
+  const {unlockToken}=await mintUnlock('owner','session');
+  assert.equal(await validUnlock(unlockToken,'owner','session'),true);
+  assert.equal(await validUnlock(unlockToken,'other','session'),false);
+  assert.equal(await validUnlock(unlockToken,'owner','different'),false);
+  assert.equal(await validUnlock('0.'+unlockToken.split('.')[1],'owner','session'),false);
+  assert.equal(await validUnlock(unlockToken+'x','owner','session'),false);
+  master='rotated master password';
+  assert.equal(await validUnlock(unlockToken,'owner','session'),false);
+});
