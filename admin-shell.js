@@ -11,6 +11,7 @@
     'other-actions.html': { title:'Other Actions', active:'other-actions' },
     'training.html': { title:'Training', active:'training' },
     'clients.html': { title:'Clients', active:'clients' },
+    'secrets.html': { title:'Secrets', active:'more' },
     'merchant-integrations.html': { title:'Merchant Integrations', active:'clients' },
     'preview-access.html': { title:'Preview Access', active:'preview-access' },
     'leads.html': { title:'All Leads', active:'leads' },
@@ -105,6 +106,23 @@
       </a>
     `).join('');
   }
+
+  function syncVaultNav() {
+    const owner = window.steadyHandsAdminSession?.user?.email?.toLowerCase() === 'kiara@steadyhandsop.com';
+    document.querySelectorAll('.admin-side-nav, .admin-desktop-links').forEach(nav => {
+      const existing = nav.querySelector('a[href="secrets.html"]');
+      if (!owner) { existing?.remove(); return; }
+      if (existing) return;
+      const link = document.createElement('a');
+      link.className = 'admin-side-link' + (page === 'secrets.html' ? ' active' : '');
+      link.href = 'secrets.html';
+      if (page === 'secrets.html') link.setAttribute('aria-current','page');
+      link.innerHTML = '<i data-lucide="lock-keyhole"></i><span>Secrets</span>';
+      nav.appendChild(link);
+    });
+    window.lucide?.createIcons();
+  }
+  window.addEventListener('steadyhands:admin-ready', syncVaultNav);
 
   function developmentAlerts(){
     const client=window.steadyHandsCRMClient;
@@ -201,6 +219,7 @@
       document.body.insertBefore(rail, document.body.firstChild);
     }
     installMobileSideMenu();
+    syncVaultNav();
     developmentAlerts();
 
     if(!document.getElementById('bookingAlertStyles')){

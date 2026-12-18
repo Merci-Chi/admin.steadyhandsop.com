@@ -1,0 +1,10 @@
+# Admin Secrets vault setup
+
+This is a manually managed private vault, not a viewer for existing Supabase environment variables. Do not put real secrets, passwords, or the server pepper into GitHub or chat.
+
+1. In project `glonbvrcudwuzjundrii`, run [sql/admin-secret-vault.sql](../sql/admin-secret-vault.sql) in the SQL Editor. It binds the verified owner account ID permanently to the vault. Only the service role can access the tables or rate-limiter function.
+2. In Edge Functions > Secrets, add `ADMIN_VAULT_PEPPER` with a securely generated, base64-encoded random 32-byte value (e.g. generate locally with `openssl rand -base64 32`). Store a backup securely: changing or losing the pepper makes existing entries unreadable.
+3. Deploy the Edge Function `admin-secret-vault` from [index.ts](../supabase/functions/admin-secret-vault/index.ts). If deploying with the CLI, use `supabase functions deploy admin-secret-vault --project-ref glonbvrcudwuzjundrii`. If the gateway rejects the project's user JWTs, deploy with `--no-verify-jwt`; the function always validates the user token itself via Auth getUser before any access.
+4. Sign in as kiara@steadyhandsop.com (active ADMIN). Open Secrets in the sidebar. Add a test credential using a unique password of 12+ characters. Confirm that a wrong password fails, the right password works, hide/reopen requires a fresh password, and another admin account cannot list or reveal entries (including by calling the Edge Function directly).
+
+The vault lists titles only, encrypts stored values with AES-GCM using PBKDF2 and the server pepper, and never stores entry passwords. Reveals time out in 30 seconds and close on loss of focus. Clipboard contents remain under the operating system's control. Ten reveal/delete attempts per entry per ten-minute window are allowed, including successful attempts. Forgotten entry passwords are not recoverable. The server and the authorized browser necessarily see plaintext during save and reveal; this is not a zero-knowledge password manager. Keep production service-role credentials in their appropriate server-side configuration rather than duplicating them into the vault.
