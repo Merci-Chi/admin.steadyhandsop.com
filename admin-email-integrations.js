@@ -46,26 +46,28 @@ const headingRow=$('#emailList')?.closest('table')?.tHead?.rows[0];
 if(headingRow&&headingRow.cells.length===5){const th=document.createElement('th');th.textContent='Actions';headingRow.append(th);}
 const detailBody=$('#emailDetailBody');
 let detailGeneration=0,selectedEmail=null,tokenTimer=null,revealGeneration=0;
-function hideEmailToken(){++revealGeneration;clearTimeout(tokenTimer);const input=$('#emailAccessToken'),box=$('#emailAccessBox');if(input)input.value='';if(box)box.hidden=true;const b=$('#emailReveal');if(b&&!b.dataset.unavailable)b.disabled=false;}
-const fact=(label,value,copy=false)=>'<dt>'+esc(label)+'</dt><dd>'+esc(value??'—')+(copy&&value?' <button class="client-btn secondary" type="button" data-email-copy="'+esc(value)+'">Copy</button>':'')+'</dd>';
+function hideEmailToken(){++revealGeneration;clearTimeout(tokenTimer);const input=$('#emailAccessToken'),box=$('#emailAccessBox');if(input)input.value='';if(box)box.hidden=true;const b=$('#emailReveal');if(b&&!b.dataset.unavailable)b.disabled=false;const f=$('#emailForceRefresh');if(f)f.disabled=false;}
+const fact=(label,value,copy=false,tag='')=>'<dt>'+esc(label)+'</dt><dd'+(tag?' data-email-fact="'+esc(tag)+'"':'')+'>'+esc(value??'—')+(copy&&value?' <button class="client-btn secondary" type="button" data-email-copy="'+esc(value)+'">Copy</button>':'')+'</dd>';
 const pill=(label,tone='unknown')=>'<span class="merchant-scope-pill '+tone+'">'+esc(label)+'</span>';
 function renderEmailDetails(row,data,error){
  const c=data?.connection||row,provider=c.provider,oauth=provider==='google'||provider==='microsoft';
  const permissionRows=(data?.permissions||[]).map(p=>'<li><div><strong>'+esc(p.label)+'</strong><small>'+esc(p.scope)+'</small></div>'+pill(p.status==='saved'?'Recorded':p.status==='not-recorded'?'Not recorded':'Not verified',p.status==='saved'?'granted':p.status==='not-recorded'?'attention':'unknown')+'</li>').join('');
  const observed=Array.isArray(data?.grantedScopes)&&data.grantedScopes.length?'<details class="merchant-extra-scopes"><summary>Scopes returned by provider ('+data.grantedScopes.length+')</summary><ul>'+data.grantedScopes.map(scope=>'<li>'+esc(scope)+'</li>').join('')+'</ul></details>':'';
  const tokenExpiry=data?.tokenExpiry;
- const expired=tokenExpiry&&Date.parse(tokenExpiry)<=Date.now();
+ const expired=tokenExpiry&&Date.parse(tokenExpiry)<=Date.now()+60000;
+ const needsRefresh=expired||!data?.accessTokenSaved||!tokenExpiry;
+ const canRenew=data?.refreshTokenSaved===true;
  const oauthInfo=v=>v===true?'Saved (encrypted)':v===false?'Not saved':'Not verified';
  detailBody.innerHTML=(error?'<p role="status" class="merchant-admin-note">'+esc(error)+'</p>':'')+
  '<section class="merchant-permissions"><div class="merchant-permissions-heading"><div><h3>Email authorization</h3>'+pill('Authorization saved','granted')+'</div><button type="button" class="client-btn secondary" data-email-reload>Refresh details</button></div>'+
  '<p class="merchant-permission-message">Saved authorization is not a live mailbox health check. No email is sent by viewing these details.</p>'+
  (oauth?'<p>Permissions below come from the stored OAuth response, not a new provider check.</p>'+(permissionRows?'<ul class="merchant-permission-list">'+permissionRows+'</ul>':'<p>Saved permissions are not available yet.</p>')+observed+
- '<dl class="merchant-admin-facts">'+fact('Stored access token expires',tokenExpiry?date(tokenExpiry)+(expired?' (expired)':''):null)+'</dl>':
+ '<dl class="merchant-admin-facts">'+fact('Stored access token expires',tokenExpiry?date(tokenExpiry)+(expired?' (expired)':''):null,false,'expiry')+'</dl>':
  '<p>SMTP/IMAP settings are stored encrypted. Server logins are not re-tested here.</p>')+'</section>'+
  '<section><h3>Connection details</h3><dl class="merchant-admin-facts">'+fact('Business profile',c.profile_name)+fact('Project ID',c.project_id,true)+fact('Portal user ID',c.user_id,true)+fact('Provider',providerNames[provider]||provider)+fact('Connected mailbox',c.email,true)+fact('Connected',date(c.connected_at))+'</dl></section>'+
  (data?.mailSettings?'<section><h3>Mail server settings</h3><dl class="merchant-admin-facts">'+fact('SMTP host',data.mailSettings.smtpHost,true)+fact('SMTP port',data.mailSettings.smtpPort,true)+fact('IMAP host',data.mailSettings.imapHost,true)+fact('IMAP port',data.mailSettings.imapPort,true)+'</dl></section>':'')+
- (oauth?'<section><h3>OAuth credentials</h3><p>Credentials issued for this connected mailbox.</p><dl class="merchant-admin-facts">'+fact('Access token',oauthInfo(data?.accessTokenSaved))+fact('Refresh token',oauthInfo(data?.refreshTokenSaved))+fact('Access token expiration',tokenExpiry?date(tokenExpiry):null)+'</dl>'+
- (provider==='google'&&data?.canReveal?'<button type="button" class="client-btn secondary" id="emailReveal" '+(expired||!data?.accessTokenSaved||!tokenExpiry?'disabled data-unavailable="1"':'')+'>Reveal access token</button><div id="emailAccessBox" hidden><input id="emailAccessToken" readonly autocomplete="off" spellcheck="false" aria-label="Google access token"><div class="email-token-actions"><button type="button" class="client-btn secondary" id="emailCopyAccess">Copy token</button><button type="button" class="client-btn secondary" id="emailHideAccess">Hide</button></div></div><p id="emailTokenStatus" role="status">'+(expired?'The stored access token has expired. Use the server-side refresh flow.':'An access token is shown for up to 30 seconds. Only use it in secure server-side integrations.')+'</p>':provider==='google'&&data?'<p>Token reveal is restricted to explicitly authorized administrators.</p>':'')+
+ (oauth?'<section><h3>OAuth credentials</h3><p>Credentials issued for this connected mailbox.</p><dl class="merchant-admin-facts">'+fact('Access token',oauthInfo(data?.accessTokenSaved),false,'saved')+fact('Refresh token',oauthInfo(data?.refreshTokenSaved))+fact('Access token expiration',tokenExpiry?date(tokenExpiry):null,false,'expiry')+'</dl>'+
+ (provider==='google'&&data?.canReveal?'<button type="button" class="client-btn secondary" id="emailReveal" '+(needsRefresh&&!canRenew?'disabled data-unavailable="1"':'')+'>'+(needsRefresh?'Refresh &amp; reveal access token':'Reveal access token')+'</button>'+(canRenew&&!needsRefresh?' <button type="button" class="client-btn secondary" id="emailForceRefresh">Refresh &amp; reveal</button>':'')+'<div id="emailAccessBox" hidden><input id="emailAccessToken" readonly autocomplete="off" spellcheck="false" aria-label="Google access token"><div class="email-token-actions"><button type="button" class="client-btn secondary" id="emailCopyAccess">Copy token</button><button type="button" class="client-btn secondary" id="emailHideAccess">Hide</button></div></div><p id="emailTokenStatus" role="status">'+(needsRefresh?(canRenew?'The stored access token needs renewal. Refresh & reveal will request a fresh token from Google.':'The token needs renewal but no refresh token is saved. The client must reauthorize.'):'An access token is shown for up to 30 seconds. Use Refresh & reveal if Google rejects the saved token.')+'</p>':provider==='google'&&data?'<p>Token reveal is restricted to explicitly authorized administrators.</p>':'')+
  '<small>Refresh tokens always remain encrypted server-side. No mailbox password is returned by OAuth.</small></section>':'');
 }
 async function openEmail(project,provider){
@@ -81,18 +83,19 @@ async function openEmail(project,provider){
 $('#emailList').addEventListener('click',e=>{const row=e.target.closest('[data-email-project]');if(row)openEmail(row.dataset.emailProject,row.dataset.emailProvider);});
 $('#emailClose').onclick=()=>dialog.close();
 dialog.addEventListener('close',()=>{hideEmailToken();++detailGeneration;selectedEmail=null;detailBody.replaceChildren();});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)hideEmailToken();});window.addEventListener('pagehide',hideEmailToken);window.addEventListener('blur',hideEmailToken);
+function hideOnLeave(){const status=$('#emailTokenStatus');const wasBusy=$('#emailReveal')?.disabled&&!$('#emailReveal')?.dataset.unavailable;const wasVisible=$('#emailAccessBox')&&!$('#emailAccessBox').hidden;hideEmailToken();if(status&&(wasBusy||wasVisible))status.textContent='Token hidden because the window lost focus. Click Reveal again when ready.';}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)hideOnLeave();});window.addEventListener('pagehide',hideOnLeave);window.addEventListener('blur',hideOnLeave);
 dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
 detailBody.addEventListener('click',async e=>{
- const reveal=e.target.closest('#emailReveal');
+ const reveal=e.target.closest('#emailReveal,#emailForceRefresh');
  if(reveal&&selectedEmail){
-  if(!confirm('Reveal this mailbox’s short-lived Google access token for secure server-side use? This action is audited.'))return;
-  hideEmailToken();const g=detailGeneration,rg=++revealGeneration,selection=selectedEmail;reveal.disabled=true;
+  if(!confirm('Reveal this mailbox’s short-lived Google access token for secure server-side use? Google may renew it if needed. This action is audited.'))return;
+  hideEmailToken();const g=detailGeneration,rg=++revealGeneration,selection=selectedEmail;reveal.disabled=true;const forced=reveal.id==='emailForceRefresh'||reveal.textContent.includes('Refresh');if($('#emailReveal'))$('#emailReveal').disabled=true;if($('#emailForceRefresh'))$('#emailForceRefresh').disabled=true;$('#emailTokenStatus').textContent=forced?'Requesting a fresh token from Google…':'Retrieving the access token…';
   try{
-   const data=await call('reveal',0,{projectId:selection.project,provider:selection.provider,confirmed:true});
+   const data=await call('reveal',0,{projectId:selection.project,provider:selection.provider,confirmed:true,forceRefresh:forced});
    if(g!==detailGeneration||rg!==revealGeneration||!dialog.open||document.hidden)return;
    const remaining=Date.parse(data.expiresAt)-Date.now();if(!(remaining>0))throw Error('Access token expired.');
-   $('#emailAccessToken').value=data.accessToken;$('#emailAccessBox').hidden=false;$('#emailTokenStatus').textContent='Token temporarily visible. It will be hidden automatically.';
+   document.querySelectorAll('[data-email-fact="expiry"]').forEach(el=>el.textContent=date(data.expiresAt));document.querySelectorAll('[data-email-fact="saved"]').forEach(el=>el.textContent='Saved (encrypted)');$('#emailAccessToken').value=data.accessToken;$('#emailAccessBox').hidden=false;$('#emailTokenStatus').textContent=(data.renewed?'Fresh Google token issued. ':'Token temporarily visible. ')+'It expires '+date(data.expiresAt)+' and will be hidden automatically.';
    tokenTimer=setTimeout(()=>{hideEmailToken();const status=$('#emailTokenStatus');if(status)status.textContent='Token hidden.';},Math.min(30000,remaining));
   }catch(e){if(g===detailGeneration&&rg===revealGeneration&&dialog.open){hideEmailToken();$('#emailTokenStatus').textContent=e.message;}}
   return;
