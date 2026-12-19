@@ -27,6 +27,26 @@ async function readMetadata(project:string,provider:string,sealed:string){
  const data=await crypto.subtle.decrypt({name:"AES-GCM",iv:decode64(iv),additionalData:new TextEncoder().encode(project+":"+provider)},cryptoKey,decode64(ciphertext));
  return JSON.parse(new TextDecoder().decode(data));
 }
+
+const googleAllowedScopes=new Set(["openid","email","https://www.googleapis.com/auth/userinfo.email","https://www.googleapis.com/auth/gmail.send"]);
+function acceptableGoogleScopes(raw:unknown){
+ const scopes=typeof raw==="string"?raw.toLowerCase().split(/\s+/).filter(Boolean):[];
+ return scopes.includes("https://www.googleapis.com/auth/gmail.send")&&scopes.every(s=>googleAllowedScopes.has(s));
+}
+function usableAccess(saved:any,buffer=0){
+ return typeof saved.access_token==="string"&&!!saved.access_token&&typeof saved.expires_at==="number"&&Number.isFinite(saved.expires_at)&&saved.expires_at>Date.now()+buffer&&saved.expires_at<=8.64e15;
+}
+async function sealMetadata(project:string,provider:string,value:unknown){
+ const key=decode64(env("EMAIL_CONNECTION_KEY"));
+ if(key.length!==32)throw Error("Invalid encryption key");
+ const k=await crypto.subtle.importKey("raw",key,"AES-GCM",false,["encrypt"]);
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const enc=new TextEncoder();
+ const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:enc.encode(project+":"+provider)},k,enc.encode(JSON.stringify(value)));
+ const base64=(b:Uint8Array)=>btoa(String.fromCharCode(...b));
+ return base64(iv)+"."+base64(new Uint8Array(cipher));
+}
+
 function safeHost(value:unknown){return typeof value==="string"&&/^[a-z0-9.-]{1,253}$/i.test(value)?value:null}
 function validPort(value:unknown){return typeof value==="number"&&[465,587,993].includes(value)?value:null}
 
@@ -71,14 +91,40 @@ Deno.serve(async req=>{
    if(body.action==="reveal"){
     let saved;
     try{saved=await readMetadata(project,provider,record.encrypted_credentials);}catch{return json({error:"Stored authorization cannot be read."},409);}
-    const scopes=typeof saved.scope==="string"?saved.scope.toLowerCase().split(/\s+/).filter(Boolean):[];
-    const allowed=new Set(["openid","email","https://www.googleapis.com/auth/userinfo.email","https://www.googleapis.com/auth/gmail.send"]);
-    if(!scopes.includes("https://www.googleapis.com/auth/gmail.send")||scopes.some((scope:string)=>!allowed.has(scope)))return json({error:"This authorization has different or unverified scopes. Use the connection server-side."},409);
-    if(typeof saved.access_token!=="string"||!saved.access_token||typeof saved.expires_at!=="number"||!Number.isFinite(saved.expires_at)||saved.expires_at<=Date.now()||saved.expires_at>8.64e15)return json({error:"Stored access token is missing or expired. Use the server-side refresh flow."},409);
+    if(!acceptableGoogleScopes(saved.scope))return json({error:"This authorization has different or unverified scopes. Use the connection server-side."},409);
+    let renewed=false;
+    // Renew only within the existing authorized and explicitly confirmed reveal action.
+    if(body.forceRefresh===true||!usableAccess(saved,60000)){
+     if(typeof saved.refresh_token!=="string"||!saved.refresh_token)return json({error:"No refresh token is saved. The client must reauthorize Google in the portal."},409);
+     const clientId=env("EMAIL_GOOGLE_CLIENT_ID"),clientSecret=env("EMAIL_GOOGLE_CLIENT_SECRET");
+     if(!clientId||!clientSecret)return json({error:"Google OAuth provider configuration is missing on the server."},503);
+     const form=new URLSearchParams({client_id:clientId,client_secret:clientSecret,refresh_token:saved.refresh_token,grant_type:"refresh_token"});
+     let response:Response;
+     try{
+      response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:form,redirect:"error",signal:AbortSignal.timeout(15000)});
+     }catch{return json({error:"Google token renewal is temporarily unavailable. Try again."},502);}
+     const fresh=await response.json().catch(()=>null);
+     if(!response.ok){
+      if(fresh?.error==="invalid_grant")return json({error:"Google rejected the saved refresh token. The client must reauthorize in the portal."},409);
+      if(fresh?.error==="invalid_client")return json({error:"Google rejected the OAuth app credentials. Check the existing Google configuration."},503);
+      return json({error:"Google could not renew the access token. Try again."},502);
+     }
+     const expires=Number(fresh?.expires_in);
+     const scope=typeof fresh?.scope==="string"?fresh.scope:saved.scope;
+     if(typeof fresh?.access_token!=="string"||!fresh.access_token||!Number.isFinite(expires)||expires<=60||expires>86400||(fresh.token_type&&String(fresh.token_type).toLowerCase()!=="bearer"))return json({error:"Google returned an invalid token response."},502);
+     if(!acceptableGoogleScopes(scope))return json({error:"Renewed authorization has different or unverified scopes. No token was revealed."},409);
+     saved={...saved,access_token:fresh.access_token,refresh_token:typeof fresh.refresh_token==="string"&&fresh.refresh_token?fresh.refresh_token:saved.refresh_token,scope,expires_at:Date.now()+expires*1000};
+     const encrypted=await sealMetadata(project,provider,saved);
+     // Compare-and-swap to avoid overwriting a concurrent reauthorization/disconnect.
+     const {data:updated,error:updateError}=await db.from("portal_email_connections").update({encrypted_credentials:encrypted}).eq("project_id",project).eq("provider",provider).eq("encrypted_credentials",record.encrypted_credentials).select("project_id").maybeSingle();
+     if(updateError||!updated)return json({error:"The mailbox connection changed while refreshing. Refresh details and retry."},409);
+     renewed=true;
+    }
+    if(!usableAccess(saved))return json({error:"The access token has expired."},409);
     // Audit must succeed before releasing any short-lived access token. Never export a refresh token.
     const {error:auditError}=await db.from("portal_email_admin_token_audit").insert({actor_user_id:user.id,project_id:project,provider});
     if(auditError)return json({error:"Token reveal is unavailable because the audit log is not configured."},503);
-    return json({action:"reveal",accessToken:saved.access_token,expiresAt:new Date(saved.expires_at).toISOString()});
+    return json({action:"reveal",accessToken:saved.access_token,expiresAt:new Date(saved.expires_at).toISOString(),renewed});
    }
    const {data:profile,error:profileError}=await db.from("portal_website_projects").select("id,display_name,user_id").eq("id",project).maybeSingle();
    if(profileError)return json({error:"Unable to load the business profile."},503);
