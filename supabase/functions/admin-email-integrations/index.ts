@@ -59,38 +59,24 @@ Deno.serve(async req=>{
     }
     return json({action:"agreements",rows:rows.map(r=>({...r,profile_name:names.get(r.project_id)||"Business profile"})),more:(data||[]).length>50});
   }
-  if(body.action==="details"||body.action==="reveal"){
+  if(body.action==="details"){
    const project=String(body.projectId||""),provider=String(body.provider||"");
    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(project)||!supportedProviders.has(provider))return json({error:"Invalid business profile or provider."},400);
-   // Google token export is an explicit, separate opt-in for named active administrators.
-   const canReveal=provider==="google"&&env("EMAIL_GOOGLE_TOKEN_ADMIN_IDS").split(",").map(v=>v.trim()).includes(user.id);
-   if(body.action==="reveal"&&(!canReveal||body.confirmed!==true))return json({error:"Token access is restricted to explicitly authorized administrators."},403);
    const {data:record,error:connectionError}=await db.from("portal_email_connections").select("project_id,provider,email,connected_at,encrypted_credentials").eq("project_id",project).eq("provider",provider).maybeSingle();
    if(connectionError)return json({error:"Unable to load the mailbox connection."},503);
    if(!record)return json({error:"Mailbox is no longer connected. Refresh the list."},404);
-   if(body.action==="reveal"){
-    let saved;
-    try{saved=await readMetadata(project,provider,record.encrypted_credentials);}catch{return json({error:"Stored authorization cannot be read."},409);}
-    const scopes=typeof saved.scope==="string"?saved.scope.toLowerCase().split(/\s+/).filter(Boolean):[];
-    const allowed=new Set(["openid","email","https://www.googleapis.com/auth/userinfo.email","https://www.googleapis.com/auth/gmail.send"]);
-    if(!scopes.includes("https://www.googleapis.com/auth/gmail.send")||scopes.some((scope:string)=>!allowed.has(scope)))return json({error:"This authorization has different or unverified scopes. Use the connection server-side."},409);
-    if(typeof saved.access_token!=="string"||!saved.access_token||typeof saved.expires_at!=="number"||!Number.isFinite(saved.expires_at)||saved.expires_at<=Date.now()||saved.expires_at>8.64e15)return json({error:"Stored access token is missing or expired. Use the server-side refresh flow."},409);
-    // Audit must succeed before releasing any short-lived access token. Never export a refresh token.
-    const {error:auditError}=await db.from("portal_email_admin_token_audit").insert({actor_user_id:user.id,project_id:project,provider});
-    if(auditError)return json({error:"Token reveal is unavailable because the audit log is not configured."},503);
-    return json({action:"reveal",accessToken:saved.access_token,expiresAt:new Date(saved.expires_at).toISOString()});
-   }
    const {data:profile,error:profileError}=await db.from("portal_website_projects").select("id,display_name,user_id").eq("id",project).maybeSingle();
    if(profileError)return json({error:"Unable to load the business profile."},503);
    let metadataReadable=false,tokenExpiry:string|null=null,refreshTokenSaved:boolean|null=null,accessTokenSaved:boolean|null=null,mailSettings:null|Record<string,unknown>=null;
-   let scopes:string[]|null=null;
+   let scopes:string[]|null=null,grantedScopes:string[]|null=null;
    try{
     const saved=await readMetadata(project,provider,record.encrypted_credentials);
     metadataReadable=true;
     if(provider==="custom"){
      mailSettings={smtpHost:safeHost(saved.smtpHost),smtpPort:validPort(saved.smtpPort),imapHost:safeHost(saved.imapHost),imapPort:validPort(saved.imapPort)};
     }else{
-     scopes=typeof saved.scope==="string"?saved.scope.toLowerCase().split(/\s+/):null;
+     grantedScopes=typeof saved.scope==="string"?[...new Set<string>(saved.scope.trim().split(/\s+/).filter((v:string)=>/^[A-Za-z][A-Za-z0-9:/._-]{0,199}$/.test(v)))].slice(0,50):null;
+     scopes=grantedScopes?.map(v=>v.toLowerCase())??null;
      accessTokenSaved=typeof saved.access_token==="string"&&saved.access_token.length>0;
      refreshTokenSaved=typeof saved.refresh_token==="string"&&saved.refresh_token.length>0;
      if(typeof saved.expires_at==="number"&&Number.isFinite(saved.expires_at)&&Math.abs(saved.expires_at)<=8.64e15)tokenExpiry=new Date(saved.expires_at).toISOString();
@@ -98,7 +84,7 @@ Deno.serve(async req=>{
    }catch{/* legacy/unreadable credentials must not prevent showing non-sensitive connection details */}
    const permissions=(requiredScopes[provider]||[]).map(p=>({label:p.label,scope:p.scope,status:scopes===null?"unknown":p.aliases.some(a=>scopes!.includes(a))?"saved":"not-recorded"}));
    // Details returns only allowlisted metadata. Raw credentials are never returned here.
-   return json({action:"details",connection:{project_id:record.project_id,provider:record.provider,email:record.email,connected_at:record.connected_at,profile_name:profile?.display_name||"Business profile",user_id:profile?.user_id||null},metadataReadable,permissions,tokenExpiry,refreshTokenSaved,accessTokenSaved,canReveal,mailSettings});
+   return json({action:"details",connection:{project_id:record.project_id,provider:record.provider,email:record.email,connected_at:record.connected_at,profile_name:profile?.display_name||"Business profile",user_id:profile?.user_id||null},metadataReadable,permissions,grantedScopes,tokenExpiry,refreshTokenSaved,accessTokenSaved,mailSettings});
   }
   if(body.action!==undefined&&body.action!=="list")return json({error:"Unknown action."},400);
   // Explicit allowlist: list never selects, decrypts or returns encrypted_credentials.
