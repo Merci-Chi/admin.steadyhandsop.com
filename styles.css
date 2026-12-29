@@ -6276,3 +6276,89 @@ html.admin-embedded .admin-access-screen{position:absolute!important;inset:0!imp
   .workspace-loading-controls{max-width:90%;flex-wrap:wrap}
 }
 @media(prefers-reduced-motion:reduce){.workspace-progress::before{animation:none;width:100%}}
+
+/* Sales Associates: approved A directory and C split view. Shared stylesheet,
+   locally scoped so the Performance and all other pages retain their designs. */
+html[data-admin-page="admin"] .associate-directory-head{margin-bottom:17px}
+html[data-admin-page="admin"] .associate-directory-head p{margin:0;color:var(--muted);font-size:13px}
+html[data-admin-page="admin"] .associate-directory-head>button{display:inline-flex;align-items:center;gap:8px;background:#1769c5;border-radius:8px;padding:10px 15px;min-height:42px}
+html[data-admin-page="admin"] .associate-directory-head svg{width:17px;height:17px}
+html[data-admin-page="admin"] .associate-directory-head .associate-back{display:flex;align-items:center;gap:6px;background:none;color:var(--blue);font-size:13px;padding:0;margin:0 0 8px;border:0;border-radius:0;min-height:32px}
+html[data-admin-page="admin"] [hidden]{display:none!important}
+html[data-admin-page="admin"] #adminUserSummary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+html[data-admin-page="admin"] #adminUserSummary>div{padding:14px 17px;border-radius:9px;text-align:left}
+html[data-admin-page="admin"] #adminUserSummary span{font-size:12px;color:var(--muted);margin:0 0 5px;font-weight:600}
+html[data-admin-page="admin"] #adminUserSummary strong{font-size:26px;font-weight:750;line-height:1.15}
+html[data-admin-page="admin"] .associate-directory-notice{padding:10px 13px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:13px;margin:0 0 12px;overflow-wrap:anywhere}
+html[data-admin-page="admin"] .associate-directory-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+html[data-admin-page="admin"] .associate-directory-layout.is-split{grid-template-columns:minmax(255px,2fr) minmax(0,3fr)}
+html[data-admin-page="admin"] .associate-directory-column{min-width:0}
+html[data-admin-page="admin"] .associate-directory-toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(108px,auto) 42px;gap:9px;margin-bottom:12px}
+html[data-admin-page="admin"] .associate-directory-toolbar .admin-user-search{border-radius:8px;min-width:0;min-height:42px}
+html[data-admin-page="admin"] .associate-directory-toolbar #adminUserSearch{font-size:13px}
+html[data-admin-page="admin"] .associate-directory-toolbar #adminUserFilters{min-width:0;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:0 10px;font:inherit;font-size:13px;min-height:42px}
+html[data-admin-page="admin"] .associate-directory-toolbar #adminUserRefresh{border-radius:8px;min-height:42px}
+html[data-admin-page="admin"] .is-split .associate-directory-toolbar{grid-template-columns:minmax(0,1fr) 42px}
+html[data-admin-page="admin"] .is-split .associate-directory-toolbar .admin-user-search{grid-column:1/-1}
+html[data-admin-page="admin"] #adminUserList{border:1px solid var(--line);background:var(--card);border-radius:9px;gap:0;overflow:hidden;min-width:0}
+html[data-admin-page="admin"] .associate-table-scroll{width:100%;overflow-x:auto}
+html[data-admin-page="admin"] .associate-directory-table{width:100%;border-collapse:collapse;text-align:left;font-size:13px}
+html[data-admin-page="admin"] .associate-directory-table th{font-size:12px;font-weight:700;background:var(--blue-soft);color:var(--text);padding:12px 14px;white-space:nowrap}
+html[data-admin-page="admin"] .associate-directory-table td{padding:13px 14px;border-bottom:1px solid var(--line);vertical-align:middle}
+html[data-admin-page="admin"] .associate-directory-table tbody tr:last-child td{border-bottom:0}
+html[data-admin-page="admin"] .associate-directory-table tbody tr:hover{background:var(--blue-soft);cursor:pointer}
+html[data-admin-page="admin"] .associate-directory-table td:nth-child(4){white-space:nowrap}
+html[data-admin-page="admin"] .associate-name-button{display:flex;align-items:center;gap:10px;min-width:150px;text-align:left;padding:0;background:transparent;border:0;color:var(--text);font:inherit;cursor:pointer}
+html[data-admin-page="admin"] .admin-user-avatar{flex:0 0 36px;width:36px;height:36px;border-radius:50%;font-size:12px;font-weight:750;background:#0b62bd;color:#fff}
+html[data-admin-page="admin"] .associate-person-text{min-width:0}
+html[data-admin-page="admin"] .associate-person-text strong,html[data-admin-page="admin"] .associate-person-text small{display:block;overflow-wrap:anywhere}
+html[data-admin-page="admin"] .associate-person-text strong{font-size:13px;font-weight:700;line-height:1.3}
+html[data-admin-page="admin"] .associate-person-text small{font-size:11px;color:var(--muted);margin-top:3px;line-height:1.35}
+html[data-admin-page="admin"] .admin-user-state{font-size:11px!important;font-weight:650!important;padding:4px 8px!important;border-radius:20px;white-space:nowrap}
+html[data-admin-page="admin"] .associate-manage-button{font:inherit;font-size:12px;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:6px;min-height:34px;white-space:nowrap;padding:6px 10px;display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+html[data-admin-page="admin"] .associate-manage-button svg{width:15px;height:15px}
+html[data-admin-page="admin"] .associate-directory-count{padding:11px 14px;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}
+html[data-admin-page="admin"] .associate-list-item{display:flex;align-items:center;gap:9px;background:var(--card);border:0;border-bottom:1px solid var(--line);border-left:3px solid transparent;color:var(--text);text-align:left;padding:13px 10px;width:100%;min-width:0;font:inherit;cursor:pointer}
+html[data-admin-page="admin"] .associate-list-item>.associate-person-text{flex:1}
+html[data-admin-page="admin"] .associate-list-item:last-child{border-bottom:0}
+html[data-admin-page="admin"] .associate-list-item[aria-pressed="true"]{background:var(--blue-soft);border-left-color:#1769c5}
+html[data-admin-page="admin"] .associate-list-item:hover{background:var(--blue-soft)}
+html[data-admin-page="admin"] #adminUserDrawer.associate-inline-detail{position:static;inset:auto;display:block;width:100%;max-width:none;height:auto;min-width:0;overflow:visible;box-shadow:none!important;border:1px solid var(--line);border-radius:9px;padding:20px;background:var(--card);color:var(--text)}
+html[data-admin-page="admin"] .associate-profile-head{display:flex;align-items:center;flex-wrap:wrap;gap:10px;min-width:0;padding-bottom:16px;border-bottom:1px solid var(--line);margin:0}
+html[data-admin-page="admin"] .associate-profile-head .admin-user-avatar{width:50px;height:50px;flex-basis:50px;font-size:18px}
+html[data-admin-page="admin"] .associate-profile-head>div{flex:1;min-width:100px}
+html[data-admin-page="admin"] .associate-profile-head h2{font-size:22px;line-height:1.2;overflow-wrap:anywhere}
+html[data-admin-page="admin"] .associate-profile-head p{font-size:12px}
+html[data-admin-page="admin"] .associate-profile-head button{width:30px;height:30px;flex:none}
+html[data-admin-page="admin"] .associate-profile-fields{margin:0}
+html[data-admin-page="admin"] .associate-profile-fields>div{display:grid;grid-template-columns:minmax(80px,1fr) minmax(0,2fr);gap:10px;padding:12px 0;border-bottom:1px solid var(--line);font-size:13px}
+html[data-admin-page="admin"] .associate-profile-fields dt{color:var(--muted)}
+html[data-admin-page="admin"] .associate-profile-fields dd{margin:0;overflow-wrap:anywhere;font-weight:650}
+html[data-admin-page="admin"] .associate-profile-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:16px 0 20px}
+html[data-admin-page="admin"] .associate-profile-actions button,html[data-admin-page="admin"] .associate-profile-actions a{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 13px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text);font-size:13px;font-weight:650;text-decoration:none;cursor:pointer}
+html[data-admin-page="admin"] .associate-profile-actions .associate-primary{background:#1769c5;color:#fff;border-color:#1769c5}
+html[data-admin-page="admin"] .associate-profile-actions svg{height:17px;width:17px}
+html[data-admin-page="admin"] .associate-account-section{border:1px solid var(--line);border-radius:9px;padding:14px;margin:0 0 16px}
+html[data-admin-page="admin"] .associate-account-section h3{font-size:16px;margin:0 0 12px}
+html[data-admin-page="admin"] .associate-account-section input{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text)}
+html[data-admin-page="admin"] .associate-account-section .admin-user-admin-actions{display:flex;flex-wrap:wrap;gap:8px}
+html[data-admin-page="admin"] .associate-danger{border:1px solid #b44!important;color:#c33!important;background:transparent!important}
+html[data-admin-page="admin"] .associate-records{margin:15px 0;border:1px solid var(--line);border-radius:9px;padding:12px}
+html[data-admin-page="admin"] .associate-records>summary{font-weight:650;font-size:13px;cursor:pointer}
+html[data-admin-page="admin"] .associate-inline-detail .sa-detail-row{min-width:0;overflow-wrap:anywhere}
+html[data-admin-page="admin"] .associate-inline-detail .salesperson-tool-grid{grid-template-columns:repeat(auto-fit,minmax(135px,1fr))}
+html[data-admin-page="admin"] .associate-inline-detail .salesperson-label :is(input,select,textarea){max-width:100%;min-width:0}
+html[data-theme="dark"][data-admin-page="admin"] .associate-directory-head .associate-back{color:#8bc3ff}
+html[data-theme="dark"][data-admin-page="admin"] .associate-inline-detail .associate-danger{color:#ff9b9b!important}
+@media(max-width:850px){
+  html[data-admin-page="admin"] .associate-directory-layout.is-split{grid-template-columns:minmax(0,1fr)}
+  html[data-admin-page="admin"] .is-split .associate-directory-toolbar{grid-template-columns:minmax(0,1fr) minmax(108px,auto) 42px}
+  html[data-admin-page="admin"] .is-split .associate-directory-toolbar .admin-user-search{grid-column:auto}
+}
+@media(max-width:430px){
+  html[data-admin-page="admin"] .associate-directory-toolbar,html[data-admin-page="admin"] .is-split .associate-directory-toolbar{grid-template-columns:minmax(0,1fr) 42px}
+  html[data-admin-page="admin"] .associate-directory-toolbar .admin-user-search,html[data-admin-page="admin"] .is-split .associate-directory-toolbar .admin-user-search{grid-column:1/-1}
+  html[data-admin-page="admin"] #adminUserSummary{gap:6px}
+  html[data-admin-page="admin"] #adminUserSummary>div{padding:10px}
+  html[data-admin-page="admin"] #adminUserDrawer.associate-inline-detail{padding:14px}
+}

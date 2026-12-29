@@ -123,7 +123,7 @@ test('every HTML page loads only the shared stylesheet and no page style element
     const html=read(name);
     assert.match(html,new RegExp('data-admin-page="'+name.slice(0,-5)+'"'));
     const styles=[...html.matchAll(/<link[^>]*rel=["']stylesheet["'][^>]*href=["']([^"']+)/gi)].map(m=>m[1]);
-    assert.deepEqual(styles,['styles.css?v=20261228-workspace-v1'],name);
+    assert.deepEqual(styles,['styles.css?v=20261228-associate-directory-v1'],name);
     assert.doesNotMatch(html,/<style\b/i,name);
   }
   assert.doesNotMatch(shell,/associate-pages\.css|createElement\('style'\)/);
