@@ -89,7 +89,7 @@ function render(){
  state.page=Math.min(state.page,pages-1);
  const visible=currentPage(rows),trash=state.f.origin==='trash';
  $('taskMetrics').innerHTML=state.loaded?metric('Open',scoped.filter(t=>t.status==='open').length)+metric('Overdue',scoped.filter(t=>status(t,now)==='overdue').length,'task-overdue')+metric('Completed',scoped.filter(t=>t.status==='done').length)+metric('My overdue alerts',ownOverdue(state.rows,state.actor,now),'task-own'):'';
- $('taskNotice').textContent=state.error||state.message||(!period()?'Choose a valid custom date range.':state.loaded?(trash?'Deleted tasks are recoverable.':'Select rows for bulk actions; Shift selects a range.'):'Loading tasks…');
+ $('taskNotice').textContent=state.error||state.message||(!period()?'Choose a valid custom date range.':state.loaded?'':'Loading tasks…');
  $('taskNotice').classList.toggle('task-error',!!state.error);
  $('taskRows').innerHTML=visible.map(t=>{
   const o=origin(t,state.people),s=status(t,now);

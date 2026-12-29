@@ -80,7 +80,7 @@ function render(){
  }).join('')||'<tr><td colspan="7" class="task-empty"><div class="dr-empty">'+icon(ready?'inbox':'loader-circle')+'<strong>'+esc(error?'Requests unavailable':ready?'No matching requests':'Loading requests…')+'</strong>'+(ready&&!error?'<small>'+(f.tab==='trash'?'Deleted requests will appear here.':rows.length?'Try changing your filters.':'Messages from website previews will appear here.')+'</small>':'')+'</div></td></tr>';
  $('dr-page').textContent=all.length?(page*size+1)+'–'+Math.min((page+1)*size,all.length)+' of '+all.length+' requests':'0 requests';
  $('dr-prev').disabled=busy||!ready||!page;$('dr-next').disabled=busy||!ready||page>=pages-1;$('dr-refresh').disabled=busy;
- $('dr-status').textContent=error||message||(ready?(!root.SHOpsPeriod.range(f.period,new Date(),f.from,f.to)?'Choose a valid date range.':all.length+' matching requests · Counts reflect the current search, contact and date filters.'):'Loading requests…');
+ $('dr-status').textContent=error||message||(ready?(!root.SHOpsPeriod.range(f.period,new Date(),f.from,f.to)?'Choose a valid date range.':''):'Loading requests…');
  $('dr-status').classList.toggle('task-error',!!error);renderSelection();icons();
 }
 function changed(){page=0;selection.clear();message='';sync();save();render()}

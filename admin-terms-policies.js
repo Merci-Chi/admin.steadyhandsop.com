@@ -20,7 +20,7 @@ function list(){const range=window.SHOpsPeriod.range($('policyPeriod').value,new
  $('policyCount').textContent=data.length?(offset+1)+'–'+(offset+shown.length)+' of '+data.length:'0 records';$('policyPrev').disabled=offset===0;$('policyNext').disabled=offset+size>=data.length;
  document.querySelectorAll('[data-policy-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.policyTab===tab)));icon()
 }
-async function refresh(message=''){const [d,c]=await Promise.all([all('sh_policy_documents',metaFields),all('sh_policy_current','document_id,version_id')]);rows=d;current=new Map(c.map(x=>[x.document_id,x.version_id]));list();notice(message||'Existing agreements remain separate from newly published policy versions.')}
+async function refresh(message=''){const [d,c]=await Promise.all([all('sh_policy_documents',metaFields),all('sh_policy_current','document_id,version_id')]);rows=d;current=new Map(c.map(x=>[x.document_id,x.version_id]));list();notice(message)}
 function closeEditor(){if(!mayLeave())return;generation++;picked=null;details=null;history=[];dirty=false;$('policyEditor').hidden=true;$('policyLayout').classList.remove('has-detail');list()}
 function checkboxes(selected){return Object.entries(sites).map(([k,v])=>'<label class="policy-site-option"><input type="checkbox" name="site" value="'+k+'" '+(selected.includes(k)?'checked':'')+'> '+esc(v)+'</label>').join('')}
 async function select(id,force=false){if(!force&&!mayLeave())return;const n=++generation;picked=id;dirty=false;details=null;history=[];$('policyLayout').classList.add('has-detail');$('policyEditor').hidden=false;$('policyEditor').innerHTML='<div class="task-empty">Loading document…</div>';list();

@@ -4,12 +4,12 @@
 const tabs=['payments','review','manual','checkout','shop','invoices'];
 const labels={payments:'Square payments',review:'Failed payment review',manual:'Manual payments',checkout:'Checkout links',shop:'Resource shop orders',invoices:'Square invoices'};
 const messages={
- payments:'Completed Square records are separate from manual payments. Failed attempts are not unpaid invoices.',
- review:'Review failed attempts independently of payment status. This is the same review queue as the Action Center.',
- manual:'Manually recorded payments are shown separately to prevent double-counting Square receipts.',
- checkout:'Checkout records describe payment links or attempts, not confirmed collected revenue or outstanding invoices.',
- shop:'Resource shop orders use their stored order status. The order total is not an additional payment.',
- invoices:'Live, read-only Square invoices. Outstanding amounts are displayed only when supported by the provider payment requests.'
+ payments:'Square and manual payments are separate; failed attempts are not unpaid invoices.',
+ review:'Failed attempts are not proof of unpaid invoices.',
+ manual:'Manual payments shown separately.',
+ checkout:'Checkout links and attempts are not confirmed revenue.',
+ shop:'Order totals are not additional payments.',
+ invoices:'Read-only Square invoices; balances shown when verified.'
 };
 const text=v=>String(v??''),norm=v=>text(v).trim(),upper=v=>norm(v).toUpperCase(),key=(t,id)=>t+':'+id;
 const statusName=v=>upper(v).replaceAll('_',' ').toLowerCase().replace(/^./,c=>c.toUpperCase())||'Not recorded';

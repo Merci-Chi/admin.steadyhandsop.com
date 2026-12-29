@@ -61,7 +61,7 @@ function render(){
  }).join('')||'<tr><td colspan="7" class="task-empty">'+(ready?'No matching requests.':error?'Requests unavailable.':'Loading requests…')+'</td></tr>';
  $('requestPage').textContent=matches.length?(page*size+1)+'–'+Math.min((page+1)*size,matches.length)+' of '+matches.length+' requests':'0 requests';
  $('requestPrev').disabled=busy||!page;$('requestNext').disabled=busy||page>=pages-1;$('requestRefresh').disabled=busy;
- $('requestNotice').textContent=error||message||(ready?(!root.SHOpsPeriod.range(f.period,new Date(),f.from,f.to)?'Choose a valid date range.':matches.length+' matching requests · Counts reflect the search, source, type and received-date filters.'):'Loading requests…');$('requestNotice').classList.toggle('task-error',!!error);selection();root.lucide?.createIcons();
+ $('requestNotice').textContent=error||message||(ready?(!root.SHOpsPeriod.range(f.period,new Date(),f.from,f.to)?'Choose a valid date range.':''):'Loading requests…');$('requestNotice').classList.toggle('task-error',!!error);selection();root.lucide?.createIcons();
 }
 function change(){page=0;sel.clear();error='';message='';sync();save();render()}
 function switchTab(key){f.tab=key;change()}

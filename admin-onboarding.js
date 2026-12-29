@@ -53,7 +53,7 @@ function render(){
   return '<tr data-id="'+esc(r.id)+'" class="'+(detailId===r.id?'learning-selected':'')+'"><td><input type="checkbox" data-pick aria-label="Select '+esc(r.name)+'"></td><td><button type="button" class="task-title" data-view="'+esc(r.id)+'">'+esc(r.name)+'</button><small>'+esc(r.email||'No email linked')+(!r.active?' · Disabled':'')+'</small></td>'+columns+'<td><button type="button" class="task-btn learning-view" data-view="'+esc(r.id)+'" title="View associate">'+icon('chevron-right')+'<span>View</span></button></td></tr>'
  }).join('')||'<tr><td colspan="'+headers.length+'" class="task-empty">'+(state.ready?'No matching associates.':'Loading associates…')+'</td></tr>';
  $('learningPage').textContent=rows.length?(state.page*size+1)+'–'+Math.min((state.page+1)*size,rows.length)+' of '+rows.length+' associates':'0 associates';$('learningPrev').disabled=!state.page;$('learningNext').disabled=state.page>=pages-1;$('learningRefresh').disabled=state.busy;
- $('learningNotice').textContent=state.error||state.message||(state.ready?(m.unknown?m.unknown+' associate records unavailable. ':'')+'Current form and tutorial completion are read from the real account records.':'Loading current learning records…');
+ $('learningNotice').textContent=state.error||state.message||(state.ready?(m.unknown?m.unknown+' associate records unavailable.':''):'Loading current learning records…');
  $('learningNotice').classList.toggle('task-error',!!state.error);renderSelection();icons()
 }
 async function api(body){const {data,error}=await db().functions.invoke('admin-onboarding',{body});if(error){let msg=error.message;try{let j=await error.context?.json?.();msg=j?.error||msg}catch{}throw Error(msg)}if(data?.error)throw Error(data.error);return data}
