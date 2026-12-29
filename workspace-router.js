@@ -90,6 +90,7 @@
       frame?.remove();frame=null;
       window.location.replace('login.html');
     }),
+    alertsChangedFrom:candidate=>fromFrame(candidate,()=>window.dispatchEvent(new CustomEvent('steadyhands:alerts-changed'))),
     bookingSavedFrom:candidate=>fromFrame(candidate,()=>window.dispatchEvent(new CustomEvent('steadyhands:booking-status-saved')))
   };
   window.steadyHandsWorkspace=api;

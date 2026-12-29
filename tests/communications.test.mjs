@@ -5,7 +5,7 @@ import vm from 'node:vm';
 const source=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
 const sandbox={window:{},URL,TextEncoder};
 vm.runInNewContext(source('communications-presets.js'),sandbox);
-vm.runInNewContext(source('communications.js').replace('if(!window.document)return;','if(!window.document){window.core={tokens,library,preview,secure,chunkSize,dedup,addresses,personVars,fill};return;}'),sandbox);
+vm.runInNewContext(source('communications.js').replace('if(!window.document)return;','if(!window.document){window.core={tokens,library,preview,secure,chunkSize,dedup,addresses,personVars,fill,families,metadata,ranked};return;}'),sandbox);
 const {templates,rules}=sandbox.window.SHCommunicationsPresets;
 const {tokens,library,preview,secure,chunkSize,dedup,addresses,personVars,fill}=sandbox.window.core;
 test('Bilingual catalog has an English and Spanish counterpart for every preset',()=>{
@@ -148,4 +148,22 @@ test('Personalized preview supports greetings, missing name fallback, logo, foot
  assert.ok(!html.includes('Unsubscribe')&&!html.includes('{{'));
  assert.ok(preview(t,vars,true).includes('Unsubscribe'));
  assert.ok(preview({...t,field_defaults:{}},{},false).includes('[Requested information needed]'));
+});
+
+test('Catalog groups both languages in one family and ranks task matches above message body matches',()=>{
+ const {families,metadata,ranked}=sandbox.window.core;
+ const list=families(templates,'en');
+ assert.equal(list.length,templates.length/2);
+ const ticket=list.find(f=>f.t.preset_key==='ticket');assert.equal(ticket.variants.length,2);assert.equal(metadata(ticket.t).name,'Support request received');
+ const thanks=list.find(f=>f.t.preset_key==='thanks');assert.ok(ranked(ticket,'support')>ranked(thanks,'support'));
+ assert.equal(families(templates,'es').find(f=>f.t.preset_key==='ticket').t.language,'es');
+});
+test('Category-first library does not select automatically and preview opens only on explicit selection',async()=>{
+ const app=workspace();await app.refresh();
+ assert.match(app.nodes.scLibrary.innerHTML,/sc-folder-grid/);assert.equal(app.nodes.scPreview.innerHTML,'');
+ await app.handle('folder','Support');assert.match(app.nodes.scLibrary.innerHTML,/Support request received/);assert.equal(app.nodes.scPreview.innerHTML,'');
+ await app.handle('pick','ticket:en');assert.equal(app.nodes.scPreview.hidden,false);assert.match(app.nodes.scPreview.innerHTML,/We received your support request/);
+ await app.handle('previewTab','fields');assert.match(app.nodes.scPreview.innerHTML,/Greeting/);
+ await app.handle('closePreview');assert.equal(app.nodes.scPreview.hidden,true);assert.equal(app.nodes.scPreview.innerHTML,'');
+ await app.handle('favorite','preset:ticket');await app.handle('libraryMode','favorites');assert.match(app.nodes.scLibrary.innerHTML,/Support request received/);
 });

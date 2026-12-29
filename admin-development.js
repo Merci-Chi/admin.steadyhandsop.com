@@ -71,7 +71,7 @@
  async function update(id,patch){
   const {error}=await client().from('development_requests').update(patch).eq('id',id);
   if(error){alert('Could not update request: '+error.message);return;}
-  await refresh();
+  window.SHNotifyAlerts?.();await refresh();
  }
  document.getElementById('developmentHandoffs')?.addEventListener('change',async e=>{
   const input=e.target.closest('[data-handoff-status]');if(!input)return;

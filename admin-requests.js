@@ -216,6 +216,8 @@ function openRequest(id){
   </div>`;
  overlay.hidden=false;document.body.style.overflow='hidden';window.lucide?.createIcons();
  previewDelivery(r,drawer);
+ const address=r.email||(r.preferred_contact_method==='email'?r.preferred_contact_value:'');
+ window.SHContextEmail?.mount(drawer,{source:'manual',id:address,email:address,name:r.contact_name,company:r.company_name,phone:r.phone},'requests.html');
  drawer.querySelector('.request-close')?.addEventListener('click',closeDrawer);
  drawer.querySelectorAll('[data-set-status]').forEach(btn=>btn.addEventListener('click',()=>setStatus(r.id,btn.dataset.setStatus)));
 }
@@ -230,6 +232,8 @@ function openPortalRequest(r){
  ${['submitted','under_review','in_progress','completed','declined'].map(status=>`<button type="button" data-set-status="${status}" class="${r.status===status?'active':''}">${esc(statusLabel(status))}</button>`).join('')}
  </div></section></div>`;
  overlay.hidden=false;document.body.style.overflow='hidden';window.lucide?.createIcons();
+ const address=r.email||(r.preferred_contact_method==='email'?r.preferred_contact_value:'');
+ window.SHContextEmail?.mount(drawer,{source:'manual',id:address,email:address,name:r.contact_name,company:r.company_name,phone:r.phone},'requests.html');
  drawer.querySelector('.request-close')?.addEventListener('click',closeDrawer);
  drawer.querySelectorAll('[data-set-status]').forEach(btn=>btn.addEventListener('click',()=>setStatus(r.id,btn.dataset.setStatus)));
 }
@@ -254,7 +258,7 @@ async function deleteRequest(id, triggerButton){
   alert('This request was not deleted. Your account may not have administrator delete permission, or the request has already been removed.');
   return;
  }
- request.deleted_at=new Date().toISOString();
+ request.deleted_at=new Date().toISOString();window.SHNotifyAlerts?.();
  closeDrawer();
  render();
 }
@@ -263,7 +267,7 @@ async function setStatus(id,status){
  const r=rows.find(x=>String(x.id)===String(id));
  const {error}=r?._source==='portal' ? await c.from('portal_service_requests').update({status}).eq('id',id) : await c.from('website_requests').update({status,updated_at:new Date().toISOString()}).eq('id',id);
  if(error){alert(error.message||'Could not update request.');return}
- if(r)r.status=status;
+ if(r)r.status=status;window.SHNotifyAlerts?.();
  closeDrawer();render();
 }
 async function load(){

@@ -6,7 +6,8 @@ const CLIENT_KEY='sh-booking-notifications';
 let active=false, fetching=false, knownIds=null, lastCheck=0;
 
 function setBadge(count){
-  document.querySelectorAll('a[href="bookings.html"]').forEach(link=>{
+  if(window.SHAdminAlerts)window.SHAdminAlerts.set('bookings.html',count);
+  else document.querySelectorAll('a[href="bookings.html"]').forEach(link=>{
     let badge=link.querySelector('.sh-booking-alert-badge');
     if(!badge){badge=document.createElement('span');badge.className='sh-booking-alert-badge';link.appendChild(badge);}
     badge.textContent=count>99?'99+':String(count);

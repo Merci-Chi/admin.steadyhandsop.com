@@ -63,6 +63,56 @@
     'tasks.html': { title:'Tasks & Assignments', active:'salespeople' }
   };
 
+  // Contextual shortcuts always open the existing recipient-review composer; never send on click.
+  const contextPresets={
+    'clients.html':[['welcome','Welcome client'],['info','Request information'],['update','Project update'],['portal-invite','Portal invitation']],
+    'leads.html':[['intro','Introduction'],['after-call','Follow-up'],['proposal','Send proposal'],['pricing','Pricing options']],
+    'pipeline.html':[['after-call','Follow-up'],['proposal','Send proposal']],
+    'deals.html':[['estimate','Send estimate'],['after-call','Follow-up']],
+    'follow-ups.html':[['after-call','Follow-up'],['consult','Schedule consultation']],
+    'requests.html':[['request','Request received'],['info','Request information'],['approved','Approve request'],['declined','Decline request']],
+    'developer-requests.html':[['request','Request received'],['update','Project update'],['revision-done','Revisions ready']],
+    'support-tickets.html':[['ticket','Acknowledge request'],['ticket-info','Request details'],['ticket-update','Update'],['resolved','Resolved']],
+    'bookings.html':[['confirmation','Confirm appointment'],['presentation','Appointment reminder'],['updated','Reschedule'],['cancelled','Cancellation']],
+    'finance-payments.html':[['payment','Send payment link'],['invoice','Send invoice'],['payment-reminder','Payment reminder'],['paid','Payment received']],
+    'finance-subscriptions.html':[['subscription','Subscription activated'],['subscription-failed','Subscription issue'],['subscription-renew','Renewal']],
+    'client-websites.html':[['preview','Website preview'],['update','Project update'],['hosting','Hosting renewal'],['ssl','Certificate renewal'],['domain-expired','Domain expired'],['maintenance','Maintenance notice']],
+    'develop.html':[['preview','Website preview'],['update','Project update'],['revision-done','Revisions ready']],
+    'admin.html':[['team-welcome','Welcome associate'],['training-reminder','Training reminder'],['team-sign','Agreement invitation']],
+    'onboarding.html':[['onboard','Complete onboarding'],['training','New training']],
+    'agreement-actions.html':[['team-sign','Agreement available'],['agreement-reminder','Agreement reminder']],
+    'payouts.html':[['commission','Commission ready'],['payout','Payout processed']],
+    'tasks.html':[['task','New task']]
+  };
+  function mountEmailShortcut(container,record=null,route=page){
+    if(!container||!contextPresets[route]||container.querySelector?.('.sh-context-email'))return;
+    const holder=document.createElement('div');holder.className='sh-context-email';
+    const pick=document.createElement('select');pick.setAttribute('aria-label','Recommended email template');
+    for(const [value,label] of [['','Email templates…'],...contextPresets[route]]){
+      const o=document.createElement('option');o.value=value;o.textContent=label;pick.appendChild(o);
+    }
+    const btn=document.createElement('button');btn.type='button';btn.className='sh-context-email-button';btn.textContent='Compose';btn.disabled=true;
+    pick.addEventListener('change',()=>{btn.disabled=!pick.value});
+    btn.addEventListener('click',()=>{
+      if(!pick.value)return;
+      const email=String(record?.email||'').trim();
+      let path='email-center.html?compose=1&template='+encodeURIComponent(pick.value);
+      if(record&&/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)){
+        // Explicit visible record email. Linked sources are revalidated by the directory service.
+        const entry={...record,email};
+        try{sessionStorage.setItem('sh.composeRecipients',JSON.stringify([entry]));path=path.replace('compose=1','compose=directory')}catch{}
+      }
+      if(window.steadyHandsWorkspaceHost)window.steadyHandsWorkspaceHost.navigateFrom(window,path);
+      else if(workspace)workspace.navigate(path);else location.href=path;
+    });
+    holder.appendChild(pick);holder.appendChild(btn);container.appendChild(holder);
+  }
+  window.SHContextEmail={mount:mountEmailShortcut};
+  window.SHNotifyAlerts=()=>{
+    if(window.steadyHandsWorkspaceHost?.alertsChangedFrom)window.steadyHandsWorkspaceHost.alertsChangedFrom(window);
+    else window.dispatchEvent(new CustomEvent('steadyhands:alerts-changed'));
+  };
+
   function prepareTerms() {
     if(page!=='terms.html')return;
     const terms=document.querySelector('.terms-page');
@@ -126,6 +176,7 @@
       if(title)title.textContent=meta.title;
       document.querySelectorAll('.bottom-nav').forEach(nav=>{nav.hidden=true;});
       if(page==='call.html')document.querySelectorAll('.call-controls,.call-btn').forEach(el=>{el.hidden=true;});
+      mountEmailShortcut(document.querySelector('.topbar .topbar-row'));
       window.lucide?.createIcons();
     };
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',applyEmbedded,{once:true});else applyEmbedded();
@@ -264,11 +315,11 @@
   }
   function sideLink([href,icon,label]) {
     const selected = currentHref() === href;
-    return `<a class="admin-side-link ${selected?'active':''}" href="${href}"${selected?' aria-current="page"':''}><i data-lucide="${icon}" aria-hidden="true"></i><span>${label}</span></a>`;
+    return `<a class="admin-side-link ${selected?'active':''}" href="${href}"${selected?' aria-current="page"':''}><i data-lucide="${icon}" aria-hidden="true"></i><span>${label}</span><b class="sh-nav-alert" data-alert-page="${href}" hidden></b></a>`;
   }
   function sideNav() {
     return groups.map(group => `<details class="admin-nav-group" data-nav-group="${group.id}"${expanded.has(group.id)?' open':''}>
-      <summary><span>${group.label}</span><i class="admin-group-chevron" data-lucide="chevron-right" aria-hidden="true"></i></summary>
+      <summary><span>${group.label}</span><b class="sh-nav-alert sh-group-alert" data-alert-group="${group.id}" hidden></b><i class="admin-group-chevron" data-lucide="chevron-right" aria-hidden="true"></i></summary>
       <div class="admin-nav-children">${group.items.map(sideLink).join('')}</div>
     </details>`).join('');
   }
@@ -310,7 +361,14 @@
         saveScroll(el,kind);
         return;
       }
-      if(event.target.closest('a[href]')) saveScroll(el,kind);
+      if(event.target.closest('a[href]')){
+        saveScroll(el,kind);
+        const alertPage=event.target.closest('[data-alert-page]')?.dataset.alertPage;
+        if(['email-center.html','email-automations.html','newsletters.html'].includes(alertPage)){
+          event.preventDefault();const dest=alertPage+'?tab=attention';
+          if(workspace)workspace.navigate(dest);else location.href=dest;
+        }
+      }
     });
     el.addEventListener('scroll',()=>saveScroll(el,kind),{passive:true});
     // A pagehide save also covers keyboard navigation and the browser Back button.
@@ -376,21 +434,6 @@
   }
   window.addEventListener('steadyhands:admin-ready',syncVaultNav);
 
-  function developmentAlerts(){
-    const client=window.steadyHandsCRMClient;
-    if(!client||!window.steadyHandsAdminSession)return;
-    client.from('development_requests').select('id',{count:'exact',head:true}).is('viewed_at',null).eq('status','new').then(({count,error})=>{
-      if(error)return;
-      document.querySelectorAll('a[href="develop.html"]').forEach(a=>{
-        let badge=a.querySelector('.develop-alert-count');
-        if(!badge){badge=document.createElement('b');badge.className='develop-alert-count';a.appendChild(badge);}
-        badge.textContent=count>0?String(count):'';
-        badge.hidden=!count;
-      });
-    });
-  }
-  window.addEventListener('steadyhands:admin-ready',developmentAlerts);
-  setInterval(()=>{if(!document.hidden)developmentAlerts()},20000);
   function installMobileSideMenu() {
     if (document.querySelector('.admin-mobile-menu')) return;
 
@@ -479,13 +522,14 @@
       rail.querySelector('.admin-nav-footer')?.addEventListener('click',()=>saveScroll(rail.querySelector('.admin-desktop-links'),'desktop'));
     }
     installMobileSideMenu();
+    if(!workspace)mountEmailShortcut(document.querySelector('.topbar .topbar-row'));
     syncVaultNav();
-    developmentAlerts();
-
-    if(!document.getElementById('bookingAlertScript')){
-      const script=document.createElement('script');script.id='bookingAlertScript';script.src='admin-booking-alerts.js?v=20261228-workspace-v1';
-      document.body.appendChild(script);
-    }
+    const installBooking=()=>{if(!document.getElementById('bookingAlertScript')){
+      const script=document.createElement('script');script.id='bookingAlertScript';script.src='admin-booking-alerts.js?v=20261229-library-alerts-v3';document.body.appendChild(script);
+    }};
+    if(!document.getElementById('adminAlertScript')){
+      const script=document.createElement('script');script.id='adminAlertScript';script.src='admin-alerts.js?v=20261229-library-alerts-v3';script.onload=installBooking;script.onerror=installBooking;document.body.appendChild(script);
+    }else installBooking();
 
     // The separate admin app never originates outbound calls.
     document.querySelectorAll('.call-controls, .call-btn').forEach(el => {

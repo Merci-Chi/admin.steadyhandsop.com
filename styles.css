@@ -6794,3 +6794,39 @@ body.admin-app-shell .admin-nav-group>.admin-nav-children{margin-bottom:5px}
 .sh-communications .sc-letter-footer .sc-unsubscribe{display:table;border:1px solid #b2c4da;border-radius:6px;color:#355b87;padding:9px 15px;margin:14px auto 0;font-weight:600}
 .sh-communications .sc-preview-scroll{overflow:visible;max-height:none}
 @media(max-width:699px){body.admin-app-shell details.admin-nav-group>summary,body.admin-app-shell details.admin-nav-group[open]>summary{min-height:40px}body.admin-app-shell .admin-nav-group .admin-nav-children a.admin-side-link{min-height:42px}}
+
+/* Category-first communications library, no preview until selected. */
+.sh-communications .sc-library-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.sh-communications .sc-library-layout.has-preview{grid-template-columns:minmax(260px,1fr) minmax(300px,.85fr)}
+.sh-communications .sc-template-drawer[hidden]{display:none!important}
+.sh-communications .sc-template-drawer{position:sticky;top:10px;max-height:calc(100dvh - 32px);overflow:auto;overscroll-behavior:contain}
+.sh-communications .sc-library-controls{display:flex;align-items:end;flex-wrap:wrap;gap:12px;justify-content:space-between}
+.sh-communications .sc-library-filters,.sh-communications .sc-preview-tabs,.sh-communications .sc-folder-strip{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sh-communications .sc-language-label{min-width:145px;max-width:185px}
+.sh-communications .sc-current{border-color:#96bde9!important;background:var(--sc-pale)!important;color:#175499!important}
+.sh-communications .sc-folder-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
+.sh-communications .sc-folder-card{display:flex;min-height:86px;align-items:center;gap:12px;text-align:left;white-space:normal;border-radius:11px;padding:14px;border:1px solid var(--sc-edge);background:var(--card);color:var(--text)}
+.sh-communications .sc-folder-card>span:nth-child(2){flex:1;min-width:0;display:grid;gap:4px}
+.sh-communications .sc-folder-card small,.sh-communications .sc-template-text small{display:block;color:var(--sc-muted);font-size:12px;font-weight:500;white-space:normal;overflow-wrap:anywhere}
+.sh-communications .sc-folder-card:hover,.sh-communications .sc-template-row:hover{border-color:#96bde9;background:var(--sc-pale)}
+.sh-communications .sc-template-list{display:grid;gap:8px;margin-block:12px}
+.sh-communications .sc-library-heading{display:flex;gap:8px;align-items:center;margin:12px 0 4px;font:700 13px/1.4 system-ui;color:var(--sc-muted)}
+.sh-communications .sc-template-row{display:flex;gap:4px;min-width:0;border:1px solid var(--sc-edge);border-radius:10px;align-items:center;padding:5px;cursor:grab}
+.sh-communications .sc-template-open{background:transparent;border:0;display:flex;flex:1;align-items:center;gap:12px;padding:9px;min-width:0;height:auto;text-align:left;white-space:normal}
+.sh-communications .sc-template-text{display:grid;align-content:center;gap:4px;min-width:0;flex:1;line-height:1.4;overflow-wrap:anywhere}
+.sh-communications .sc-template-text strong{white-space:normal;overflow-wrap:anywhere}
+.sh-communications .sc-template-badges{display:flex;flex-wrap:wrap;gap:4px}
+.sh-communications .sc-template-badges .sc-badge{font-size:10px;padding:2px 6px}
+.sh-communications .sc-template-row[data-selected=true]{background:var(--sc-pale);border-color:#96bde9}
+.sh-communications .sc-star{font-size:0;flex:none}.sh-communications .sc-star.is-favorite svg{fill:#eab308;color:#b8860b}
+.sh-communications .sc-template-details p{margin:6px 0 18px;overflow-wrap:anywhere}
+.sh-communications .sc-pre{white-space:pre-wrap}
+@media(max-width:1050px){.sh-communications .sc-library-layout.has-preview{grid-template-columns:minmax(0,1fr)}.sh-communications .sc-template-drawer{position:fixed;z-index:6000;top:10px;right:10px;bottom:10px;width:min(540px,calc(100% - 20px));box-shadow:0 0 0 100vmax #10294544;max-height:calc(100dvh - 20px)}}
+body.admin-app-shell .sh-nav-alert{background:#dc2626;color:#fff;border-radius:999px;min-width:19px;height:19px;flex:none;display:inline-flex;align-items:center;justify-content:center;font:750 10px/1 system-ui;padding:0 5px;margin-left:2px;letter-spacing:0}
+body.admin-app-shell .sh-nav-alert[hidden]{display:none!important}
+body.admin-app-shell .sh-nav-alert.is-stale{background:#9b6415}
+body.admin-app-shell .sh-group-alert{margin-inline-start:auto}
+.sh-context-email{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap;margin:8px 0}
+.sh-context-email select{max-width:220px;min-width:0;font:inherit;font-size:12px;color:var(--text,#132e4e);background:var(--card,#fff);border:1px solid var(--line,#d6e1ed);border-radius:7px;padding:8px}
+.sh-context-email .sh-context-email-button{background:#1b62bc;color:#fff;border:0;border-radius:7px;padding:8px 12px;font-weight:700;font-size:12px;cursor:pointer}
+.sh-context-email .sh-context-email-button:disabled{opacity:.55;cursor:default}

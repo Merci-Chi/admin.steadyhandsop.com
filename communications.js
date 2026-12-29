@@ -79,6 +79,66 @@ function chunkSize(t,attachments,recipients){
  const perCopy=size(attachments)+2048+Math.max(...recipients.map(r=>size([t.subject,t.body,t.button_label,t.button_url,t.footer].map(v=>fill(v,r.variables)))));
  return Math.min(500,Math.max(1,Math.floor(24*1024*1024/perCopy)));
 }
+// Task-oriented catalog metadata never changes the real email subject or template ID.
+const catalogGroups={
+ 'Clients & onboarding':['Welcome & access','briefcase-business'],
+ 'Sales & consultations':['Sales & leads','handshake'],
+ 'Website development':['Websites & projects','code-xml'],
+ 'Payments & billing':['Payments & billing','credit-card'],
+ 'Domains, hosting & email':['Domains, hosting & email','globe'],
+ 'Appointments & services':['Appointments & services','calendar-days'],
+ 'Support':['Support & requests','life-buoy'],
+ 'Sales associates & team':['Team & training','users'],
+ 'Marketing':['Newsletters & promotions','newspaper'],
+ 'Auto replies':['Automatic replies','reply'],
+ 'Welcome letters':['Welcome letters','mail-open'],
+ 'Authentication':['Account & security','shield-check']
+};
+const taskGroups=[
+ ['Clients & onboarding','Getting started','welcome:Welcome new client|request:Request received|info:Request client information|checklist:Getting started checklist|portal-invite:Client portal invitation'],
+ ['Clients & onboarding','Decisions & agreements','approved:Approve request|declined:Decline request|agreement:Send agreement|agreement-reminder:Agreement reminder|signed:Agreement signed'],
+ ['Clients & onboarding','Scheduling','dates:Choose consultation date|alternative:Offer another time'],
+ ['Sales & consultations','Lead contact','intro:Introduce Steady Hands|after-call:Follow up after a call|missed-call:Follow up missed call|service-info:Send service information|interested:Check interest|consult:Schedule consultation'],
+ ['Sales & consultations','Pricing & proposals','proposal:Send proposal|pricing:Send pricing options|estimate:Send estimate|estimate-reminder:Estimate follow-up'],
+ ['Website development','Project progress','started:Project started|update:Project progress update|preview:Website ready for review|approval:Request website approval|revision:Revisions received|revision-done:Revisions ready|site-approved:Website approved|site-launch:Schedule launch|live:Website live|handoff:Website handoff'],
+ ['Website development','Maintenance & issues','maintenance:Maintenance notice|maintenance-done:Maintenance complete|outage:Website issue|restored:Website restored'],
+ ['Payments & billing','Invoices & payments','payment:Send payment link|invoice:Send invoice|payment-reminder:Payment reminder|paid:Payment received|failed-payment:Payment failed|overdue:Overdue payment|final-reminder:Final payment reminder|refund:Refund initiated|refund-done:Refund completed'],
+ ['Payments & billing','Subscriptions','subscription:Subscription activated|subscription-failed:Subscription issue|subscription-cancel:Subscription cancelled|subscription-renew:Subscription renewed|payment-method:Update payment method'],
+ ['Domains, hosting & email','Domains & hosting','domain-purchased:Domain purchased|domain-connected:Domain connected|domain-expired:Domain expired|domain-renewed:Domain renewed|hosting:Hosting renewal|ssl:SSL renewal'],
+ ['Domains, hosting & email','Email & integrations','mail-setup:Mailbox ready|mail-invite:Mailbox invitation|integration:Authorize integration|disconnected:Integration disconnected'],
+ ['Appointments & services','Bookings','booking:Booking request received|confirmation:Confirm appointment|change-request:Rescheduling request|updated:Appointment updated|cancellation-request:Cancellation request|cancelled:Appointment cancelled|missed:Missed appointment'],
+ ['Appointments & services','Reminders & completion','reminder-30:30-day reminder|reminder-14:14-day reminder|checkin:Project kickoff|presentation:Consultation tomorrow|appointment-1:One-hour reminder|checkout:Project handoff tomorrow|expired:Service ending|thanks:Thank customer|review:Request customer feedback'],
+ ['Support','Receive & investigate','ticket:Support request received|assigned:Ticket under review|ticket-info:Request ticket information|ticket-update:Ticket progress update'],
+ ['Support','Resolve & follow up','resolved:Ticket resolved|closed:Ticket closed|reopened:Ticket reopened|survey:Support feedback'],
+ ['Sales associates & team','Recruitment & onboarding','application:Application received|accepted:Application approved|not-selected:Application declined|interview:Interview invitation|team-welcome:Welcome associate|onboard:Complete onboarding|team-sign:Send work agreement'],
+ ['Sales associates & team','Training & work','training:New training|training-reminder:Training reminder|training-done:Training completed|number:Calling number assigned|leads:Lead assignment|task:Task assignment|performance:Performance update|commission:Commission ready|payout:Payout processed|access:Access changed'],
+ ['Marketing','Campaigns','newsletter:Newsletter welcome|monthly:Monthly newsletter|announcement:New service announcement|promo:Special offer|holiday:Holiday promotion|tips:Website tips|referral:Referral request|appreciation:Customer appreciation|returning:Returning client offer|feedback:Newsletter feedback'],
+ ['Auto replies','General replies','ack:General acknowledgment|after-hours:Outside business hours|away:Out of office|holiday-reply:Holiday closure'],
+ ['Auto replies','Topic based replies','website-reply:Website inquiry|billing-reply:Billing inquiry|support-reply:Support inquiry|client-reply:Client inquiry|new-customer:New customer inquiry|careers:Career inquiry|changes:Revision request|booking-reply:Booking inquiry|urgent:Urgent website report'],
+ ['Welcome letters','Service welcome letters','packet:Project welcome packet|welcome-development:Website development welcome|welcome-redesign:Website redesign welcome|welcome-hosting:Managed hosting welcome|welcome-email:Business email welcome|welcome-brand:Branding welcome|welcome-booking:Online booking welcome|welcome-domain:Domain setup welcome'],
+ ['Authentication','Account messages','verify:Verify email|sign-in:Sign-in code|invite:Account invitation|reset:Password reset|email-change:Email change|security:Security notification']
+];
+const taskMeta=new Map(taskGroups.flatMap(([cat,section,entries])=>entries.split('|').map(row=>{const [id,name]=row.split(':');return [cat+':'+id,{name,section}]})));
+const familyKey=t=>t.preset_key?'preset:'+t.preset_key:'custom:'+t.id;
+function metadata(t){
+ const m=taskMeta.get(t.category+':'+t.preset_key);
+ const original=presets.templates.find(x=>key(x)===key(t));
+ return {name:(t.id&&original&&t.name!==original.name?t.name:m?.name)||t.name||t.subject,section:m?.section||'Other templates',category:catalogGroups[t.category]?.[0]||t.category,icon:catalogGroups[t.category]?.[1]||'mail'};
+}
+const defaultPrefs=()=>({favorites:[],recent:[],folders:[],placements:{},tags:{},order:[],views:{}});
+function families(rows,language='en',archive=false){
+ const map=new Map();
+ for(const t of rows){if(Boolean(t.archived)!==archive)continue;const k=familyKey(t);if(!map.has(k))map.set(k,[]);map.get(k).push(t)}
+ return [...map].map(([id,variants])=>({id,variants,t:variants.find(t=>(t.language||'en')===language)||variants.find(t=>t.language==='en')||variants[0]}));
+}
+function ranked(variant,term,tags=[]){
+ const words=normal(term).split(/\s+/).filter(Boolean);
+ if(!words.length)return 0;
+ const m=metadata(variant.t),primary=normal([m.name,variant.t.preset_key,m.category,m.section,...tags,...variant.variants.flatMap(t=>[t.name,t.subject])].join(' '));
+ const body=normal(variant.variants.map(t=>t.body).join(' '));
+ if(!words.every(w=>primary.includes(w)||body.includes(w)))return -1;
+ return words.reduce((n,w)=>n+(primary.includes(w)?10:1),0)+(normal(m.name)===normal(term)?100:normal(m.name).includes(normal(term))?30:0);
+}
 if(!window.document)return;
 const $=id=>document.getElementById(id);
 const page=document.documentElement.dataset.adminPage;
@@ -100,10 +160,11 @@ const help=s=>`<p class="sc-help">${esc(s)}</p>`;
 const head=(title,tools='')=>`<div class="sc-head"><h2>${esc(title)}</h2><div class="sc-line">${tools}</div></div>`;
 const row=(icon,title,sub,buttons,extra='',classes='')=>`<div class="sc-row ${classes}"><span class="sc-symbol">${I(icon)}</span><div class="sc-grow"><strong>${esc(title)}</strong><small>${esc(sub)}</small>${extra}</div><div class="sc-line">${buttons}</div></div>`;
 const langs=[['en','English'],['es','Español']];
-const statusTabs=[['all','list','All messages'],['draft','file-pen-line','Drafts'],['review','list-checks','Review'],['queued','clock','Queued'],['scheduled','calendar-clock','Scheduled'],['sent','send','Sent'],['failed','circle-alert','Failed'],['uncertain','circle-help','Unconfirmed'],['cancelled','ban','Cancelled']];
-const sections=isNews?[['subscribers','users','Subscribers'],['templates','files','Templates'],...statusTabs]:isWelcome?[]:isRules?[['saved','workflow','My rules'],['incoming','reply','Auto replies'],['events','zap','Business events'],['all','history','History']]:isSettings?[]:[['templates','files','Templates'],...statusTabs];
+const statusTabs=[['attention','bell','Needs attention'],['all','list','All messages'],['draft','file-pen-line','Drafts'],['review','list-checks','Review'],['queued','clock','Queued'],['scheduled','calendar-clock','Scheduled'],['sent','send','Sent'],['failed','circle-alert','Failed'],['uncertain','circle-help','Unconfirmed'],['cancelled','ban','Cancelled']];
+const sections=isNews?[['subscribers','users','Subscribers'],['templates','files','Templates'],...statusTabs]:isWelcome?[]:isRules?[['saved','workflow','My rules'],['incoming','reply','Auto replies'],['events','zap','Business events'],['attention','bell','Needs attention'],['all','history','History']]:isSettings?[]:[['templates','files','Templates'],...statusTabs];
 const mailboxes=()=>state.mailboxes.filter(m=>m.active).map(m=>[m.email,(m.display_name?m.display_name+' · ':'')+m.email]);
 let tab=sections.find(x=>x[0]===params.get('tab'))?.[0]||sections[0]?.[0]||'templates';
+let prefs=defaultPrefs(),prefsLoaded=false,libraryMode='all',previewTab='preview',libraryPage=0,dragged='';
 let state={templates:[],rules:[],jobs:[],mailboxes:[]},templates=[],selected='',lang=params.get('lang')==='es'?'es':'en',category='',term='',offset=0,query='',period='all',from='',to='',subscriberStatus='all',subscribers=[],busy=false,request=0,submit=null,localClick=null,dirty=false,pendingDeepLink=true;
 const subSelection=window.SHSelection.create();
 const template=id=>templates.find(t=>key(t)===id||t.id===id);
@@ -157,7 +218,7 @@ async function run(fn){
  finally{if(form)form.inert=false;busy=false}
 }
 async function done(message){
- dialog.close();await refresh(message);
+ dialog.close();window.SHNotifyAlerts?.();await refresh(message);
 }
 function pager(total,skip,more,prefix='',count=100){
  return `<div class="sc-foot"><span class="sc-count">${total===0||!count?'No results':`${skip+1}–${Math.min(skip+100,total??skip+count)}${total!=null?' of '+total:''}`}</span><div class="sc-line">${B(prefix+'prev','chevron-left','Previous','sc-small','',skip?'':'disabled')}${B(prefix+'next','chevron-right','Next','sc-small','',more?'':'disabled')}</div></div>`;
@@ -178,9 +239,15 @@ async function refresh(message=''){
  if(n!==request)return;
  if(!result.isAdmin)throw Error('Email administrator access is required.');
  state=result;templates=library(state.templates);
+ if(!prefsLoaded){
+  prefsLoaded=true;
+  try{const stored=JSON.parse(window.localStorage?.getItem('sh.template.library.v1:'+window.steadyHandsAdminSession.user.id)||'{}');prefs={...defaultPrefs(),...stored};
+   const v=prefs.views[page]||{};category=v.category||'';libraryMode=v.mode||'all';if(!params.has('lang'))lang=v.lang==='es'?'es':'en';term=String(v.term||'').slice(0,100);
+  }catch{prefs=defaultPrefs()}
+ }
  shell();
  if(isSettings)settings();
- else if(isRules&&tab!=='all')rules();
+ else if(isRules&&!['all','attention'].includes(tab))rules();
  else if(tab==='templates')libraryView();
  else if(tab==='subscribers'){
   const data=await call('subscribers',{status:subscriberStatus,query,offset,limit:100});
@@ -205,41 +272,87 @@ async function refresh(message=''){
 const categoryIcons={'Clients & onboarding':'briefcase-business','Sales & consultations':'handshake','Website development':'code-xml','Payments & billing':'credit-card','Domains, hosting & email':'globe','Appointments & services':'calendar-days','Support':'life-buoy','Sales associates & team':'users','Marketing':'megaphone','Auto replies':'reply','Authentication':'shield-check','Welcome letters':'mail-open'};
 const available=t=>(!isWelcome||t.category==='Welcome letters')&&(!isNews||marketing(t));
 const categories=()=>[...new Set(templates.filter(available).map(t=>t.category))].sort().map(x=>[x,x]);
+function storePrefs(){
+ prefs.views[page]={category,mode:libraryMode,lang,term};
+ try{window.localStorage?.setItem('sh.template.library.v1:'+window.steadyHandsAdminSession.user.id,JSON.stringify(prefs))}catch{}
+}
+const collectionName=t=>prefs.placements[familyKey(t)]||t.category;
+const folderName=k=>catalogGroups[k]?.[0]||k;
+const folderIcon=k=>catalogGroups[k]?.[1]||'folder';
+const libraryFamilies=()=>families(templates.filter(available),lang,libraryMode==='archived');
 function libraryView(){
- view.innerHTML=`<div class="sc-split"><section class="sc-panel">
- ${head(isWelcome?'Service letters':'Templates',B('newTemplate','plus','New template','sc-small'))}
- <div class="sc-pad sc-stack">${search('scSearch','Search templates',term)}
- <div class="sc-tools"><select aria-label="Template category" id="scCategory">${opt([['','All categories'],...categories(),['custom','My templates'],['archived','Archived']],category)}</select>
- <select aria-label="Template language" id="scLang">${opt([...langs,['all','Both languages']],lang)}</select></div>
- <div id="scTotal" class="sc-count"></div><div class="sc-library sc-stack" id="scLibrary"></div></div>
- </section><section id="scPreview" class="sc-panel"></section></div>`;
- $('scSearch').oninput=e=>{term=e.target.value;listTemplates()};
- $('scCategory').onchange=e=>{category=e.target.value;listTemplates()};
- $('scLang').onchange=e=>{const t=template(selected);lang=e.target.value;if(t?.preset_key&&lang!=='all')selected=t.preset_key+':'+lang;listTemplates()};
+ view.innerHTML=`<div class="sc-library-layout" id="scLibraryLayout"><section class="sc-panel">
+ ${head(isWelcome?'Service letters':'Template library',B('newTemplate','plus','New template','sc-primary'))}
+ <div class="sc-pad sc-stack">${search('scSearch','Search by task, subject, keyword or tag',term)}
+ <div class="sc-library-controls"><div class="sc-library-filters" id="scLibraryFilters"></div><label class="sc-label sc-language-label">Preferred language<select aria-label="Preferred language" id="scLang">${opt(langs,lang)}</select></label></div>
+ <div id="scLibraryPath"></div><div id="scTotal" class="sc-count"></div><div id="scLibrary"></div></div>
+ </section><section id="scPreview" class="sc-panel sc-template-drawer" hidden></section></div>`;
+ $('scSearch').oninput=e=>{term=e.target.value;libraryPage=0;hideTemplate();storePrefs();listTemplates()};
+ $('scLang').onchange=e=>{lang=e.target.value;libraryPage=0;hideTemplate();storePrefs();listTemplates()};
+ const list=$('scLibrary');
+ list.addEventListener('dragstart',ev=>{const row=ev.target.closest('[data-family]');if(!row)return;dragged=row.dataset.family;ev.dataTransfer.setData('text/plain',dragged);ev.dataTransfer.effectAllowed='move'});
+ list.addEventListener('dragover',ev=>{if(dragged&&ev.target.closest('[data-family],[data-drop-folder]'))ev.preventDefault()});
+ list.addEventListener('drop',ev=>{const row=ev.target.closest('[data-family]'),folder=ev.target.closest('[data-drop-folder]');if(!dragged||(!row&&!folder))return;ev.preventDefault();const id=dragged;dragged='';
+  if(folder){prefs.placements[id]=folder.dataset.dropFolder;if(!prefs.placements[id])delete prefs.placements[id]}
+  else if(row.dataset.family!==id){const order=libraryFamilies().map(f=>f.id);const saved=prefs.order.filter(k=>order.includes(k));const all=[...saved,...order.filter(k=>!saved.includes(k))].filter(k=>k!==id);all.splice(Math.max(0,all.indexOf(row.dataset.family)),0,id);prefs.order=all}
+  storePrefs();listTemplates();
+ });
+ list.addEventListener('dragend',()=>{dragged=''});
  listTemplates();
 }
-function listTemplates(){
- const current=templates.filter(t=>available(t)&&(lang==='all'||(t.language||'en')===lang)&&(category==='archived'?t.archived:!t.archived&&(!category||t.category===category||category==='custom'&&!t.preset_key))&&normal([t.name,t.category,t.subject,t.body].join(' ')).includes(normal(term)));
- $('scTotal').textContent=current.length+' '+(current.length===1?'template':'templates');
- const list=$('scLibrary');
- list.innerHTML=current.map(t=>`<button type="button" class="sc-item" data-sc="pick" data-value="${esc(key(t))}"><span class="sc-symbol">${I(categoryIcons[t.category]||'mail')}</span><span class="sc-grow">${esc(t.name)}<small>${esc(t.category)} · ${t.language==='es'?'ES':'EN'}${t.id?' · Saved':''}</small></span>${I('chevron-right')}</button>`).join('')||empty('No matching templates. Try another category or language.','search');
- list.scrollTop=0;
- showTemplate(current.find(t=>key(t)===selected)||current[0]);
+function hideTemplate(){
+ selected='';previewTab='preview';
+ for(const row of $('scLibrary')?.querySelectorAll('[data-family]')||[])row.removeAttribute('data-selected');
+ if($('scPreview')){$('scPreview').hidden=true;$('scPreview').innerHTML=''}
+ $('scLibraryLayout')?.classList.toggle('has-preview',false);
 }
-function showTemplate(t){
- selected=t?key(t):'';
- for(const el of $('scLibrary').querySelectorAll('[data-value]'))el.setAttribute('aria-pressed',String(el.dataset.value===selected));
- if(!t){$('scPreview').innerHTML=empty('Select a template to preview it.','mail-open');icons();return}
+const availableFolders=rows=>[...new Set([...Object.keys(catalogGroups).filter(k=>rows.some(f=>collectionName(f.t)===k)),...rows.map(f=>collectionName(f.t)),...prefs.folders])];
+function libraryRow(f){
+ const t=f.t,m=metadata(t),favorite=prefs.favorites.includes(f.id),tags=prefs.tags[f.id]||[];
+ return `<div class="sc-template-row" data-family="${esc(f.id)}" draggable="true" ${key(t)===selected?'data-selected="true"':''}>
+ <button class="sc-template-open" type="button" data-sc="pick" data-value="${esc(key(t))}"><span class="sc-symbol">${I(m.icon)}</span><span class="sc-template-text"><strong>${esc(m.name)}</strong><small>${esc(t.subject)}</small><span class="sc-template-badges">${f.variants.map(v=>badge(v.language==='es'?'ES':'EN')).join('')}${t.id?badge('Saved'):''}${tags.map(v=>badge(v)).join('')}</span></span>${I('chevron-right')}</button>${B('favorite',favorite?'star':'star',favorite?'Remove favorite':'Favorite','sc-icon sc-star'+(favorite?' is-favorite':''),f.id,'title="'+(favorite?'Remove favorite':'Favorite')+'" aria-label="'+(favorite?'Remove favorite':'Favorite')+'"')}</div>`;
+}
+function listTemplates(){
+ const all=libraryFamilies(),folders=availableFolders(all);
+ $('scLibraryFilters').innerHTML=[['all','folders','Categories'],['favorites','star','Favorites'],['recent','history','Recently used'],['custom','file-pen','My templates'],['archived','archive','Archived']].map(([v,i,l])=>B('libraryMode',i,l,'sc-small'+(libraryMode===v?' sc-current':''),v)).join('');
+ $('scLibraryPath').innerHTML=(category?B('folder','chevron-left','All categories','sc-small','')+' <strong>'+esc(folderName(category))+'</strong>':'')+' '+B('createFolder','folder-plus','New folder','sc-small');
+ const list=$('scLibrary'),home=libraryMode==='all'&&!category&&!term.trim();
+ let current=all.filter(f=>(!category||collectionName(f.t)===category)&&(libraryMode!=='favorites'||prefs.favorites.includes(f.id))&&(libraryMode!=='recent'||prefs.recent.includes(f.id))&&(libraryMode!=='custom'||!f.t.preset_key)).map(f=>({...f,rank:ranked(f,term,prefs.tags[f.id]||[])})).filter(f=>f.rank>=0);
+ const index=id=>{const i=prefs.order.indexOf(id);return i<0?Number.MAX_SAFE_INTEGER:i};
+ current.sort((a,b)=>b.rank-a.rank||(libraryMode==='recent'?prefs.recent.indexOf(a.id)-prefs.recent.indexOf(b.id):index(a.id)-index(b.id)));
+ $('scTotal').textContent=current.length+' '+(current.length===1?'template':'templates');
+ if(home){
+  const recent=prefs.recent.map(id=>all.find(f=>f.id===id)).filter(Boolean).slice(0,4);
+  const saved=all.filter(f=>prefs.favorites.includes(f.id)).slice(0,4);
+  list.innerHTML=`${saved.length?`<h3 class="sc-library-heading">${I('star')} Favorites</h3><div class="sc-template-list">${saved.map(libraryRow).join('')}</div>`:''}${recent.length?`<h3 class="sc-library-heading">${I('history')} Recently used</h3><div class="sc-template-list">${recent.map(libraryRow).join('')}</div>`:''}
+   <div class="sc-folder-grid">${folders.map(k=>{const n=all.filter(f=>collectionName(f.t)===k).length;return `<button type="button" class="sc-folder-card" data-sc="folder" data-value="${esc(k)}" data-drop-folder="${esc(k)}"><span class="sc-symbol">${I(folderIcon(k))}</span><span><strong>${esc(folderName(k))}</strong><small>${n} ${n===1?'template':'templates'}</small></span>${I('chevron-right')}</button>`}).join('')}</div>`;
+ }else{
+  const pages=Math.max(1,Math.ceil(current.length/24));libraryPage=Math.min(libraryPage,pages-1);
+  const visible=current.slice(libraryPage*24,libraryPage*24+24);let section='';
+  list.innerHTML=`<div class="sc-folder-strip">${folders.map(k=>`<button type="button" data-sc="folder" data-value="${esc(k)}" data-drop-folder="${esc(k)}" class="sc-small ${category===k?'sc-current':''}">${I(folderIcon(k))}${esc(folderName(k))}</button>`).join('')}</div><div class="sc-template-list">${visible.map(f=>{const group=category&&!term&&libraryMode==='all'&&metadata(f.t).section;const h=group&&section!==group?`<h3 class="sc-library-heading">${esc(group)}</h3>`:'';section=group;return h+libraryRow(f)}).join('')||empty('No matching templates. Try another category or search.','search')}</div>${pages>1?`<div class="sc-foot"><span>Page ${libraryPage+1} of ${pages}</span><div class="sc-line">${B('templatePage','chevron-left','Previous','sc-small','-1',libraryPage?'':'disabled')}${B('templatePage','chevron-right','Next','sc-small','1',libraryPage+1<pages?'':'disabled')}</div></div>`:''}`;
+ }
+ if(selected){const t=template(selected);if(t&&current.some(f=>f.id===familyKey(t)))showTemplate(t,false);else hideTemplate()}
+ icons();
+}
+function showTemplate(t,record=true){
+ if(!t){hideTemplate();return}
+ if(record){previewTab='preview';const id=familyKey(t);prefs.recent=[id,...prefs.recent.filter(k=>k!==id)].slice(0,30);storePrefs()}
+ selected=key(t);
+ const family=families(templates.filter(x=>familyKey(x)===familyKey(t)),lang,Boolean(t.archived))[0],m=metadata(t);
+ $('scPreview').hidden=false;$('scLibraryLayout').classList.toggle('has-preview',true);
  const sample={first_name:'Alex',company_name:'Acme Studio',email:'alex@example.com',mailbox_email:mailboxes()[0]?.[0]};
- const original=presets.templates.find(x=>key(x)===selected);
- $('scPreview').innerHTML=head('Email preview',!t.archived?B('editTemplate','pencil','Edit template','sc-small'):B('archive','archive-restore','Restore'))+
- `<div class="sc-pad sc-stack"><div class="sc-pair">${badge(t.category)}<small>${t.language==='es'?'Español':'English'} · Sample data</small></div>
- <div class="sc-preview-scroll">${preview(t,sample)}</div>
- ${auth(t)?help('Sign-in service only. Editing this copy does not update authentication settings or generate secure links.'):''}
- ${marketing(t)?help('Only opted-in subscribers receive this message. Each copy includes an unsubscribe link.'):''}
- </div>`+
- (t.archived?'':`<div class="sc-foot"><div class="sc-line">${B('duplicate','copy','Duplicate','sc-small')}${B('archive','archive','Archive','sc-small')}${original&&t.id?B('reset','rotate-ccw','Reset','sc-small'):''}</div>
- ${auth(t)?'':B('use','mail-plus',marketing(t)?'Create newsletter':'Use template','sc-primary')}</div>`);
+ const original=presets.templates.find(x=>key(x)===selected),rules=state.rules.filter(r=>t.id&&r.template_id===t.id||t.preset_key&&r.preset_key===t.preset_key);
+ const tabButton=(v,l,i)=>B('previewTab',i,l,'sc-small'+(v===previewTab?' sc-current':''),v);
+ const editable=!auth(t)&&!t.archived;
+ const body=previewTab==='content'?`<div class="sc-template-details"><strong>Subject</strong><p>${esc(t.subject)}</p><strong>Message</strong><p class="sc-pre">${esc(t.body)}</p><strong>Action button</strong><p>${esc(t.button_label||'None')} · ${esc(t.button_url||'')}</p><strong>Footer</strong><p class="sc-pre">${esc(t.footer??defaultFooter(t.language))}</p></div>${editable?B('editTemplate','pencil','Edit content','sc-primary'):''}`:previewTab==='fields'?`<div class="sc-template-details">${tokens(t).map(k=>`<div class="sc-row"><div class="sc-grow"><strong>${esc(label(k))}</strong><small>${esc(t.field_defaults?.[k]|| (identityFields.has(k)?'Linked address':nameKeys.includes(k)?'Linked name / fallback':'Fill when composing'))}</small></div></div>`).join('')||help('No customizable fields.')}</div>${editable?B('editFields','pencil','Edit field defaults','sc-primary'):''}`:previewTab==='automations'?`<div class="sc-stack">${rules.map(r=>row('workflow',r.name,r.enabled?'Enabled':'Disabled',A('email-automations.html','external-link','Manage','sc-small'))).join('')||help('No saved automation is using this language version.')}${A('email-automations.html','zap','Open Automations')}</div>`:previewTab==='organize'?`<div class="sc-stack">${select('Folder','organizeFolder',[...new Set([t.category,...availableFolders(libraryFamilies())])].map(k=>[k,folderName(k)]),collectionName(t),'id="scOrganizeFolder"')}${input('Tags (comma separated)','organizeTags',(prefs.tags[familyKey(t)]||[]).join(', '),'text','id="scOrganizeTags" maxlength="240"')}${B('saveOrganize','save','Save organization','sc-primary')}${help('Folder, tags, favorites and order are saved for this admin in this browser.')}</div>`:`<div class="sc-preview-scroll">${preview(t,sample)}</div>`;
+ $('scPreview').innerHTML=head(m.name,B('closePreview','x','Close','sc-small'))+`
+ <div class="sc-pad sc-stack"><div class="sc-pair">${badge(folderName(t.category))}<small>Sample data</small></div>
+ <div class="sc-pair">${select('Language','previewLanguage',family.variants.map(v=>[key(v),v.language==='es'?'Español':'English']),selected,'id="scPreviewLang"')}${B('favorite','star',prefs.favorites.includes(family.id)?'Unfavorite':'Favorite','sc-small',family.id)}</div>
+ <div class="sc-preview-tabs">${tabButton('preview','Preview','eye')}${tabButton('content','Content','file-text')}${tabButton('fields','Fields','list')}${tabButton('automations','Automations','zap')}${tabButton('organize','Organize','folder-cog')}</div>
+ ${body}${auth(t)?help('Protected sign-in template. Secure links and codes are managed separately by the authentication service.'):''}${marketing(t)?help('Only opted-in subscribers receive this message. Each copy includes an unsubscribe link.'):''}</div>`+
+ (t.archived?`<div class="sc-foot">${!auth(t)?B('archive','archive-restore','Restore'):''}</div>`:`<div class="sc-foot"><div class="sc-line">${editable?B('editTemplate','pencil','Edit','sc-small')+B('duplicate','copy','Duplicate','sc-small')+B('archive','archive','Archive','sc-small')+(original&&t.id?B('reset','rotate-ccw','Reset','sc-small'):''):''}</div>${editable?B('use','mail-plus',marketing(t)?'Create newsletter':'Use template','sc-primary'):''}</div>`);
+ $('scPreviewLang').onchange=e=>showTemplate(template(e.target.value),false);
+ for(const row of $('scLibrary').querySelectorAll('[data-family]')){if(row.dataset.family===family.id)row.setAttribute('data-selected','true');else row.removeAttribute('data-selected')}
  icons();
 }
 function contentEditor(t){
@@ -281,7 +394,8 @@ function validateButton(v,allowFields=false){
  if(!!v.button_label!==!!v.button_url)throw Error('Add both a button label and a secure URL.');
  if(v.button_url&&(!allowFields||!tokens({body:v.button_url}).length)&&!secure(v.button_url))throw Error('Use a secure HTTPS button URL.');
 }
-function editTemplate(t={},duplicate=false){
+function editTemplate(t={},duplicate=false,focusFields=false){
+ if(auth(t))throw Error('Authentication templates are managed by the sign-in service.');
  t=editableTemplate(t);
  const defaults={...t.field_defaults};
  const cat=t.category||(isNews?'Marketing':isWelcome?'Welcome letters':'General');
@@ -295,7 +409,7 @@ function editTemplate(t={},duplicate=false){
  saveFoot('Save template'),async v=>{
   validateButton(v,true);
   const saved=await call('save_template',{...v,field_defaults:Object.fromEntries(tokens(v).filter(k=>defaults[k]).map(k=>[k,defaults[k]])),id:duplicate?undefined:t.id,preset_key:duplicate?'':t.preset_key});
-  selected=t.preset_key&&!duplicate?key(t):saved.id;lang=v.language;term='';category='';
+  selected=t.preset_key&&!duplicate?key(t):saved.id;lang=v.language;term='';category='';libraryMode='all';storePrefs();
   await done('Template saved.');
  },true);
  let signature='';
@@ -305,6 +419,7 @@ function editTemplate(t={},duplicate=false){
   if(next!==signature){signature=next;$('scDefaultFields').innerHTML=defaultFields(v,defaults);}
   $('scRendered').innerHTML=preview({...v,field_defaults:defaults},{first_name:'Alex'});
  });
+ if(focusFields)$('scDefaultFields').scrollIntoView({block:'nearest'});
 }
 async function ensureId(t){
  if(t.id)return t.id;
@@ -313,6 +428,7 @@ async function ensureId(t){
  return id;
 }
 async function archiveTemplate(t){
+ if(auth(t))throw Error('Authentication templates are managed by the sign-in service.');
  if(!t.archived&&!confirm('Archive this template? Check any automations that use it before continuing.'))return;
  await call('archive_template',{id:await ensureId(t),archived:!t.archived});
  await done(t.archived?'Template restored.':'Template archived.');
@@ -780,7 +896,7 @@ function resetFilters(next){
 async function handle(a,id){
  const t=template(selected),r=state.rules.find(x=>x.id===id),j=state.jobs.find(x=>x.id===id);
  switch(a){
-  case 'tab':resetFilters(id);return refresh();
+  case 'tab':hideTemplate();resetFilters(id);return refresh();
   case 'refresh':return refresh();
   case 'search':return applyQuery();
   case 'prev':case 'next':offset+=a==='prev'?-100:100;subSelection.clear();return refresh();
@@ -792,6 +908,23 @@ async function handle(a,id){
    if(!confirm('Replace your saved edits with the original template?'))return;
    await call('save_template',{...presets.templates.find(x=>key(x)===selected),id:t.id});return done('Original template restored.');
   case 'pick':return showTemplate(template(id));
+  case 'closePreview':return hideTemplate();
+  case 'previewTab':previewTab=id;return showTemplate(t,false);
+  case 'libraryMode':libraryMode=id;category='';term='';libraryPage=0;hideTemplate();storePrefs();return libraryView();
+  case 'folder':category=id;term='';libraryPage=0;hideTemplate();storePrefs();return libraryView();
+  case 'favorite':prefs.favorites=prefs.favorites.includes(id)?prefs.favorites.filter(x=>x!==id):[id,...prefs.favorites];storePrefs();return listTemplates();
+  case 'templatePage':libraryPage+=Number(id);hideTemplate();return listTemplates();
+  case 'createFolder':{
+   const name=String(prompt('Folder name')||'').trim().slice(0,65);
+   if(!name||availableFolders(libraryFamilies()).some(k=>normal(folderName(k))===normal(name)))return;
+   prefs.folders.push(name);category=name;term='';libraryMode='all';libraryPage=0;hideTemplate();storePrefs();return libraryView();
+  }
+  case 'saveOrganize':{
+   const id=familyKey(t),folder=$('scOrganizeFolder').value;if(folder===t.category)delete prefs.placements[id];else prefs.placements[id]=folder;
+   prefs.tags[id]=$('scOrganizeTags').value.split(',').map(v=>v.trim().slice(0,32)).filter(Boolean).slice(0,8);
+   storePrefs();return listTemplates();
+  }
+  case 'editFields':return editTemplate(t,false,true);
   case 'use':return compose(t);
   case 'compose':return compose();
   case 'newMailbox':return editMailbox();
@@ -822,6 +955,7 @@ function click(e){
  if(el.dataset.sc==='close')return close();
  run(()=>handle(el.dataset.sc,el.dataset.value));
 }
+document.addEventListener?.('keydown',e=>{if(e.key==='Escape'&&!dialog.open&&selected&&$('scPreview')&&!$('scPreview').hidden)hideTemplate()});
 actions.addEventListener('click',click);
 $('scRoot').addEventListener('click',click);
 function init(){

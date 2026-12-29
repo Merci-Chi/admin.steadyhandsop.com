@@ -113,6 +113,8 @@ function linkedSection(c){
  '<div class="ops-actions">'+navLink(linkURL(c).replace('source=all','source=square'),'Link Square customer')+navLink(linkURL(c),'Link another record')+'</div>');
 }
 function wireContactActions(c,body){
+ const email=contactOptions(c)[0];
+ if(email)window.SHContextEmail?.mount(body.querySelector('.directory-contact')||body,{source:'client',id:c.id,company:nameOf(c),name:c.contact_name,email,website:c.site_url,phone:c.phone},'clients.html');
  const act=async(action,value,button)=>{
   if(action==='compose')return composeClients([c],value);
   if(action==='remove-email'&&!confirm('Remove '+value+' from this profile? Addresses on linked accounts remain available.'))return;

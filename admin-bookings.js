@@ -171,6 +171,7 @@ function openBooking(id){
   <div class="bk-detail-actions"><label>Booking status<select id="bkEditStatus"><option value="submitted">Submitted</option><option value="confirmed">Confirmed</option><option value="cancelled">Cancelled</option><option value="declined">Declined</option></select></label>
   <button id="bkSaveStatus" type="button">Save status</button><p id="bkDetailMessage" class="bk-detail-message" role="status"></p></div>
  </div>`;
+ window.SHContextEmail?.mount($('#bkDrawerBody'),{source:'manual',id:mail,email:mail,name:r.customer_name,company:r.business_name,phone},'bookings.html');
  $('#bkEditStatus').value=r.status;
  $('#bkSaveStatus').addEventListener('click',saveStatus);
  $('#bkOverlay').hidden=false;document.body.style.overflow='hidden';window.lucide?.createIcons();
