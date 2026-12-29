@@ -1,5 +1,5 @@
 (() => {
-  const BUILD_VERSION = '20261229-subscriptions-v1';
+  const BUILD_VERSION = '20261229-expenses-v1';
   const VERSION_KEY = 'steadyhands-app-build';
 
   async function registerFreshWorker() {
