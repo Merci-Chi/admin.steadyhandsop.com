@@ -16,6 +16,7 @@
     'agreement-actions.html': { title:'Agreement Actions', active:'agreement-actions' },
     'training.html': { title:'Training', active:'training' },
     'clients.html': { title:'Clients', active:'clients' },
+    'client-directory.html': { title:'Customer Directory', active:'clients' },
     'client-websites.html': { title:'Websites & Domains', active:'clients' },
     'client-integrations.html': { title:'Client Integrations', active:'clients' },
     'secrets.html': { title:'Secrets', active:'more' },
@@ -110,6 +111,7 @@
     {id:'clients',label:'Clients',icon:'contact-round',items:[
       ['clients.html','briefcase-business','All Clients'],
       ['users.html','user-round-cog','Users & Access'],
+      ['client-directory.html','link-2','Unlinked Customers'],
       ['client-websites.html','globe','Websites & Domains'],
       ['client-integrations.html','plug','Integrations'],
       ['bookings.html','calendar-days','Bookings']

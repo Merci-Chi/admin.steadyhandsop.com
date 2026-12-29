@@ -7,16 +7,16 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const weekStart=()=>{const now=new Date(),d=new Date(now.getFullYear(),now.getMonth(),now.getDate());d.setDate(d.getDate()-(d.getDay()+6)%7);return d};
 const sameWeek=d=>d&&new Date(d)>=weekStart()&&new Date(d)<=new Date();
 const distinct=(rows,key)=>new Set(rows.map(key).filter(Boolean)).size;
-let mrr=0,costs=0,loading=false;
+let mrr=0,costs=0,loading=false,teamData=null;
 function set(id,value){if($(id))$(id).textContent=value}
 async function allRows(c,table,fields){
  const result=[];let from=0;
  while(true){
-  const {data,error}=await c.from(table).select(fields).range(from,from+999);
+  const {data,error}=await c.from(table).select(fields).order(table==='callcenter_profiles'?'user_id':'id').range(from,from+499);
   if(error)throw new Error(table+': '+error.message);
   result.push(...(data||[]));
-  if(!data||data.length<1000)break;
-  from+=1000;
+  if(!data?.length)break;
+  from+=data.length;
   if(from>=250000)throw new Error('Reporting row limit exceeded for '+table);
  }
  return result;
@@ -82,17 +82,25 @@ async function load(){
   costs=Number(localStorage.getItem('cc_analytics_costs')||0);
   $('aCosts').value=(costs/100).toFixed(2);
   updateProfit();
-  const names=new Map(profiles.map(p=>[p.user_id,p.display_name||p.email||'Unnamed caller']));
-  const ids=new Set([...calls.map(x=>x.user_id),...paidCommissions.map(x=>x.user_id)].filter(Boolean));
-  const rows=[...ids].map(id=>{
-   const weeklyCalls=calls.filter(x=>x.user_id===id&&sameWeek(x.created_at)).length;
-   const weeklySales=distinct(paidThisWeek.filter(x=>x.user_id===id),saleKey);
-   return {name:names.get(id)||'Salesperson',weeklyCalls,weeklySales,rate:weeklyCalls?100*weeklySales/weeklyCalls:0};
-  }).sort((a,b)=>b.weeklySales-a.weeklySales||b.weeklyCalls-a.weeklyCalls);
-  $('aTeam').innerHTML=rows.length?rows.map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+r.weeklyCalls+'</td><td>'+r.weeklySales+'</td><td>'+(r.weeklyCalls?r.rate.toFixed(2)+'%':'—')+'</td></tr>').join(''):'<tr><td colspan="4">No calls or paid sales recorded yet.</td></tr>';
+  teamData={profiles,calls,paidCommissions};renderTeam();
   renderBenchmarks();$('analyticsState').textContent='Updated '+new Date().toLocaleString();$('analyticsData').hidden=false;
  }catch(e){$('analyticsState').innerHTML='<span class="analytics-error">'+esc(e.message)+'</span><p>Reporting needs administrator SELECT access to the source tables; no figures are estimated when access fails.</p>';console.error(e)}finally{loading=false;}
 }
+function renderTeam(){
+ if(!teamData)return;
+ const {profiles,calls,paidCommissions}=teamData,period=$('analyticsPeriod').value;
+ const now=new Date(),from=period==='week'?weekStart():period==='month'?new Date(now.getFullYear(),now.getMonth(),1):null;
+ const within=d=>!from||d&&new Date(d)>=from&&new Date(d)<=now;
+ const names=new Map(profiles.map(p=>[p.user_id,p.display_name||p.email||'Unnamed caller']));
+ const ids=new Set([...calls.map(x=>x.user_id),...paidCommissions.map(x=>x.user_id)].filter(Boolean));
+ const rows=[...ids].map(id=>{
+  const n=calls.filter(x=>x.user_id===id&&within(x.created_at)).length;
+  const sales=distinct(paidCommissions.filter(x=>x.user_id===id&&within(x.pending_at||x.completed_at||x.created_at)),saleKey);
+  return {name:names.get(id)||'Salesperson',calls:n,sales,rate:n?100*sales/n:0};
+ }).sort((a,b)=>b.sales-a.sales||b.calls-a.calls);
+ $('aTeam').innerHTML=rows.length?rows.map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+r.calls+'</td><td>'+r.sales+'</td><td>'+(r.calls?r.rate.toFixed(2)+'%':'—')+'</td></tr>').join(''):'<tr><td colspan="4">No calls or paid sales recorded yet.</td></tr>';
+}
+$('analyticsPeriod').addEventListener('change',renderTeam);
 function updateProfit(){set('aProfit',money(mrr-costs))}
 $('aSaveCosts').addEventListener('click',()=>{costs=Math.max(0,Math.round((Number($('aCosts').value)||0)*100));localStorage.setItem('cc_analytics_costs',String(costs));updateProfit()});
 $('analyticsRefresh').addEventListener('click',load);

@@ -4,7 +4,7 @@ const ZONE='America/Los_Angeles', TABLE='sh_consultation_bookings';
 const $=q=>document.querySelector(q);
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
-const today=new Date(), view={year:today.getFullYear(),month:today.getMonth(),selected:'',status:'all',search:''};
+const today=new Date(), view={year:today.getFullYear(),month:today.getMonth(),selected:'',period:'month',status:'all',search:''};
 let entries=[],busy=false,opened=null,loaded=false,initialized=false,seenBookingIds=null,checkingNotices=false,initialMonthLocated=false;
 const fmtParts=(value,zone=ZONE)=>{
  const p=new Intl.DateTimeFormat('en-US',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(value));
@@ -81,9 +81,9 @@ async function checkNewBookings(){
 }
 
 function updateStats(){
- const now=Date.now(),valid=entries.filter(r=>!['cancelled','declined'].includes(r.status));
- const stats=[valid.filter(r=>Date.parse(r.start_at)>=now).length,entries.filter(r=>r.status==='submitted').length,entries.filter(r=>r.status==='confirmed').length];
- $('#bkStats').innerHTML=['Upcoming this month','Submitted this month','Confirmed this month'].map((label,i)=>`<div class="bk-stat"><small>${label}</small><strong>${stats[i]}</strong></div>`).join('');
+ const scoped=entries.filter(r=>view.period==='all'||dateKey(r.start_at).startsWith(monthKey()));const now=Date.now(),valid=scoped.filter(r=>!['cancelled','declined'].includes(r.status));
+ const stats=[valid.filter(r=>Date.parse(r.start_at)>=now).length,scoped.filter(r=>r.status==='submitted').length,scoped.filter(r=>r.status==='confirmed').length];
+ $('#bkStats').innerHTML=(view.period==='all'?['Upcoming (all time)','Submitted (all time)','Confirmed (all time)']:['Upcoming this month','Submitted this month','Confirmed this month']).map((label,i)=>`<div class="bk-stat"><small>${label}</small><strong>${stats[i]}</strong></div>`).join('');
 }
 function renderCalendar(){
  $('#bkMonthTitle').textContent=monthName();
@@ -110,13 +110,13 @@ function bookingCard(r){
  </button>`;
 }
 function renderList(){
- let rows=activeRows().filter(r=>dateKey(r.start_at).startsWith(monthKey()));
+ let rows=activeRows().filter(r=>view.period==='all'||dateKey(r.start_at).startsWith(monthKey()));
  if(view.selected)rows=rows.filter(r=>dateKey(r.start_at)===view.selected);
  rows.sort((a,b)=>Date.parse(a.start_at)-Date.parse(b.start_at));
- $('#bkListTitle').textContent=view.selected?new Date(view.selected+'T12:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}):'All bookings — '+monthName();
- $('#bkListSubtitle').textContent=rows.length+` booking${rows.length===1?'':'s'}`+(view.selected?' on this day':' this month');
+ $('#bkListTitle').textContent=view.selected?new Date(view.selected+'T12:00:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}):view.period==='all'?'All bookings — all time':'All bookings — '+monthName();
+ $('#bkListSubtitle').textContent=rows.length+` booking${rows.length===1?'':'s'}`+(view.selected?' on this day':view.period==='all'?' across all dates':' this month');
  $('#bkClearDay').hidden=!view.selected;
- $('#bkList').innerHTML=rows.map(bookingCard).join('')||(view.selected?'<p class="bk-empty">No bookings on this date. Select <strong>Show month</strong> to see other dates.</p>':'<p class="bk-empty">No bookings visible for this month. If Supabase SQL Editor shows bookings, verify this admin account has permission to read the booking table.</p>');
+ $('#bkList').innerHTML=rows.map(bookingCard).join('')||(view.selected?'<p class="bk-empty">No bookings on this date. Select <strong>Show month</strong> to see other dates.</p>':'<p class="bk-empty">No bookings visible for this period. If Supabase SQL Editor shows bookings, verify this admin account has permission to read the booking table.</p>');
  $('#bkList').querySelectorAll('[data-booking-id]').forEach(btn=>btn.addEventListener('click',()=>openBooking(btn.dataset.bookingId)));
 }
 function render(){renderCalendar();renderList();updateStats();window.lucide?.createIcons();}
@@ -127,11 +127,8 @@ async function load(silent=false){
  try{
   // Query all stored bookings rather than only the displayed calendar month.
   // This lets new admins find appointments even if they fall in a future month.
-  const {data,error}=await window.steadyHandsCRMClient.from(TABLE)
-    .select('id,created_at,start_at,end_at,timezone,services,business_name,customer_name,customer_email,customer_phone,customer_notes,status')
-    .order('start_at',{ascending:true}).limit(1000);
-  if(error)throw error;
-  const all=(data||[]).filter(r=>r.start_at && !Number.isNaN(Date.parse(r.start_at)));
+  const data=[];for(let offset=0;;){const page=await window.steadyHandsCRMClient.from(TABLE).select('id,created_at,start_at,end_at,timezone,services,business_name,customer_name,customer_email,customer_phone,customer_notes,status').order('start_at',{ascending:true}).order('id').range(offset,offset+499);if(page.error)throw page.error;if(!page.data?.length)break;data.push(...page.data);offset+=page.data.length;}
+  const all=data.filter(r=>r.start_at && !Number.isNaN(Date.parse(r.start_at)));
   if(!initialMonthLocated && all.length){
    const currentlyVisible=all.some(r=>dateKey(r.start_at).startsWith(monthKey()));
    if(!currentlyVisible){
@@ -141,14 +138,14 @@ async function load(silent=false){
    }
   }
   initialMonthLocated=true;
-  entries=all.filter(r=>dateKey(r.start_at).startsWith(monthKey()));
+  entries=all;
   loaded=true;render();
   if(!all.length){
    setMessage('No bookings are visible to this admin login. If SQL Editor shows bookings, the authenticated ADMIN SELECT policy or GRANT is missing. See the booking permissions setup.');
   }else if(!entries.length){
    setMessage(all.length+' saved booking(s) found, but none in '+monthName()+'. Use the month arrows to navigate.');
   }else if(!silent){
-   setMessage(entries.length+' booking(s) displayed for '+monthName()+'; '+all.length+' total visible to this admin account. Auto-refresh is on.');
+   setMessage((view.period==='all'?all.length:all.filter(r=>dateKey(r.start_at).startsWith(monthKey())).length)+' booking(s) displayed; '+all.length+' total visible to this admin account. Auto-refresh is on.');
   }
  }catch(error){
   console.error('Bookings failed to load',error);
@@ -207,6 +204,7 @@ function init(){
  $('#bkRefresh').addEventListener('click',()=>load());
  $('#bkClearDay').addEventListener('click',()=>{view.selected='';render();});
  $('#bkSearch').addEventListener('input',event=>{view.search=event.target.value.trim().toLowerCase();render();});
+ $('#bkPeriod').addEventListener('change',event=>{view.period=event.target.value;view.selected='';render();});
  $('#bkStatus').addEventListener('change',event=>{view.status=event.target.value;render();});
  document.querySelectorAll('[data-bk-close]').forEach(el=>el.addEventListener('click',closeBooking));
  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('#bkOverlay').hidden)closeBooking();});

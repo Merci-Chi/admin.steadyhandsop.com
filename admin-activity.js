@@ -58,6 +58,7 @@
   function selectedPeriod() {
     const now=new Date();
     const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+    if(state.periodMode==='all')return {start:null,end:null,days:0,title:'All time'};
     if(state.periodMode==='month'){
       const start=new Date(today.getFullYear(),today.getMonth()+state.periodOffset,1);
       const end=new Date(start.getFullYear(),start.getMonth()+1,1);
@@ -82,12 +83,13 @@
     const label=document.getElementById('performancePeriodLabel');
     if(label)label.textContent=periodTitle;
     const subtitle=document.getElementById('performancePeriodSubtitle');
-    if(subtitle)subtitle.textContent=since.toLocaleDateString('en-US',{month:'short',day:'numeric'})+' – '+new Date(until.getFullYear(),until.getMonth(),until.getDate()-1).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})+' · Recorded call activity';
+    if(subtitle)subtitle.textContent=state.periodMode==='all'?'All recorded call activity':since.toLocaleDateString('en-US',{month:'short',day:'numeric'})+' – '+new Date(until.getFullYear(),until.getMonth(),until.getDate()-1).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})+' · Recorded call activity';
     const range=document.getElementById('performanceChartRange');
-    if(range)range.textContent=state.periodMode==='week'?'Sunday – Saturday':'Daily activity';
+    if(range)range.textContent=state.periodMode==='all'?'Monthly activity':state.periodMode==='week'?'Sunday – Saturday':'Daily activity';
     const nextButton=document.getElementById('performancePeriodNext');
-    if(nextButton)nextButton.disabled=state.periodOffset>=0;
-    const rows=state.rows.filter(r=>(!state.user||String(r.user_id)===state.user)&&new Date(r.created_at)>=since&&new Date(r.created_at)<until&&!/didn.t call|did not call/i.test(r.outcome||''));
+    if(nextButton)nextButton.disabled=state.periodMode==='all'||state.periodOffset>=0;
+    const prevButton=document.getElementById('performancePeriodPrev');if(prevButton)prevButton.disabled=state.periodMode==='all';
+    const rows=state.rows.filter(r=>(!state.user||String(r.user_id)===state.user)&&(!since||(new Date(r.created_at)>=since&&new Date(r.created_at)<until))&&!/didn.t call|did not call/i.test(r.outcome||''));
     const positive=rows.filter(r=>/interested|follow.?up|call.?back|requested (text|email)|sale|sold|closed/i.test(r.outcome||'')&&!/not interested/i.test(r.outcome||'')).length;
     const average=rows.length?Math.round(rows.reduce((n,r)=>n+Math.max(0,Number(r.duration_seconds)||0),0)/rows.length):0;
     document.getElementById('adminActivitySummary').innerHTML=[
@@ -96,7 +98,7 @@
       ['Positive Outcome Rate',(rows.length?Math.round(100*positive/rows.length):0)+'%','Not a verified close rate'],
       ['Avg. Logged Duration',Math.floor(average/60)+'m '+String(average%60).padStart(2,'0')+'s','Based on recorded durations']
     ].map(([label,value,note])=>`<div><span>${label}</span><strong>${value}</strong><small>${note}</small></div>`).join('');
-    const days=Array.from({length:dayCount},(_,i)=>{
+    const days=state.periodMode==='all'?Array.from(rows.reduce((m,r)=>{const d=new Date(r.created_at);if(!Number.isFinite(+d))return m;const key=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');const item=m.get(key)||{date:new Date(d.getFullYear(),d.getMonth(),1),label:d.toLocaleDateString('en-US',{month:'short',year:'2-digit'}),count:0};item.count++;m.set(key,item);return m;},new Map()).values()).sort((a,b)=>a.date-b.date):Array.from({length:dayCount},(_,i)=>{
       const day=new Date(since);day.setDate(since.getDate()+i);
       const next=new Date(day);next.setDate(day.getDate()+1);
       return {date:day,label:state.periodMode==='week'?day.toLocaleDateString('en-US',{weekday:'short'}):String(day.getDate()),count:rows.filter(r=>new Date(r.created_at)>=day&&new Date(r.created_at)<next).length};
@@ -104,9 +106,9 @@
     const max=Math.max(1,...days.map(d=>d.count));
     const today=new Date();today.setHours(0,0,0,0);
     const chart=document.getElementById('performanceChart');
-    chart.classList?.toggle?.('performance-bars-month',state.periodMode==='month');
-    chart.style?.setProperty?.('--month-columns',String(dayCount));
-    chart.setAttribute('role','img');chart.setAttribute('aria-label','Calls logged by day: '+days.map(d=>d.label+' '+d.count).join(', '));
+    chart.classList?.toggle?.('performance-bars-month',state.periodMode!=='week');
+    chart.style?.setProperty?.('--month-columns',String(Math.max(1,days.length)));
+    chart.setAttribute('role','img');chart.setAttribute('aria-label',(state.periodMode==='all'?'Calls logged by month: ':'Calls logged by day: ')+days.map(d=>d.label+' '+d.count).join(', '));
     chart.innerHTML=days.map(d=>`<div class="performance-bar-cell${d.date.getTime()===today.getTime()?' is-today':''}${d.date>today?' is-future':''}" title="${esc(d.date.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}))}: ${d.count} calls"><span>${d.date>today?'—':d.count}</span><div class="performance-bar-track"><div style="height:${d.date>today?0:100*d.count/max}%"></div></div><small>${esc(d.label)}</small></div>`).join('');
 
   }
@@ -303,10 +305,10 @@
     }
   }
 
-  document.getElementById('performancePeriodPrev')?.addEventListener('click',()=>{state.periodOffset--;renderSummary();});
+  document.getElementById('performancePeriodPrev')?.addEventListener('click',()=>{if(state.periodMode!=='all'){state.periodOffset--;renderSummary();}});
   document.getElementById('performancePeriodNext')?.addEventListener('click',()=>{if(state.periodOffset<0){state.periodOffset++;renderSummary();}});
-  document.getElementById('performancePeriodToday')?.addEventListener('click',()=>{state.periodOffset=0;renderSummary();});
-  document.getElementById('performancePeriodMode')?.addEventListener('change',e=>{state.periodMode=e.target.value==='month'?'month':'week';state.periodOffset=0;renderSummary();});
+  document.getElementById('performancePeriodToday')?.addEventListener('click',()=>{if(state.periodMode==='all'){state.periodMode='week';document.getElementById('performancePeriodMode').value='week';}state.periodOffset=0;renderSummary();});
+  document.getElementById('performancePeriodMode')?.addEventListener('change',e=>{state.periodMode=['month','all'].includes(e.target.value)?e.target.value:'week';state.periodOffset=0;renderSummary();});
   document.getElementById('adminActivitySearch')?.addEventListener('input',e=>{state.q=String(e.target.value||'').toLowerCase().trim();state.callsShown=100;render();});
   document.getElementById('adminActivityUserFilter')?.addEventListener('change',e=>{state.user=e.target.value||'';state.callsShown=100;state.followupsShown=100;const url=new URL(location.href);if(state.user)url.searchParams.set('user',state.user);else url.searchParams.delete('user');history.replaceState(null,'',url);render();});
   document.getElementById('adminActivityOutcomeFilter')?.addEventListener('change',e=>{state.outcome=e.target.value||'';state.callsShown=100;render();});

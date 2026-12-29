@@ -1,13 +1,13 @@
 <!doctype html>
 <html lang="en" data-admin-page="work-hours"><head>
-<script src="workspace-routes.js?v=20261228-team-learning-v1"></script>
+<script src="workspace-routes.js?v=20261229-linked-clients-v1"></script>
 <script src="admin-entry.js?v=20261228-workspace-v1"></script>
 
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#102945"><title>Work Hours • Steady Hands Admin</title>
 
 
-<link rel="stylesheet" href="styles.css?v=20261228-team-learning-v1">
+<link rel="stylesheet" href="styles.css?v=20261229-linked-clients-v1">
 <script src="https://unpkg.com/lucide@latest"></script><script src="theme.js?v=20261228-workspace-v1"></script>
 </head>
 <body class="page-admin-activity"><div class="app">
@@ -15,7 +15,7 @@
 <main class="content ops-content team-learning">
 <div class="ops-panel ops-learning-controls">
   <div class="ops-panel-head"><div><h2>Call-based work estimates</h2><p class="ops-muted">Activity recorded in Outreach, not a verified timesheet.</p></div><button class="ops-btn" id="hoursRefresh"><i data-lucide="refresh-cw"></i> Refresh</button></div>
-  <div class="ops-tools"><label>Period <select id="hoursPeriod"><option value="today">Today</option><option value="week" selected>This week</option><option value="month">This month</option><option value="custom">Custom dates</option></select></label><label id="hoursCustom" hidden>From <input id="hoursFrom" type="date"> to <input id="hoursTo" type="date"></label><label>Idle gap <select id="hoursGap"><option value="15">15 min</option><option value="30" selected>30 min</option><option value="60">60 min</option><option value="120">2 hours</option></select></label></div>
+  <div class="ops-tools"><label>Period <select id="hoursPeriod"><option value="all">All time</option><option value="today">Today</option><option value="week" selected>This week</option><option value="last-week">Last week</option><option value="month">This month</option><option value="last-month">Last month</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="custom">Custom dates</option></select></label><label id="hoursCustom" hidden>From <input id="hoursFrom" type="date"> to <input id="hoursTo" type="date"></label><label>Idle gap <select id="hoursGap"><option value="15">15 min</option><option value="30" selected>30 min</option><option value="60">60 min</option><option value="120">2 hours</option></select></label></div>
 </div>
 <div class="ops-metrics" id="hoursMetrics" aria-live="polite"></div>
 <p id="hoursNotice" role="status" class="ops-muted">Loading call records…</p>
@@ -27,6 +27,6 @@
 <details class="ops-panel ops-explanation"><summary>How work hours are estimated</summary><p>Span runs from the first saved call timestamp to the last estimated call end each day. Gaps longer than the selected threshold are excluded in full. Overlapping calls count once toward recorded call time. Manually entered calls may not reflect actual start times; emails, research, meetings, outside calls and breaks are not captured. Overnight calls belong to their starting day. Do not use these estimates for automatic payroll or disciplinary decisions.</p></details>
 </main><nav class="bottom-nav"></nav></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="auth-guard.js?v=20261228-workspace-v1"></script><script src="admin-shell.js?v=20261228-team-learning-v1"></script>
-<script src="team-learning-data.js?v=20261228-team-learning-v1"></script><script src="work-hours.js?v=20261228-team-learning-v1"></script>
+<script src="auth-guard.js?v=20261228-workspace-v1"></script><script src="admin-shell.js?v=20261229-linked-clients-v1"></script>
+<script src="team-learning-data.js?v=20261229-linked-clients-v1"></script><script src="work-hours.js?v=20261229-linked-clients-v1"></script>
 </body></html>

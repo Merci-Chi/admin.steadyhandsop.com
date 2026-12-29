@@ -6547,3 +6547,18 @@ html[data-theme="dark"] .ops-content .ops-error,html[data-theme="dark"] .ops-con
 .client-profile .ops-actions .ops-btn{white-space:nowrap}
 .client-profile>button{justify-self:start}
 @media(max-width:850px){.client-profile .ops-split{grid-template-columns:minmax(0,1fr)}.client-profile .client-profile-list{max-height:200px}}
+
+/* Connected customer directory and non-collapsing report controls. */
+.ops-content.team-learning,.ops-content.linked-directory{display:flex;flex-direction:column;align-items:stretch;align-content:normal;gap:12px;min-height:0}
+.ops-content.team-learning>* , .ops-content.linked-directory>*{flex:0 0 auto;min-width:0}
+.team-learning .ops-panel,.linked-directory .ops-panel{min-height:max-content}
+.team-learning .ops-learning-controls .ops-panel-head,.team-learning .ops-tools{display:flex!important;flex-wrap:wrap;min-height:46px;visibility:visible}
+.team-learning #hoursDirectory,.team-learning #hoursBoard{min-width:0}
+.linked-directory .ops-tools>label:not(.ops-search){display:flex;align-items:center;gap:8px;font-size:13px}
+.linked-directory .ops-form-label{display:grid;gap:6px;margin:12px 0;font-size:13px;font-weight:600}
+.linked-directory .ops-form-label input,.linked-directory .ops-form-label select{width:100%}
+.linked-directory .ops-table td>small{max-width:280px;overflow-wrap:anywhere}
+.linked-directory [hidden]{display:none!important}
+.linked-directory .ops-tabs button[aria-selected=true]{background:var(--blue-soft)}
+.linked-directory .ops-section>h3:not(:first-child){margin-top:16px}
+.linked-directory .ops-section>.ops-btn{margin-top:10px}

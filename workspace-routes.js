@@ -3,7 +3,7 @@
   'use strict';
   const pages = new Set([
     'index.html','admin.html','users.html','status.html','onboarding.html','agreement-actions.html',
-    'client-websites.html','client-integrations.html','clients.html','secrets.html','merchant-integrations.html',
+    'client-websites.html','client-integrations.html','client-directory.html','clients.html','secrets.html','merchant-integrations.html',
     'preview-access.html','leads.html','requests.html','developer-requests.html','support-tickets.html',
     'bookings.html','develop.html','activity.html','work-hours.html','call-management.html','skills.html',
     'earnings.html','company-analytics.html','deals.html','pipeline.html','payouts.html','phones.html',

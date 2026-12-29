@@ -39,7 +39,11 @@
   function dateKey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
   function rangeFor(period,now=new Date(),from='',to=''){
     const end=new Date(now);end.setHours(0,0,0,0);const start=new Date(end);
-    if(period==='week')start.setDate(start.getDate()-((start.getDay()+6)%7));
+    if(period==='all')return {start:null,end:null};
+    if(period==='week'||period==='last-week')start.setDate(start.getDate()-start.getDay()-(period==='last-week'?7:0));
+    if(period==='last-week'){const b=new Date(start);b.setDate(b.getDate()+7);return {start,end:b};}
+    if(period==='last-month'){const a=new Date(start.getFullYear(),start.getMonth()-1,1),b=new Date(start.getFullYear(),start.getMonth(),1);return {start:a,end:b};}
+    if(period==='7'||period==='30')start.setDate(start.getDate()-Number(period)+1);
     if(period==='month')start.setDate(1);
     if(period==='custom'){
       if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>to)return null;
@@ -59,7 +63,7 @@
     if(!ready)return;
     const threshold=Number($('hoursGap').value),r=range();
     if(!r)return;
-    const all=compute(state.calls,threshold).filter(g=>g.start>=+r.start&&g.start<+r.end);
+    const all=compute(state.calls,threshold).filter(g=>!r.start||(g.start>=+r.start&&g.start<+r.end));
     const people=state.users.filter(u=>account==='all'||D.inactive(u)===(account==='disabled'));
     const scoped=people.filter(u=>!selected||u.user_id===selected);
     const ids=new Set(scoped.map(u=>u.user_id)),data=all.filter(g=>ids.has(g.user));
@@ -75,7 +79,7 @@
       $('hoursPerson').innerHTML=person(p)+'<a class="ops-btn" href="admin.html?user='+encodeURIComponent(p.user_id)+'">Associate profile</a>';
       $('hoursRows').innerHTML=data.map(g=>'<tr><td>'+esc(dayLabel(g.start))+'</td><td>'+esc(time(g.start))+'</td><td>'+esc(time(g.end))+'</td><td>'+g.calls+'</td><td>'+fmtMin(g.recorded)+'</td><td>'+fmtMin(g.span)+'</td><td>'+fmtMin(g.excluded)+'</td><td><strong>'+fmtMin(g.active)+'</strong></td></tr>').join('')||'<tr><td colspan="8" class="ops-empty">No qualifying call records for this period.</td></tr>';
     }
-    $('hoursNotice').textContent=dateKey(r.start)+' – '+dateKey(new Date(+r.end-1))+' · '+people.length+' listed sales associates · '+(all.length?'Call activity loaded.':'No qualifying calls in this period.');
+    $('hoursNotice').textContent=(r.start?dateKey(r.start)+' – '+dateKey(new Date(+r.end-1)):'All time')+' · '+people.length+' listed sales associates · '+(all.length?'Call activity loaded.':'No qualifying calls in this period.');
   }
   function select(id){selected=id;const url=new URL(location.href);if(id)url.searchParams.set('user',id);else url.searchParams.delete('user');history.replaceState(null,'',url);render();}
   async function load(){
@@ -87,8 +91,8 @@
     try{
       const client=window.steadyHandsCRMClient;
       const users=await D.directory(client);
-      const a=r.start.toISOString(),b=r.end.toISOString();
-      const calls=await D.forMembers(client,'callcenter_call_activity','id,user_id,created_at,connected_at,ended_at,duration_seconds,outcome','user_id',users.map(u=>u.user_id),q=>q.or('and(connected_at.gte.'+a+',connected_at.lt.'+b+'),and(connected_at.is.null,created_at.gte.'+a+',created_at.lt.'+b+')'),'id');
+      const a=r.start?.toISOString(),b=r.end?.toISOString();
+      const calls=await D.forMembers(client,'callcenter_call_activity','id,user_id,created_at,connected_at,ended_at,duration_seconds,outcome','user_id',users.map(u=>u.user_id),q=>a?q.or('and(connected_at.gte.'+a+',connected_at.lt.'+b+'),and(connected_at.is.null,created_at.gte.'+a+',created_at.lt.'+b+')'):q,'id');
       if(generation!==gen)return;
       state.calls=calls;state.users=users;
       const requested=selected||new URLSearchParams(location.search).get('user');

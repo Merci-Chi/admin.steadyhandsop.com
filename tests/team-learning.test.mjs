@@ -23,7 +23,7 @@ test('work hours exclude entire long gaps, deduplicate overlapping call time, an
  const [row]=w.compute([call('09:00','09:20'),call('09:10','09:30'),call('09:40','09:50'),call('11:00','11:10'),call('12:00','12:10','Did not call')],30);
  assert.equal(row.calls,4);assert.equal(row.recorded,50);assert.equal(row.excluded,70);assert.equal(row.active,60);
  assert.equal(w.rangeFor('custom',new Date(),'2026-12-29','2026-12-28'),null);
- const range=w.rangeFor('week',new Date(2026,11,28,12));assert.equal(range.start.getDate(),28);assert.equal(range.end.getDate(),29);
+ const range=w.rangeFor('week',new Date(2026,11,28,12));assert.equal(range.start.getDate(),27);assert.equal(w.rangeFor('all').start,null);assert.equal(w.rangeFor('all').end,null);assert.equal(range.end.getDate(),29);
 });
 test('legacy Training bookmarks point to merged tab while Skills is still accessible directly',()=>{
  const window={},location={href:'https://admin.steadyhandsop.com/workspace.html'};

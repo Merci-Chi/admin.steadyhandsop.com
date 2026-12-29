@@ -40,8 +40,9 @@
   async function load(){
     const c=window.steadyHandsCRMClient;if(!c)return;
     try{
+      const allLogins=async()=>{let rows=[];for(let start=0;;){const r=await c.from('callcenter_login_activity').select('id,user_id,email,provider,signed_in_at,created_at').order('signed_in_at',{ascending:false}).order('id').range(start,start+499);if(r.error)return r;if(!r.data?.length)return {data:rows};rows.push(...r.data);start+=r.data.length;}};
       const [loginsR,profilesR]=await Promise.all([
-        c.from('callcenter_login_activity').select('id,user_id,email,provider,signed_in_at,created_at').order('signed_in_at',{ascending:false}).limit(10000),
+        allLogins(),
         c.from('callcenter_profiles').select('user_id,display_name,email')
       ]);
       if(loginsR.error)throw loginsR.error;if(profilesR.error)throw profilesR.error;
