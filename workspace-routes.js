@@ -2,6 +2,7 @@
 (() => {
   'use strict';
   const pages = new Set([
+    'email-center.html','email-automations.html','newsletters.html','welcome-letters.html','email-settings.html',
     'index.html','admin.html','users.html','status.html','onboarding.html','agreement-actions.html',
     'client-websites.html','client-integrations.html','client-directory.html','clients.html','secrets.html','merchant-integrations.html',
     'preview-access.html','leads.html','requests.html','developer-requests.html','support-tickets.html',

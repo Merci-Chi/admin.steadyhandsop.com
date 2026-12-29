@@ -1,0 +1,140 @@
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+const source=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
+const sandbox={window:{},URL,TextEncoder};
+vm.runInNewContext(source('communications-presets.js'),sandbox);
+vm.runInNewContext(source('communications.js').replace('if(!window.document)return;','if(!window.document){window.core={tokens,library,preview,secure,chunkSize,dedup,addresses,personVars,fill};return;}'),sandbox);
+const {templates,rules}=sandbox.window.SHCommunicationsPresets;
+const {tokens,library,preview,secure,chunkSize,dedup,addresses,personVars,fill}=sandbox.window.core;
+test('Bilingual catalog has an English and Spanish counterpart for every preset',()=>{
+ const keys=new Set(templates.map(t=>t.preset_key));
+ assert.ok(keys.size>=100);
+ for(const k of keys){
+  const pair=templates.filter(t=>t.preset_key===k);
+  assert.equal(pair.length,2,k);
+  assert.equal(pair.map(t=>t.language).sort().join(),'en,es',k);
+  assert.equal(tokens(pair[0]).sort().join(),tokens(pair[1]).sort().join(),k);
+  for(const t of pair){
+   assert.ok(t.subject&&t.name&&t.body&&t.category);
+   assert.equal(Boolean(t.button_url),Boolean(t.button_label));
+  }
+ }
+ assert.equal(rules.filter(r=>r.trigger_type!=='incoming').length,13);
+ assert.ok(rules.every(r=>keys.has(r.preset_key)&&!r.enabled&&r.delivery_mode==='review'));
+});
+test('Saved overrides preserve built-ins in the other language and custom templates',()=>{
+ const t=templates[0],copy={...t,id:'123',archived:true};
+ const list=library([copy,{id:'custom',name:'Custom'}]);
+ assert.equal(list.length,templates.length+1);
+ assert.equal(list.find(x=>x.preset_key===t.preset_key&&x.language===t.language),copy);
+});
+test('Preview escapes markup, only allows secure links and renders a private sample',()=>{
+ const html=preview({subject:'Hi {{first_name}}',body:'<script>alert(1)</script> **Dear** [visit](https://example.com)',button_url:'javascript:alert(1)',button_label:'Go'},{first_name:'<unsafe>'},true);
+ assert.ok(html.includes('&lt;unsafe&gt;')&&html.includes('<strong>Dear</strong>')&&html.includes('Unsubscribe'));
+ assert.ok(!/<script|href="javascript:/i.test(html));
+ assert.ok(!secure('https://user:pass@example.com/')&&!secure('https://x.test/" onclick="x')&&secure('https://www.example.com/'));
+});
+test('Deduplication, linked emails, interpolation and attachment limits',()=>{
+ const p={name:'Alex Lopez',email:'alex@example.com',emails:['ALEX@example.com','two@example.org','not-an-email']};
+ assert.equal(addresses(p).length,2);
+ assert.equal(dedup([p,{email:' ALEX@example.com '},{email:'missing'}]).length,1);
+ assert.equal(fill('{{first_name}} {{email}} {{unknown}}',personVars(p,'sender@example.com')),'Alex alex@example.com {{unknown}}');
+ assert.equal(chunkSize({},[],[p]),500);
+ assert.ok(chunkSize({},[{base64:'A'.repeat(13*1024*1024)}],[p])===1);
+});
+test('All communication pages share site styles, authentication, navigation and selection',()=>{
+ for(const page of ['email-center','email-automations','email-settings','welcome-letters','newsletters']){
+  const html=source(page+'.html');
+  for(const path of ['styles.css','auth-guard.js','admin-shell.js','bulk-selection.js','communications-presets.js','communications.js'])assert.ok(html.includes(path+'?'));
+  assert.equal(html.match(/rel="stylesheet"/g).length,1);
+  assert.ok(!html.includes('<style'));
+ }
+});
+
+
+// Miniature form harness, no external services or browser dependencies.
+function workspace({page='email-center',search='',initial=[],sessionId='admin'}={}){
+ const nodes={},calls=[],removed=[];
+ const attr=(s,k)=>s.match(new RegExp(k+'="([^"]*)"'))?.[1];
+ class Element{
+  constructor(){this.elements={};this.listeners={};this.classList={toggle(){}};this.value='';this.dataset={};this.textContent='';this.html=''}
+  get innerHTML(){return this.html}
+  set innerHTML(html){
+   this.html=html;
+   for(const match of html.matchAll(/<([a-z0-9]+)\b([^>]*)>/gi)){
+    const id=attr(match[2],'\\bid');if(id)nodes[id]=new Element();
+   }
+   const form=nodes.scForm;
+   if(!form)return;
+   for(const [_,tag,attrs,inner] of html.matchAll(/<(textarea|select)\b([^>]*)>([\s\S]*?)<\/\1>|<(input)\b([^>]*)>/g)){
+    const args=attrs||_.slice(6);
+    const id=attr(args,'id'),name=attr(args,'name');
+    const el=id?nodes[id]:new Element();
+    if(!el)continue;
+    el.value=tag==='select'?(attr((inner.match(/<option\b[^>]*selected[^>]*>/)||[])[0]||inner,'value')||''):tag==='textarea'?inner:attr(args,'value')||'';
+    if(name)form.elements[name]=el;
+   }
+  }
+  showModal(){this.open=true}
+  close(){this.open=false;this.listeners.close?.()}
+  querySelectorAll(){return []}
+  querySelector(){return new Element()}
+  addEventListener(k,fn){this.listeners[k]=fn}
+  scrollIntoView(){}
+ }
+ for(const id of ['scRoot','scView','scActions','scTabs','scNotice','scDialog'])nodes[id]=new Element();
+ const people=[{source:'client',id:'p1',name:'Alex Rivera',email:'alex@example.com',emails:['sales@example.org']},{source:'crm',id:'p2',name:'Lead missing email',email:''}];
+ const client={auth:{getSession:async()=>({data:{session:{access_token:'session-token',user:{id:sessionId}}}})},functions:{
+  invoke:async(service,{body,headers})=>{
+   calls.push({service,body,headers});
+   const results={
+    state:{isAdmin:true,templates:[],rules:[],jobs:[],total:0,mailboxes:[{email:'owner@example.com',active:true}]},
+    recipients:{items:people,more:false,total:2},
+    'resolve-recipients':{items:people,missing:[]},
+    subscribers:{items:[{name:'Alex',email:'member@example.org',status:'subscribed'}],total:1},
+    queue_batch:{queued:body.recipients?.length,skipped:0},
+    save_template:{id:'template-id'},save_rule:{ok:true}
+   };
+   return {data:results[body.action]};
+  }
+ }};
+ const w={window:{steadyHandsCRMClient:client,steadyHandsAdminSession:{user:{id:'admin',email:'admin@example.org'}}},sessionStorage:{getItem:()=>JSON.stringify(initial),removeItem:k=>removed.push(k)},location:{search},URL,URLSearchParams,TextEncoder,crypto:globalThis.crypto,confirm:()=>true,alert(){},FormData:class{constructor(f){return Object.entries(f.elements).map(([k,e])=>[k,e.value])}}};
+ w.document=w.window.document={documentElement:{dataset:{adminPage:page}},getElementById:id=>nodes[id]};
+ for(const file of ['communications-presets.js','ops-period.js','bulk-selection.js','communications.js'])vm.runInNewContext(source(file).replace("if(window.steadyHandsAdminSession)init();else window.addEventListener('steadyhands:admin-ready',init,{once:true});","window.test={refresh,handle,submit:()=>submit(Object.fromEntries(new FormData($('scForm')))),local:(a,id)=>localClick(a,id)};"),w);
+ return {nodes,calls,removed,...w.window.test};
+}
+test('Admin composer resolves directory handoff, deduplicates private copies and requires a deliberate approval step',async()=>{
+ const recipient={source:'client',id:'p1',name:'Alex',email:'alex@example.com'};
+ const app=workspace({search:'?compose=directory&template=welcome',initial:[recipient]});
+ await app.refresh();
+ assert.deepEqual(app.removed,['sh.composeRecipients']);
+ assert.match(app.nodes.scRows.innerHTML,/No email linked/);
+ assert.match(app.nodes.scRows.innerHTML,/sales@example.org/);
+ app.nodes.scAddresses.value='ALEX@example.com, second@example.org';
+ await app.local('manual');await app.submit();await app.submit();
+ assert.ok(app.calls.some(x=>x.service==='admin-client-directory'&&x.body.action==='resolve-recipients'));
+ assert.equal(app.calls.filter(x=>x.body.action==='queue_batch').length,0);
+ await app.submit();
+ const batch=app.calls.find(x=>x.body.action==='queue_batch');
+ assert.equal(batch.headers.Authorization,'Bearer session-token');
+ assert.equal(batch.body.status,'review');
+ assert.equal(batch.body.recipients.length,2);
+ assert.equal(batch.body.recipients[0].variables.first_name,'Alex');
+ assert.equal(batch.body.recipients[1].source,'manual');
+});
+test('A rule setup saves its built-in template before saving a disabled rule, without sending',async()=>{
+ const app=workspace({page:'email-automations',search:'?tab=incoming'});
+ await app.refresh();await app.handle('presetRule','ack');await app.submit();
+ assert.equal(app.calls.map(x=>x.body.action).join(), 'state,save_template,save_rule,state');
+ const rule=app.calls[2].body;
+ assert.equal(rule.template_id,'template-id');
+ assert.equal(rule.delivery_mode,'review');assert.ok(!rule.enabled);
+});
+test('A changed account cannot act in a stale communications tab',async()=>{
+ const app=workspace({sessionId:'another'});
+ await assert.rejects(app.refresh(),/sign-in changed/);
+ assert.equal(app.calls.length,0);
+});
+

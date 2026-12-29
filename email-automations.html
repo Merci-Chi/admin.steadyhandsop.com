@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en" data-admin-page="email-automations">
+<head>
+<script src="workspace-routes.js?v=20261229-unified-v1"></script>
+<script src="admin-entry.js?v=20261228-workspace-v1"></script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#102945"><title>Automations • Steady Hands Admin</title>
+<link rel="stylesheet" href="styles.css?v=20261229-unified-v1">
+<script src="https://unpkg.com/lucide@latest"></script>
+<script src="theme.js?v=20261228-workspace-v1"></script>
+</head>
+<body>
+<div class="app">
+<header class="topbar"><div class="topbar-row">
+<div><span class="admin-kicker">COMMUNICATIONS</span><h1>Automations</h1></div>
+<div class="sh-communications sc-actions" id="scActions"></div>
+</div></header>
+<main class="content">
+<div class="sh-communications" id="scRoot">
+<nav id="scTabs" class="sc-tabs" aria-label="Automations sections"></nav>
+<div id="scNotice" role="status" aria-live="polite">Loading communications…</div>
+<div id="scView"></div>
+<dialog id="scDialog" aria-labelledby="scHeading"></dialog>
+</div>
+</main>
+<nav class="bottom-nav"></nav>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="auth-guard.js?v=20261228-workspace-v1"></script>
+<script src="admin-shell.js?v=20261229-unified-v1"></script>
+<script src="bulk-selection.js?v=20261229-unified-v1"></script>
+<script src="ops-period.js?v=20261229-unified-v1"></script>
+<script src="communications-presets.js?v=20261229-unified-v1"></script>
+<script src="communications.js?v=20261229-unified-v1"></script>
+</body></html>

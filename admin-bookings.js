@@ -186,7 +186,7 @@ async function saveStatus(){
   const {data,error}=await window.steadyHandsCRMClient.from(TABLE).update({status:next,updated_at:new Date().toISOString()}).eq('id',r.id).eq('status',r.status).select('id,status').maybeSingle();
   if(error)throw error;
   if(!data)throw new Error('This booking was changed by someone else. Refresh the page.');
-  r.status=data.status;render();showBookingToast('Booking status saved.');window.dispatchEvent(new CustomEvent('steadyhands:booking-status-saved'));$('#bkDetailMessage').textContent='Saved. This updates the booking status only; no customer email was sent.';
+  r.status=data.status;render();showBookingToast('Booking status saved.');window.dispatchEvent(new CustomEvent('steadyhands:booking-status-saved'));$('#bkDetailMessage').textContent='Booking saved. Check Email Center for any enabled booking automations.';
  }catch(error){console.error('Unable to update booking',error);$('#bkDetailMessage').textContent=error.message||'Could not save the booking status.';}finally{btn.disabled=false;}
 }
 function init(){

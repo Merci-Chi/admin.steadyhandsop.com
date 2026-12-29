@@ -8,6 +8,11 @@
   if (page === 'terms.html' && location.search?.includes('embedded=1')) return;
 
   const pageMeta = {
+    'email-center.html': { title:'Email Center', active:'more' },
+    'email-automations.html': { title:'Automations', active:'more' },
+    'newsletters.html': { title:'Newsletters', active:'more' },
+    'welcome-letters.html': { title:'Welcome Letters', active:'more' },
+    'email-settings.html': { title:'Mailboxes & Settings', active:'more' },
     'action-center.html': { title:'Action Center', active:'more' },
     'company-calendar.html': { title:'Company Calendar', active:'more' },
     'follow-ups.html': { title:'Follow-ups', active:'more' },
@@ -67,6 +72,49 @@
     terms?.querySelector('.terms-top')?.classList.add('topbar');
     terms?.querySelector('.terms-top-inner')?.classList.add('topbar-row');
   }
+  // Leave complex buttons (like previews, pagination and user data) untouched.
+  function addActionIcons(){
+    if(typeof MutationObserver === 'undefined' || !window.lucide?.createElement) return;
+    const actions = [
+      [/^refresh/i,'RefreshCw'],[/^search/i,'Search'],[/^reset/i,'RotateCcw'],[/^filter/i,'ListFilter'],
+      [/^save/i,'Save'],[/^edit/i,'Pencil'],[/^(add|new|create)/i,'Plus'],[/^delete/i,'Trash2'],
+      [/^remove/i,'MinusCircle'],[/^assign/i,'UserRoundPlus'],[/^cancel/i,'X'],[/^review/i,'ClipboardCheck'],
+      [/^open/i,'ArrowUpRight'],[/^view/i,'Eye'],[/^copy/i,'Copy'],[/^send/i,'Send'],[/^schedule/i,'CalendarClock'],
+      [/^export|^download/i,'Download'],[/^import|^upload/i,'Upload'],[/^back/i,'ArrowLeft'],[/^close/i,'X'],
+      [/^retry/i,'RotateCw'],[/^connect/i,'Plug'],[/^link/i,'Link2'],[/^unlink/i,'Unlink'],[/^sign out/i,'LogOut'],
+      [/^pause/i,'Pause'],[/^resume/i,'Play'],[/^clear/i,'Eraser'],[/^archive/i,'Archive'],[/^preview/i,'Eye'],
+      [/^next/i,'ChevronRight'],[/^previous/i,'ChevronLeft'],[/^approve/i,'Check'],[/^reject/i,'Ban'],
+      [/^all( |$)/i,'Layers'],[/^active/i,'CircleCheck'],[/^onboarding/i,'ClipboardList'],[/^live/i,'Radio'],
+      [/^needs review/i,'CircleAlert'],[/^past due/i,'Clock'],[/^overview/i,'LayoutDashboard'],
+      [/^payments/i,'CreditCard'],[/^integrations/i,'Plug'],[/^history/i,'History'],[/^notes/i,'Notebook'],
+      [/^website/i,'Globe'],[/^access/i,'KeyRound'],[/^contacts/i,'Contact'],[/^support/i,'LifeBuoy']
+    ];
+    const selector='button,a.client-btn,a.ops-btn,[role="tab"]';
+    function decorate(el){
+      if(el.hidden || el.querySelector('svg,i,img,input,div,strong') || el.closest('[data-no-icons],.admin-desktop-sidebar,.admin-mobile-menu,.sh-communications'))return;
+      const label=el.textContent.trim();
+      if(!label || label.length>38) return;
+      const name=actions.find(([re])=>re.test(label))?.[1] || (el.getAttribute('role')==='tab'?'PanelTop':null);
+      const icon=name && window.lucide.icons?.[name];
+      if(!icon)return;
+      const svg=window.lucide.createElement(icon);
+      svg.setAttribute('aria-hidden','true');svg.setAttribute('class','sh-action-icon');
+      el.prepend(svg);
+    }
+    document.querySelectorAll(selector).forEach(decorate);
+    new MutationObserver(records=>{
+      const buttons=new Set();
+      for(const {target,addedNodes} of records){
+        if(target.matches?.(selector))buttons.add(target);
+        for(const el of addedNodes)if(el.nodeType===1 && el.namespaceURI!=='http://www.w3.org/2000/svg'){
+          if(el.matches(selector))buttons.add(el);
+          el.querySelectorAll(selector).forEach(btn=>buttons.add(btn));
+        }
+      }
+      buttons.forEach(decorate);
+    }).observe(document.body,{childList:true,subtree:true});
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',addActionIcons,{once:true});else addActionIcons();
   if(embedded){
     const applyEmbedded=()=>{
       const meta=pageMeta[page]||{title:'Admin'};
@@ -114,6 +162,13 @@
       ['action-center.html','list-todo','Action Center'],
       ['company-calendar.html','calendar-days','Company Calendar'],
       ['company-analytics.html','chart-no-axes-combined','Analytics']
+    ]},
+    {id:'communications',label:'Communications',icon:'mails',items:[
+      ['email-center.html','mail','Email Center'],
+      ['email-automations.html','zap','Automations'],
+      ['newsletters.html','newspaper','Newsletters'],
+      ['welcome-letters.html','mail-open','Welcome Letters'],
+      ['email-settings.html','mail-cog','Mailboxes & Settings']
     ]},
     {id:'requests',label:'Requests & Support',icon:'inbox',items:[
       ['requests.html','inbox','Client & Website Requests'],
@@ -183,6 +238,7 @@
     try {
       const saved = JSON.parse(window.sessionStorage?.getItem(navStateKey) || '{}');
       return {
+        expanded:Array.isArray(saved.expanded)?saved.expanded.filter(validGroup):['dashboard','communications',saved.open].filter(validGroup),
         open: validGroup(saved.open) ? saved.open : null,
         desktop: Number.isFinite(saved.desktop) ? Math.max(0,saved.desktop) : 0,
         mobile: Number.isFinite(saved.mobile) ? Math.max(0,saved.mobile) : 0,
@@ -191,6 +247,7 @@
     } catch { return {open:null,desktop:0,mobile:0,lastHref:null}; }
   }
   const navState = readNavState();
+  const expanded = new Set(navState.expanded || ['dashboard','communications']);
   // A direct link opens the destination group. Normal sidebar clicks already
   // have the destination group open, so the rail stays exactly where it was.
   if (!navState.lastHref || navState.lastHref !== currentHref()) {
@@ -198,9 +255,11 @@
     if (targetGroup) navState.open = targetGroup;
   }
   navState.lastHref = currentHref();
+  if (navState.open) expanded.add(navState.open);
   const initialScroll = {desktop:navState.desktop,mobile:navState.mobile};
   const interacted = {desktop:false,mobile:false};
   function writeNavState() {
+    navState.expanded = Array.from(expanded);
     try { window.sessionStorage?.setItem(navStateKey,JSON.stringify(navState)); } catch {}
   }
   function sideLink([href,icon,label]) {
@@ -208,7 +267,7 @@
     return `<a class="admin-side-link ${selected?'active':''}" href="${href}"${selected?' aria-current="page"':''}><i data-lucide="${icon}" aria-hidden="true"></i><span>${label}</span></a>`;
   }
   function sideNav() {
-    return groups.map(group => `<details class="admin-nav-group" data-nav-group="${group.id}"${navState.open===group.id?' open':''}>
+    return groups.map(group => `<details class="admin-nav-group" data-nav-group="${group.id}"${expanded.has(group.id)?' open':''}>
       <summary><i data-lucide="${group.icon}" aria-hidden="true"></i><span>${group.label}</span><i class="admin-group-chevron" data-lucide="chevron-right" aria-hidden="true"></i></summary>
       <div class="admin-nav-children">${group.items.map(sideLink).join('')}</div>
     </details>`).join('');
@@ -225,17 +284,21 @@
     if (!isVisible(el)) return;
     el.scrollTop = navState[kind];
   }
-  function setGroup(id) {
-    navState.open = validGroup(id) ? id : null;
+  function setGroup(id, toggle = false) {
+    if(validGroup(id)) {
+      if(toggle && expanded.has(id)) expanded.delete(id);
+      else expanded.add(id);
+    }
+    navState.open = expanded.has(id) ? id : [...expanded].pop() || null;
     document.querySelectorAll('.admin-nav-group').forEach(details => {
-      details.open = details.dataset.navGroup === navState.open;
+      details.open = expanded.has(details.dataset.navGroup);
     });
     writeNavState();
   }
   function bindNav(el,kind) {
     if (!el) return;
     // The summary's native keyboard activation also emits click. Prevent its
-    // default toggle so only one group is open, on both copies of the rail.
+    // default toggle to keep both copies of the rail in sync.
     ['pointerdown','wheel','touchstart','keydown'].forEach(type=>el.addEventListener(type,()=>{interacted[kind]=true;},{passive:true}));
     el.addEventListener('click',event => {
       interacted[kind]=true;
@@ -243,7 +306,7 @@
       if(summary && el.contains(summary)) {
         event.preventDefault();
         const id=summary.closest('[data-nav-group]')?.dataset.navGroup;
-        setGroup(navState.open===id?null:id);
+        setGroup(id,true);
         saveScroll(el,kind);
         return;
       }
@@ -276,6 +339,7 @@
     const saved=readNavState();
     navState.desktop=saved.desktop;navState.mobile=saved.mobile;
     navState.lastHref=currentHref();
+    if(saved.expanded){expanded.clear();saved.expanded.forEach(id=>expanded.add(id));}
     setGroup(activeGroup()||saved.open);
     document.querySelectorAll('.admin-desktop-links').forEach(el=>restoreScroll(el,'desktop'));
     document.querySelectorAll('.admin-side-nav').forEach(el=>restoreScroll(el,'mobile'));
@@ -403,7 +467,7 @@
       const rail = document.createElement('aside');
       rail.className = 'admin-desktop-sidebar';
       rail.setAttribute('aria-label', 'Admin pages');
-      rail.innerHTML = '<div class="admin-desktop-brand"><small>STEADY HANDS</small><strong>Admin</strong></div>'+profile()+'<nav class="admin-desktop-links" aria-label="Admin sections">'+sideNav()+'</nav>'+accountFooter();
+      rail.innerHTML = '<div class="admin-desktop-brand"><a href="index.html" class="nav-item sh-wordmark" aria-label="Steady Hands overview"><img src="assets/wordmark.png" alt="Steady Hands Operations"></a></div>'+profile()+'<nav class="admin-desktop-links" aria-label="Admin sections">'+sideNav()+'</nav>'+accountFooter();
       document.body.insertBefore(rail, document.body.firstChild);
       bindNav(rail.querySelector('.admin-desktop-links'),'desktop');
       rail.querySelector('.admin-nav-footer')?.addEventListener('click',()=>saveScroll(rail.querySelector('.admin-desktop-links'),'desktop'));

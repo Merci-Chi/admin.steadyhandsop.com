@@ -1,12 +1,34 @@
 <!doctype html><html lang="en" data-admin-page="client-directory"><head>
-<script src="workspace-routes.js?v=20261229-ops-v1"></script><script src="admin-entry.js?v=20261228-workspace-v1"></script>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#102945"><title>Customer Directory • Steady Hands Admin</title><link rel="stylesheet" href="styles.css?v=20261229-ops-v1"><script src="https://unpkg.com/lucide@latest"></script><script src="theme.js?v=20261228-workspace-v1"></script></head>
-<body><div class="app"><header class="topbar"><div class="topbar-row"><div><span class="admin-kicker">STEADY HANDS ADMIN</span><h1>Customer Directory</h1></div><a class="client-btn secondary" href="clients.html">All Clients</a></div></header>
+<script src="workspace-routes.js?v=20261229-unified-v1"></script><script src="admin-entry.js?v=20261228-workspace-v1"></script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#102945"><title>Customer Directory • Steady Hands Admin</title><link rel="stylesheet" href="styles.css?v=20261229-unified-v1"><script src="https://unpkg.com/lucide@latest"></script><script src="theme.js?v=20261228-workspace-v1"></script></head>
+<body><div class="app"><header class="topbar"><div class="topbar-row"><div><span class="admin-kicker">STEADY HANDS ADMIN</span><h1>Customer Directory</h1></div><a class="client-btn secondary" href="clients.html"><i data-lucide="briefcase-business"></i> All Clients</a></div></header>
 <main class="content ops-content linked-directory">
-<section class="ops-panel"><header class="ops-panel-head"><div><h2>Add or Link Client</h2><p class="ops-muted">Find registered accounts, Square customers and CRM leads. Only confirmed links become client records.</p></div><button id="directorySync" class="ops-btn"><i data-lucide="refresh-cw"></i> Sync Square customers</button></header>
-<div class="ops-tabs" role="tablist" aria-label="Record source"><button data-source="all" role="tab">All sources</button><button data-source="users" role="tab">Registered accounts</button><button data-source="square" role="tab">Square customers</button><button data-source="unlinked" role="tab">Unlinked customers</button><button data-source="crm" role="tab">CRM leads</button></div>
-<div class="ops-tools"><label class="ops-search"><i data-lucide="search"></i><input type="search" id="directorySearch" placeholder="Search name, company, email, phone or ID…" aria-label="Search full directory"></label><label><input id="directoryStaff" type="checkbox" checked> Include team accounts</label><button class="ops-btn" id="directoryRefresh">Refresh</button></div>
+<section class="ops-panel">
+<header class="ops-panel-head"><div><h2 id="directoryTitle">Registered accounts</h2><p class="ops-muted" id="directoryHint">Review signups and link customers to their client profiles.</p></div>
+<button id="directorySync" class="ops-btn"><i data-lucide="refresh-cw"></i> Sync Square customers</button></header>
+<div class="ops-tabs" role="tablist" aria-label="Record source">
+<button data-source="all" role="tab"><i data-lucide="layers"></i> All sources</button>
+<button data-source="users" role="tab"><i data-lucide="users"></i> Users</button>
+<button data-source="square" role="tab"><i data-lucide="credit-card"></i> Square customers</button>
+<button data-source="unlinked" role="tab"><i data-lucide="link-2-off"></i> Unlinked customers</button>
+<button data-source="crm" role="tab"><i data-lucide="contact"></i> CRM leads</button></div>
+<div class="ops-tools"><label class="ops-search"><i data-lucide="search"></i><input type="search" id="directorySearch" placeholder="Name, email, company, phone or ID" aria-label="Search full directory"></label>
+<label id="directoryFilterLabel"><i data-lucide="list-filter"></i><select id="directoryFilter" aria-label="Filter users"><option value="all">All users</option><option value="review">Needs review</option><option value="spam">Marked spam</option><option value="legitimate">Marked legitimate</option><option value="protected">Protected</option><option value="team">Team accounts</option></select></label>
+<label id="directorySortLabel"><i data-lucide="arrow-down-wide-narrow"></i><select id="directorySort" aria-label="Sort users"><option value="risk">Likely spam first</option><option value="recent">Newest first</option><option value="email">Email A–Z</option><option value="name">Company or name</option></select></label>
+<label id="directoryStaffLabel"><input id="directoryStaff" type="checkbox" checked> Include team</label><button class="ops-btn" id="directoryRefresh"><i data-lucide="rotate-cw"></i> Refresh</button></div>
 <p id="directorySyncStatus" role="status" class="ops-footer" hidden></p><p id="directoryStatus" class="ops-footer" role="status">Loading records…</p>
-<div class="ops-table-scroll"><table class="ops-table"><thead><tr><th>Account / company</th><th>Contact</th><th>Source</th><th>Record type</th><th>Link status</th><th></th></tr></thead><tbody id="directoryRows"></tbody></table></div><footer class="ops-tools"><button id="directoryPrev" class="ops-btn">Previous</button><span id="directoryCount" class="ops-muted"></span><button id="directoryNext" class="ops-btn">Next</button></footer></section>
-<section id="directoryReview" class="ops-panel" hidden></section></main><nav class="bottom-nav"></nav></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script><script src="auth-guard.js?v=20261228-workspace-v1"></script><script src="admin-shell.js?v=20261229-ops-v1"></script><script src="client-directory.js?v=20261229-ops-v1"></script></body></html>
+<div class="ops-tools directory-actionbar" id="directoryActions" hidden>
+<strong id="directorySelected" aria-live="polite"></strong>
+<button class="ops-btn primary" id="directoryEmail"><i data-lucide="mail"></i> Create message</button>
+<button class="ops-btn" id="directoryLegitimate" hidden><i data-lucide="shield-check"></i> Mark legitimate</button>
+<button class="ops-btn" id="directorySpam" hidden><i data-lucide="shield-alert"></i> Mark spam</button>
+<button class="ops-btn ops-red" id="directoryDelete" hidden><i data-lucide="trash-2"></i> Review deletion</button>
+<button class="ops-btn" id="directoryClear"><i data-lucide="x"></i> Clear</button></div>
+<div class="ops-table-scroll" id="directoryScroll"><table class="ops-table"><thead><tr>
+<th><input type="checkbox" id="directoryPage" aria-label="Select current page" disabled></th>
+<th>Account / company</th><th>Contact</th><th id="directorySourceHead">Source</th><th id="directoryRiskHead">Record type</th><th>Profile</th><th>Actions</th></tr></thead>
+<tbody id="directoryRows"></tbody></table></div>
+<footer class="ops-tools"><button id="directoryPrev" class="ops-btn"><i data-lucide="chevron-left"></i> Previous</button><span id="directoryCount" class="ops-muted"></span><button id="directoryNext" class="ops-btn">Next <i data-lucide="chevron-right"></i></button></footer></section>
+<section id="directoryReview" class="ops-panel" hidden></section>
+<dialog id="directoryConfirm" aria-labelledby="directoryConfirmTitle"><div class="ops-panel-head"><h2 id="directoryConfirmTitle">Review deletion</h2><button aria-label="Close" id="directoryCancel" class="ops-btn"><i data-lucide="x"></i></button></div><div id="directoryConfirmation" class="ops-detail"></div></dialog></main><nav class="bottom-nav"></nav></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script><script src="auth-guard.js?v=20261228-workspace-v1"></script><script src="admin-shell.js?v=20261229-unified-v1"></script><script src="bulk-selection.js?v=20261229-unified-v1"></script><script src="client-directory.js?v=20261229-unified-v1"></script></body></html>

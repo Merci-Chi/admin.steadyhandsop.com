@@ -74,13 +74,38 @@ function query(base=client().from('crm').select(fields),opts={}){
  if(!opts.noSort){const [key,dir]=state.sort.split('_');q=q.order(key,{ascending:dir==='asc',nullsFirst:false}).order('id',{ascending:true})}
  return q;
 }
-function clearSelection(){state.selected.clear();state.allMatching=false;renderSelection()}
-function renderSelection(){const assignButton=$('alAssignSelected');if(assignButton)assignButton.disabled=!(state.allMatching||state.selected.size);const exportButton=$('alExportSelected');if(exportButton)exportButton.disabled=!(state.allMatching||state.selected.size);const checked=state.rows.length>0&&state.rows.every(r=>state.selected.has(r.id));$('alSelectPage').checked=checked;$('alSelectPage').indeterminate=!checked&&state.rows.some(r=>state.selected.has(r.id));const n=state.allMatching?state.total:state.selected.size;$('alSelectionText').textContent=`${fmtNum(n)} selected`;$('alSelectAllMatching').hidden=!state.totalKnown||!(state.total>state.rows.length&&!state.allMatching&&checked);$('alSelectAllMatching').textContent=`Select all ${fmtNum(state.total)} matching leads`}
+const excluded=new Set();
+const selection=window.SHSelection?.create(state.selected);
+const isPicked=id=>state.allMatching?!excluded.has(String(id)):state.selected.has(String(id));
+const selectionCount=()=>state.allMatching?Math.max(0,state.total-excluded.size):state.selected.size;
+function clearSelection(){selection?.clear();state.selected.clear();excluded.clear();state.allMatching=false;renderSelection()}
+function selectLead(id,e){
+ const ids=state.rows.map(r=>String(r.id));
+ if(state.allMatching){
+  if(e.shiftKey) {
+   // Work with a page-sized anchor without materializing every matching lead.
+   selection.click(id,ids,{...e,shiftKey:true,ctrlKey:false,metaKey:false});
+   for(const key of selection.selected)excluded.delete(key);
+  } else {
+   selection.clear();selection.click(id,ids,e);
+   if(excluded.has(id))excluded.delete(id);else excluded.add(id);
+  }
+ }else selection.click(id,ids,e);
+ document.querySelectorAll('#adminLeadList [data-check]').forEach(box=>{box.checked=isPicked(box.dataset.check)});
+ renderSelection();
+}
+function renderSelection(){const assignButton=$('alAssignSelected');if(assignButton)assignButton.disabled=!selectionCount();const exportButton=$('alExportSelected');if(exportButton)exportButton.disabled=!selectionCount();const checked=state.rows.length>0&&state.rows.every(r=>isPicked(r.id));$('alSelectPage').checked=checked;$('alSelectPage').indeterminate=!checked&&state.rows.some(r=>isPicked(r.id));const n=selectionCount();$('alSelectionText').textContent=`${fmtNum(n)} selected`;$('alSelectAllMatching').hidden=!state.totalKnown||!(state.total>state.rows.length&&!state.allMatching&&checked);$('alSelectAllMatching').textContent=`Select all ${fmtNum(state.total)} matching leads`}
 function renderSummary(){const activeCount=state.filter==='active'?state.total:'—';$('adminLeadSummary').innerHTML=[['users',state.totalAll??'—','Total leads'],['filter',state.totalKnown?state.total:'—','Matching filters'],['file-text',state.rows.length,'On this page'],['user-check',state.rows.filter(x=>x.assigned_user_id).length,'Assigned on page'],['archive',state.rows.filter(isArchived).length,'Archived on page']].map(([symbol,n,label])=>`<div><i data-lucide="${symbol}"></i><section><strong>${typeof n==='number'?fmtNum(n):n}</strong><span>${label}</span></section></div>`).join('');icon()}
 function renderPills(){const stageSelect=$('alStage');if(stageSelect){stageSelect.innerHTML=stageOptions(state.stage);stageSelect.value=state.stage;}const assignedLabel=$('alAssignedLabel');if(assignedLabel)assignedLabel.textContent=`Assigned: ${state.assignee==='unassigned'?'None':state.assignee?label(state.assignee):'All'}`;let p=[];if(state.tags.length)p.push(`Tags: ${state.tags.join(', ')} (${state.tagMode})`);if(state.sources.length)p.push(`Sources: ${state.sources.join(', ')} (${state.sourceMode})`);for(const [k,v] of [['Area code',state.areaCode],['Time zone',state.timezone],['State',state.stateCode],['Stage',state.stage],['Preview',state.preview]])if(v)p.push(`${k}: ${k==='Stage'?stageLabel(v):v}`);$('alActiveFilters').innerHTML=p.map(s=>`<span class="al-pill">${esc(s)}</span>`).join('')}
 function renderRows(){const el=$('adminLeadList');if(!state.rows.length){el.innerHTML='<tr><td colspan="11" class="al-empty">No matching leads.</td></tr>';renderSelection();return}
- el.innerHTML=state.rows.map(r=>`<tr><td><input class="al-rowcheck" type="checkbox" data-check="${esc(r.id)}" aria-label="Select ${esc(r.company||r.name||'lead')}" ${state.selected.has(r.id)||state.allMatching?'checked':''}></td><td><button class="al-company-btn" data-open="${esc(r.id)}"><span class="al-company">${esc(r.company||r.name||'Unnamed lead')}</span><span class="al-sub">${esc(r.website||r.domain||'')}</span></button></td><td>${esc(r.name||'—')}</td><td>${esc(r.phone||'—')}<span class="al-sub">${esc(r.email||'')}</span></td><td>${esc(r.state_code||'—')}<span class="al-sub">${esc(r.timezone||'Time zone unknown')}</span></td><td data-call-status="${esc(callStatus(r))}"><span class="al-chip">${esc(callStatus(r))}</span></td><td>${businessTags(r).slice(0,4).map(x=>`<span class="al-chip">${esc(x)}</span>`).join('')||'—'}</td><td>${normalizeList(r.sources).slice(0,4).map(x=>`<span class="al-chip">${esc(x)}</span>`).join('')||'—'}</td><td><span class="al-chip stage">${esc(leadStageLabel(r))}</span></td><td>${esc(label(r.assigned_user_id))}</td><td><button class="al-row-actions" data-open="${esc(r.id)}" aria-label="Open lead">⋯</button></td></tr>`).join('');
- el.querySelectorAll('[data-check]').forEach(x=>x.addEventListener('change',e=>{if(state.allMatching){state.selected=new Set(state.rows.map(row=>row.id));state.allMatching=false}if(e.target.checked)state.selected.add(x.dataset.check);else state.selected.delete(x.dataset.check);renderSelection()}));el.querySelectorAll('[data-open]').forEach(x=>x.addEventListener('click',()=>openLead(x.dataset.open)));renderSelection();}
+ el.innerHTML=state.rows.map(r=>`<tr><td><input class="al-rowcheck" type="checkbox" data-check="${esc(r.id)}" aria-label="Select ${esc(r.company||r.name||'lead')}" ${isPicked(r.id)?'checked':''}></td><td><button class="al-company-btn" data-open="${esc(r.id)}"><span class="al-company">${esc(r.company||r.name||'Unnamed lead')}</span><span class="al-sub">${esc(r.website||r.domain||'')}</span></button></td><td>${esc(r.name||'—')}</td><td>${esc(r.phone||'—')}<span class="al-sub">${esc(r.email||'')}</span></td><td>${esc(r.state_code||'—')}<span class="al-sub">${esc(r.timezone||'Time zone unknown')}</span></td><td data-call-status="${esc(callStatus(r))}"><span class="al-chip">${esc(callStatus(r))}</span></td><td>${businessTags(r).slice(0,4).map(x=>`<span class="al-chip">${esc(x)}</span>`).join('')||'—'}</td><td>${normalizeList(r.sources).slice(0,4).map(x=>`<span class="al-chip">${esc(x)}</span>`).join('')||'—'}</td><td><span class="al-chip stage">${esc(leadStageLabel(r))}</span></td><td>${esc(label(r.assigned_user_id))}</td><td><button class="al-row-actions" data-open="${esc(r.id)}" aria-label="Open lead">⋯</button></td></tr>`).join('');
+ el.querySelectorAll('[data-check]').forEach(box=>{
+  box.onclick=e=>selectLead(box.dataset.check,e);
+  box.closest('tr').addEventListener('click',e=>{
+   if(e.target===box||e.target.closest('input,select,a,textarea'))return;
+   if(e.metaKey||e.ctrlKey||e.shiftKey){e.preventDefault();e.stopPropagation();selectLead(box.dataset.check,e)}
+  },true);
+ });el.querySelectorAll('[data-open]').forEach(x=>x.addEventListener('click',()=>openLead(x.dataset.open)));renderSelection();}
 function renderPage(){
  const buttons=[];
  const add=(v,t=v,disabled=false)=>buttons.push(`<button type="button" data-page="${v}" ${disabled?'disabled':''} class="${v===state.page?'current':''}">${t}</button>`);
@@ -92,7 +117,7 @@ function renderPage(){
   add(state.page+1,'›',state.page>=pages);
  }else{add(state.page);add(state.page+1,'›',!state.hasMore);}
  $('alPageButtons').innerHTML=buttons.join('');
- $('alPageButtons').querySelectorAll('[data-page]').forEach(x=>x.addEventListener('click',()=>{state.page=Number(x.dataset.page);clearSelection();loadRows(true)}));
+ $('alPageButtons').querySelectorAll('[data-page]').forEach(x=>x.addEventListener('click',()=>{state.page=Number(x.dataset.page);loadRows(true)}));
  const first=(state.page-1)*state.size+1,last=first+state.rows.length-1;
  $('alPageStatus').textContent=state.rows.length?`Showing ${fmtNum(first)}–${fmtNum(last)}${state.totalKnown?' of '+fmtNum(state.total)+' matching leads':state.countPending?' · Counting matches…':' · Total unavailable'}`:'No matching leads';
 }
@@ -242,7 +267,7 @@ async function loadRows(reuseSearch=false){
  if(reuseSearch!==true)searchCache=null;
  const seq=++state.seq;
  rowsController?.abort();countController?.abort();rowsController=new AbortController();countController=new AbortController();
- state.totalKnown=false;state.countPending=true;state.hasMore=false;state.rows=[];state.allMatching=false;renderSelection();renderPills();
+ state.totalKnown=false;state.countPending=true;state.hasMore=false;state.rows=[];if(reuseSearch!==true)clearSelection();else renderSelection();renderPills();
  const el=$('adminLeadList');el.innerHTML='<tr><td colspan="11" class="al-empty">Loading leads…</td></tr>';
  $('alPageStatus').textContent='Loading leads…';$('alPageButtons').innerHTML='';
  try{
@@ -282,7 +307,8 @@ function openAdvanced(){const opts=(items,selected)=>items.map(([v,t])=>`<option
 function options(selected=''){return `<option value="">Unassigned</option>`+state.users.map(x=>`<option value="${esc(x.user_id)}" ${selected===x.user_id?'selected':''}>${esc(x.display_name||x.email)}</option>`).join('')}
 function openLead(id){const r=state.rows.find(x=>x.id===id);if(!r)return;const overlay=$('adminLeadDrawerOverlay'),drawer=$('adminLeadDrawer');drawer.innerHTML=`<div class="admin-user-drawer-head"><div><span class="admin-kicker">LEAD</span><h2>${esc(r.company||r.name||'Lead')}</h2><p>Created ${esc(fmtDate(r.created))}</p></div><button type="button" id="alCloseDrawer"><i data-lucide="x"></i></button></div><div class="admin-lead-form-grid"><label>Company<input id="leadCompany" value="${esc(r.company)}"></label><label>Contact<input id="leadName" value="${esc(r.name)}"></label><label>Phone<input id="leadPhone" value="${esc(r.phone)}"></label><label>Email<input id="leadEmail" value="${esc(r.email)}"></label><label>Stage<select id="leadStage">${filterStages.map(x=>`<option value="${esc(x)}" ${x===r.stage?'selected':''}>${esc(stageLabel(x))}</option>`).join('')}</select></label><label>Outcome<input id="leadOutcome" value="${esc(r.outcome)}"></label><label class="full">Assigned to<select id="leadAssigned">${options(r.assigned_user_id)}</select></label><label class="full">Notes<textarea id="leadNotes">${esc(r.notes)}</textarea></label></div><div class="admin-lead-actions"><button class="primary" id="adminSharePreview"><i data-lucide="link"></i>Create Preview Signup Link</button><button class="primary" id="alSave"><i data-lucide="save"></i>Save Changes</button><button id="alArchive">${isArchived(r)?'Restore':'Archive'} Lead</button><button class="danger" id="alDelete">Delete Permanently</button></div><p id="alDrawerMessage"></p>`;overlay.hidden=false;const close=()=>overlay.hidden=true;drawer.querySelector('#alCloseDrawer').onclick=close;overlay.onclick=e=>{if(e.target===overlay)close()};const msg=()=>drawer.querySelector('#alDrawerMessage');drawer.querySelector('#alSave').onclick=async()=>{const assignee=drawer.querySelector('#leadAssigned').value;const payload={company:drawer.querySelector('#leadCompany').value.trim(),name:drawer.querySelector('#leadName').value.trim(),phone:drawer.querySelector('#leadPhone').value.trim(),email:drawer.querySelector('#leadEmail').value.trim(),stage:drawer.querySelector('#leadStage').value,outcome:drawer.querySelector('#leadOutcome').value.trim(),notes:drawer.querySelector('#leadNotes').value.trim(),assigned_user_id:assignee||null,assigned:assignee?label(assignee):''};msg().textContent='Saving…';const {error}=await client().from('crm').update(payload).eq('id',r.id);if(error){msg().textContent=error.message;return}close();loadRows()};drawer.querySelector('#alArchive').onclick=async()=>{if(!confirm(`${isArchived(r)?'Restore':'Archive'} this lead?`))return;const next=!isArchived(r);const {error}=await client().from('crm').update({admin_archived:next,admin_archived_at:next?new Date().toISOString():null}).eq('id',r.id);if(error){msg().textContent=error.message;return}close();loadRows()};drawer.querySelector('#alDelete').onclick=async()=>{if(!confirm('Permanently delete this lead? This cannot be undone.'))return;const {error}=await client().from('crm').delete().eq('id',r.id);if(error){msg().textContent=error.message;return}close();loadRows()};drawer.querySelector('#adminSharePreview').onclick=async()=>{if(!r.sitekey||!/^https:\/\//.test(r.previewurl||'')){msg().textContent='A site key and HTTPS preview URL are required.';return}const {data,error}=await client().rpc('create_portal_preview_invite',{p_site_key:r.sitekey,p_site_title:r.company||r.name||'Website Preview',p_preview_url:r.previewurl});if(error){msg().textContent=error.message;return}try{await navigator.clipboard.writeText(data);msg().textContent='Link copied.'}catch{msg().textContent=data}};icon()}
 function openNewLead(){const overlay=$('adminLeadDrawerOverlay'),drawer=$('adminLeadDrawer');drawer.innerHTML=`<div class="admin-user-drawer-head"><h2>Add Lead</h2><button id="alCloseDrawer" type="button">×</button></div><div class="admin-lead-form-grid"><label>Company<input id="leadCompany"></label><label>Contact<input id="leadName"></label><label>Phone<input id="leadPhone"></label><label>Email<input id="leadEmail"></label><label class="full">Assigned to<select id="leadAssigned">${options()}</select></label><label class="full">Notes<textarea id="leadNotes"></textarea></label></div><div class="admin-lead-actions"><button class="primary" id="alCreate">Create Lead</button></div><p id="alDrawerMessage"></p>`;overlay.hidden=false;drawer.querySelector('#alCloseDrawer').onclick=()=>overlay.hidden=true;overlay.onclick=e=>{if(e.target===overlay)overlay.hidden=true};drawer.querySelector('#alCreate').onclick=async()=>{const payload={company:drawer.querySelector('#leadCompany').value.trim(),name:drawer.querySelector('#leadName').value.trim(),phone:drawer.querySelector('#leadPhone').value.trim(),email:drawer.querySelector('#leadEmail').value.trim(),notes:drawer.querySelector('#leadNotes').value.trim(),assigned_user_id:drawer.querySelector('#leadAssigned').value||null,stage:'notstarted',admin_archived:false};payload.assigned=payload.assigned_user_id?label(payload.assigned_user_id):'';if(!payload.company&&!payload.name){drawer.querySelector('#alDrawerMessage').textContent='Enter a company or contact.';return}const {error}=await client().from('crm').insert(payload);if(error){drawer.querySelector('#alDrawerMessage').textContent=error.message;return}overlay.hidden=true;refresh()}}
-async function targetIds(){if(state.allMatching&&searchCache?.key===searchKey())return searchCache.scan.matches.map(row=>row.id);if(!state.allMatching)return [...state.selected];if(state.areaCode)throw Error('Wait for the area code search to complete, then select matching leads again.');const ids=[];const batch=500;let index=0;while(true){const r=await query(client().from('crm').select('id'),{noSort:true}).order('id',{ascending:true}).range(index,index+batch-1);if(r.error)throw r.error;ids.push(...(r.data||[]).map(x=>x.id));if(!r.data||r.data.length<batch)break;index+=batch;if(index>250000)throw Error('The selection is too large for browser-side processing. Narrow the filters.')}return ids}
+async function targetIds(){return (await matchedLeadIds()).filter(id=>!excluded.has(String(id)))}
+async function matchedLeadIds(){if(state.allMatching&&searchCache?.key===searchKey())return searchCache.scan.matches.map(row=>row.id);if(!state.allMatching)return [...state.selected];if(state.areaCode)throw Error('Wait for the area code search to complete, then select matching leads again.');const ids=[];const batch=500;let index=0;while(true){const r=await query(client().from('crm').select('id'),{noSort:true}).order('id',{ascending:true}).range(index,index+batch-1);if(r.error)throw r.error;ids.push(...(r.data||[]).map(x=>x.id));if(!r.data||r.data.length<batch)break;index+=batch;if(index>250000)throw Error('The selection is too large for browser-side processing. Narrow the filters.')}return ids}
 async function activeSalespeople(){
  const [perms,profiles]=await Promise.all([
   client().from('team_permissions').select('user_id,role,active,listed').in('role',['SALES','ADMIN']).eq('active',true),
@@ -311,8 +337,8 @@ async function openAssignedFilter(){
  }catch(e){$('alModalBody').innerHTML=`<p class="al-status-note">Could not load active salespeople: ${esc(e.message)}</p>`;}
 }
 async function openAssignment(){
- if(!state.allMatching&&!state.selected.size){alert('Select at least one lead first.');return}
- const count=state.allMatching?state.total:state.selected.size;
+ if(!selectionCount()){alert('Select at least one lead first.');return}
+ const count=selectionCount();
  modal('Assign Selected Leads',`Choose an active salesperson or Unassigned for ${fmtNum(count)} selected lead(s).`,'<p class="al-status-note">Loading active salespeople…</p>','<button type="button" id="alCancelAssign">Cancel</button>');
  $('alCancelAssign').onclick=closeModal;
  try{
@@ -363,7 +389,7 @@ function downloadExport(content,type,extension){
  setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 async function exportSelected(format){
- if(!state.allMatching&&!state.selected.size){alert('Select at least one lead first.');return}
+ if(!selectionCount()){alert('Select at least one lead first.');return}
  const button=$('alExportSelected');
  if(button)button.disabled=true;
  const oldText=button?.innerHTML;
@@ -391,11 +417,11 @@ async function exportSelected(format){
    downloadExport(csv,'text/csv;charset=utf-8','csv');
   }
  }catch(e){showError(e)}
- finally{if(button){button.innerHTML=oldText;button.disabled=!(state.allMatching||state.selected.size);icon()}}
+ finally{if(button){button.innerHTML=oldText;button.disabled=!selectionCount();icon()}}
 }
 function openExport(){
- if(!state.allMatching&&!state.selected.size){alert('Select at least one lead first.');return}
- const count=state.allMatching?state.total:state.selected.size;
+ if(!selectionCount()){alert('Select at least one lead first.');return}
+ const count=selectionCount();
  modal('Export Selected Leads',`Download all ${fmtNum(count)} selected lead(s), including selections across matching results.`,
  '<p class="al-status-note">Choose a file format. CSV opens in Excel or spreadsheets. JSON preserves structured data such as tags and sources.</p>',
  '<button type="button" id="alExportCancel">Cancel</button><button type="button" class="al-apply" id="alExportCsv">Download CSV</button><button type="button" class="al-apply" id="alExportJson">Download JSON</button>');
@@ -404,10 +430,10 @@ function openExport(){
   $(id).onclick=async()=>{closeModal();await exportSelected(format)};
  }
 }
-async function applyBulk(){const action=$('alBulkAction').value;$('alBulkAction').value='';if(!action)return;if(!state.allMatching&&!state.selected.size){alert('Select at least one lead first.');return}if(action==='export_csv'||action==='export_json'){await exportSelected(action==='export_csv'?'csv':'json');return}
+async function applyBulk(){const action=$('alBulkAction').value;$('alBulkAction').value='';if(!action)return;if(!selectionCount()){alert('Select at least one lead first.');return}if(action==='export_csv'||action==='export_json'){await exportSelected(action==='export_csv'?'csv':'json');return}
 if(action==='assign'){await openAssignment();return}
 let userId='';
-const count=state.allMatching?state.total:state.selected.size;if(!confirm(`Apply "${action}" to ${fmtNum(count)} leads?${action==='assign'?' Existing assignments will be replaced.':''}`))return;const btn=$('alBulkAction');btn.disabled=true;try{const ids=await targetIds();const changes=action==='assign'?{assigned_user_id:userId,assigned:label(userId)}:action==='unassign'?{assigned_user_id:null,assigned:''}:action==='archive'?{admin_archived:true,admin_archived_at:new Date().toISOString()}:{admin_archived:false,admin_archived_at:null};for(let i=0;i<ids.length;i+=250){const res=await client().from('crm').update(changes).in('id',ids.slice(i,i+250)).select('id');if(res.error)throw res.error;if((res.data||[]).length!==Math.min(250,ids.length-i))throw Error('Not every selected lead was updated. Check row-level security and refresh.')}clearSelection();await loadRows();alert(`Updated ${fmtNum(ids.length)} leads.`)}catch(e){showError(e);await loadRows()}finally{btn.disabled=false}}
+const count=selectionCount();if(!confirm(`Apply "${action}" to ${fmtNum(count)} leads?${action==='assign'?' Existing assignments will be replaced.':''}`))return;const btn=$('alBulkAction');btn.disabled=true;try{const ids=await targetIds();const changes=action==='assign'?{assigned_user_id:userId,assigned:label(userId)}:action==='unassign'?{assigned_user_id:null,assigned:''}:action==='archive'?{admin_archived:true,admin_archived_at:new Date().toISOString()}:{admin_archived:false,admin_archived_at:null};for(let i=0;i<ids.length;i+=250){const res=await client().from('crm').update(changes).in('id',ids.slice(i,i+250)).select('id');if(res.error)throw res.error;if((res.data||[]).length!==Math.min(250,ids.length-i))throw Error('Not every selected lead was updated. Check row-level security and refresh.')}clearSelection();await loadRows();alert(`Updated ${fmtNum(ids.length)} leads.`)}catch(e){showError(e);await loadRows()}finally{btn.disabled=false}}
 async function loadTotalCount(){
  try{const total=await client().from('crm').select('id',{head:true,count:'exact'});if(total.error)throw total.error;state.totalAll=total.count;renderSummary();}
  catch(error){console.warn('Global lead count unavailable:',error);}
@@ -425,7 +451,17 @@ $('alAreaCode').addEventListener('input',pause(e=>{state.areaCode=e.target.value
 $('adminLeadSearch').addEventListener('input',pause(e=>{state.query=e.target.value;refresh()},300));$('adminAddLead').onclick=openNewLead;$('alAssignSelected').onclick=openAssignment;$('alExportSelected').onclick=openExport;$('alTags').onclick=()=>openFacet('tags');$('alSources').onclick=()=>openFacet('sources');$('alAdvanced').onclick=openAdvanced;$('alAssigned').onclick=openAssignedFilter;
 $('alPageSize').onchange=e=>{const v=e.target.value;if(v==='custom'){const requested=prompt('Number of leads per page (1–5000):','250');const n=Number(requested);if(!Number.isInteger(n)||n<1||n>5000){e.target.value=String(state.size);return}state.size=n;const custom=document.createElement('option');custom.value=String(n);custom.textContent=`${n} per page`;e.target.append(custom);e.target.value=String(n)}else state.size=Number(v);refresh()};
 $('alSort').onchange=e=>{state.sort=e.target.value;refresh()};$('alBulkAction').onchange=applyBulk;
-$('alSelectPage').onchange=e=>{state.allMatching=false;for(const r of state.rows)e.target.checked?state.selected.add(r.id):state.selected.delete(r.id);renderRows()};$('alSelectAllMatching').onclick=()=>{if(!state.totalKnown)return;state.allMatching=true;renderSelection()};
+$('alSelectPage').onchange=e=>{
+ const ids=state.rows.map(r=>String(r.id));
+ if(state.allMatching)ids.forEach(id=>e.target.checked?excluded.delete(id):excluded.add(id));
+ else selection.setPage(ids,e.target.checked);
+ renderRows();
+};
+$('alSelectAllMatching').onclick=()=>{if(!state.totalKnown)return;clearSelection();state.allMatching=true;renderRows()};
+$('adminLeadList').addEventListener?.('keydown',e=>{
+ if(state.allMatching && e.key==='Escape'){clearSelection();renderRows();return}
+ if(!state.allMatching&&selection?.key(e,state.rows.map(r=>r.id)))renderRows();
+});
 document.querySelectorAll('[data-lead-filter]').forEach(b=>b.onclick=()=>{state.filter=b.dataset.leadFilter;document.querySelectorAll('[data-lead-filter]').forEach(x=>x.classList.toggle('active',x===b));refresh()});
 if(window.steadyHandsAdminSession)initialize();else window.addEventListener('steadyhands:admin-ready',initialize,{once:true});
 })();

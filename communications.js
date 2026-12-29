@@ -1,0 +1,761 @@
+/* Steady Hands Admin communications. Mailbox credentials never enter this workspace. */
+(()=>{
+'use strict';
+const presets=window.SHCommunicationsPresets;
+const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const normal=value=>String(value??'').trim().toLowerCase();
+const address=s=>/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(s);
+const addresses=p=>[...new Set([p.email,...(p.emails||[])].map(normal).filter(address))];
+const personKey=p=>p.source+':'+p.id;
+const label=s=>s.replaceAll('_',' ').replace(/^./,x=>x.toUpperCase());
+const stamp=d=>d?new Date(d).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):'—';
+const iso=v=>v?new Date(v).toISOString():null;
+const local=d=>d?new Date(+new Date(d)-new Date(d).getTimezoneOffset()*60000).toISOString().slice(0,16):'';
+const key=t=>t.preset_key?t.preset_key+':'+(t.language||'en'):t.id;
+const auth=t=>normal(t?.category)==='authentication';
+const marketing=t=>normal(t?.category)==='marketing';
+const restricted=t=>auth(t)||marketing(t);
+const library=rows=>Array.from(new Map([...presets.templates,...rows].map(x=>[key(x),x])).values());
+const tokens=t=>[...new Set([t.subject,t.body,t.button_label,t.button_url].flatMap(s=>[...String(s||'').matchAll(/\{\{\s*(\w{1,64})\s*\}\}/g)].map(m=>m[1])))];
+const fill=(v,vars={})=>String(v||'').replace(/\{\{\s*(\w+)\s*\}\}/g,(raw,k)=>Object.hasOwn(vars,k)&&vars[k]?vars[k]:raw);
+function secure(v){
+ try{const u=new URL(v);return /^https:\/\//i.test(v)&&!u.username&&!u.password&&!/[\s"<>\\]/.test(v)}catch{return false}
+}
+function format(v){
+ // Escape every fragment independently. A link cannot introduce markup or load remote images.
+ return String(v||'').split(/(\[[^\]\n]+\]\(https:\/\/[^\s)]+\))/gi).map(part=>{
+  const m=part.match(/^\[([^\]\n]+)\]\((https:\/\/[^\s)]+)\)$/i);
+  if(m&&secure(m[2]))return `<a href="${esc(m[2])}" target="_blank" rel="noopener noreferrer">${esc(m[1])}</a>`;
+  return esc(part).replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>').replace(/\*([^*\n]+)\*/g,'<em>$1</em>').replace(/\r?\n/g,'<br>');
+ }).join('');
+}
+function preview(t,vars={},newsletter=marketing(t)){
+ const url=fill(t.button_url,vars),btn=esc(fill(t.button_label,vars));
+ const link=btn?(secure(url)?`<a class="sc-cta" target="_blank" rel="noopener noreferrer" href="${esc(url)}">${btn}</a>`:`<span class="sc-cta">${btn}</span><small>${esc(url||'Add a secure link')}</small>`):'';
+ return `<div class="sc-paper"><article class="sc-letter" lang="${t.language==='es'?'es':'en'}"><img src="assets/wordmark.png" alt="Steady Hands Operations"><h3>${esc(fill(t.subject,vars))||'Your subject'}</h3>${format(fill(t.body,vars))}${link}${newsletter?`<small>${t.language==='es'?'Cancelar la suscripción':'Unsubscribe'} · Steady Hands Operations</small>`:''}</article></div>`;
+}
+function personVars(p,mailbox,extras={},lang='en'){
+ const name=String(p.name||'').trim(), first=name&&!name.includes('@')?name.split(/\s+/)[0]:'';
+ return {first_name:first||(lang==='es'?'':'there'),full_name:name,email:p.email,recipient_email:p.email,company_name:p.company||'',phone:p.phone||'',domain:p.domain||'',website_url:p.website||'',preview_url:p.preview_url||'',mailbox_email:mailbox,...extras};
+}
+function dedup(list){
+ const result=new Map();
+ for(const item of list){const email=normal(item.email);if(address(email)&&!result.has(email))result.set(email,{...item,email});}
+ return [...result.values()];
+}
+function chunkSize(t,attachments,recipients){
+ const size=s=>new TextEncoder().encode(JSON.stringify(s)).length;
+ const perCopy=size(attachments)+2048+Math.max(...recipients.map(r=>size([t.subject,t.body,t.button_label,t.button_url].map(v=>fill(v,r.variables)))));
+ return Math.min(500,Math.max(1,Math.floor(24*1024*1024/perCopy)));
+}
+if(!window.document)return;
+const $=id=>document.getElementById(id);
+const page=document.documentElement.dataset.adminPage;
+const isNews=page==='newsletters',isWelcome=page==='welcome-letters',isRules=page==='email-automations',isSettings=page==='email-settings';
+const params=new URLSearchParams(location.search);
+const dialog=$('scDialog'),view=$('scView'),tabs=$('scTabs'),actions=$('scActions');
+const I=icon=>`<i data-lucide="${icon}" aria-hidden="true"></i>`;
+const icons=()=>window.lucide?.createIcons();
+const B=(action,icon,title,cls='',value='',extra='')=>`<button type="button" data-sc="${action}" data-value="${esc(value)}" class="${cls}" ${extra}>${I(icon)}${esc(title)}</button>`;
+const A=(href,icon,title,cls='')=>`<a href="${esc(href)}" class="sc-btn ${cls}">${I(icon)}${esc(title)}</a>`;
+const badge=(s,kind='')=>`<span class="sc-badge ${kind}">${esc(s)}</span>`;
+const opt=(list,value)=>list.map(([v,l])=>`<option value="${esc(v)}" ${String(v)===String(value)?'selected':''}>${esc(l)}</option>`).join('');
+const input=(title,name,value='',type='text',attrs='')=>`<label class="sc-label">${esc(title)}<input name="${name}" type="${type}" value="${esc(value)}" ${attrs}></label>`;
+const select=(title,name,options,value,attrs='')=>`<label class="sc-label">${esc(title)}<select name="${name}" ${attrs}>${opt(options,value)}</select></label>`;
+const check=(title,name,on=false,attrs='')=>`<label class="sc-line"><input type="checkbox" name="${name}" ${on?'checked':''} ${attrs}>${esc(title)}</label>`;
+const search=(id,placeholder,q='')=>`<label class="sc-search">${I('search')}<input id="${id}" type="search" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" value="${esc(q)}" maxlength="100"></label>`;
+const empty=(s,icon='inbox')=>`<div class="sc-empty">${I(icon)}${esc(s)}</div>`;
+const help=s=>`<p class="sc-help">${esc(s)}</p>`;
+const head=(title,tools='')=>`<div class="sc-head"><h2>${esc(title)}</h2><div class="sc-line">${tools}</div></div>`;
+const row=(icon,title,sub,buttons,extra='',classes='')=>`<div class="sc-row ${classes}"><span class="sc-symbol">${I(icon)}</span><div class="sc-grow"><strong>${esc(title)}</strong><small>${esc(sub)}</small>${extra}</div><div class="sc-line">${buttons}</div></div>`;
+const langs=[['en','English'],['es','Español']];
+const statusTabs=[['all','list','All messages'],['draft','file-pen-line','Drafts'],['review','list-checks','Review'],['queued','clock','Queued'],['scheduled','calendar-clock','Scheduled'],['sent','send','Sent'],['failed','circle-alert','Failed'],['uncertain','circle-help','Unconfirmed'],['cancelled','ban','Cancelled']];
+const sections=isNews?[['subscribers','users','Subscribers'],['templates','files','Templates'],...statusTabs]:isWelcome?[]:isRules?[['saved','workflow','My rules'],['incoming','reply','Auto replies'],['events','zap','Business events'],['all','history','History']]:isSettings?[]:[['templates','files','Templates'],...statusTabs];
+const mailboxes=()=>state.mailboxes.filter(m=>m.active).map(m=>[m.email,(m.display_name?m.display_name+' · ':'')+m.email]);
+let tab=sections.find(x=>x[0]===params.get('tab'))?.[0]||sections[0]?.[0]||'templates';
+let state={templates:[],rules:[],jobs:[],mailboxes:[]},templates=[],selected='',lang=params.get('lang')==='es'?'es':'en',category='',term='',offset=0,query='',period='all',from='',to='',subscriberStatus='all',subscribers=[],busy=false,request=0,submit=null,localClick=null,dirty=false,pendingDeepLink=true;
+const subSelection=window.SHSelection.create();
+const template=id=>templates.find(t=>key(t)===id||t.id===id);
+const mailboxOptions=(title='From',email)=>select(title,'mailbox_email',mailboxes(),email,'required');
+const senderReady=()=>{if(!mailboxes().length)throw Error('Add an active mailbox in Email Settings first.')};
+function notice(message='',bad=false){
+ const target=dialog.open?$('scError'):$('scNotice');target.classList.toggle('sc-danger',bad);
+ target.textContent=message;
+ if(bad&&dialog.open)target.scrollIntoView({block:'nearest'});
+}
+async function call(action,body={},service='sh-email-control'){
+ const client=window.steadyHandsCRMClient;
+ const {data:sessionData,error:sessionError}=await client.auth.getSession();
+ const session=sessionData?.session;
+ if(sessionError||!session?.access_token||!session.user?.id||session.user.id!==window.steadyHandsAdminSession?.user?.id)
+  throw Error('Your sign-in changed. Reload the page before continuing.');
+ const {data,error}=await client.functions.invoke(service,{body:{...body,action},headers:{Authorization:'Bearer '+session.access_token}});
+ if(error||data?.error){
+  let msg;try{msg=(await error.context.json()).error}catch{}
+  throw Error(msg||data?.error||error?.message||'Unable to complete the request.');
+ }
+ if(!data)throw Error('Empty response from the server.');
+ return data;
+}
+const directory=(action,body)=>call(action,body,'admin-client-directory');
+function modal(title,html,footer,save,wide=false,onClick=null){
+ dirty=false;submit=save;localClick=onClick;
+ dialog.classList.toggle('sc-wide',wide);
+ dialog.innerHTML=`<div class="sc-head"><h2 id="scHeading">${esc(title)}</h2>${B('close','x','','sc-icon','','aria-label="Close"')}</div>
+ <form id="scForm"><div class="sc-scroll sc-pad"><div id="scError" role="alert"></div><div class="sc-stack">${html}</div></div>
+ <div class="sc-foot">${footer}</div></form>`;
+ const form=$('scForm');
+ form.oninput=()=>dirty=true;
+ form.onsubmit=e=>{e.preventDefault();if(submit)run(()=>submit(Object.fromEntries(new FormData(form)),form))};
+ if(!dialog.open)dialog.showModal();
+ icons();
+ return form;
+}
+const saveFoot=(text='Save changes',icon='save',back=B('close','x','Cancel'))=>`${back}<button class="sc-primary" type="submit">${I(icon)}${esc(text)}</button>`;
+function close(){
+ if(busy||dirty&&!confirm('Discard your unsaved changes?'))return;
+ dialog.close();
+}
+dialog.addEventListener('cancel',e=>{e.preventDefault();close()});
+dialog.addEventListener('close',()=>{if(!dialog.open){dialog.innerHTML='';localClick=submit=null;dirty=false}});
+async function run(fn){
+ if(busy)return;
+ busy=true;const form=$('scForm');
+ try{if(form)form.inert=true;await fn()}
+ catch(e){notice(e.message||String(e),true)}
+ finally{if(form)form.inert=false;busy=false}
+}
+async function done(message){
+ dialog.close();await refresh(message);
+}
+function pager(total,skip,more,prefix='',count=100){
+ return `<div class="sc-foot"><span class="sc-count">${total===0||!count?'No results':`${skip+1}–${Math.min(skip+100,total??skip+count)}${total!=null?' of '+total:''}`}</span><div class="sc-line">${B(prefix+'prev','chevron-left','Previous','sc-small','',skip?'':'disabled')}${B(prefix+'next','chevron-right','Next','sc-small','',more?'':'disabled')}</div></div>`;
+}
+function shell(){
+ const compose=B('compose','plus',isNews?'Create newsletter':'Create message','sc-primary');
+ actions.innerHTML=(isSettings?B('newMailbox','plus','Add mailbox','sc-primary'):isRules?B('newRule','plus','New automation','sc-primary'):isNews?B('import','user-plus','Add subscribers')+compose:compose);
+ tabs.innerHTML=sections.map(([v,i,l])=>B('tab',i,l,'',v,v===tab?'aria-current="page"':'')).join('');
+ const active=tabs.querySelector('[aria-current]');
+ if(active&&(active.offsetLeft-tabs.offsetLeft+active.offsetWidth>tabs.scrollLeft+tabs.clientWidth||active.offsetLeft-tabs.offsetLeft<tabs.scrollLeft))tabs.scrollLeft=active.offsetLeft-tabs.offsetLeft-10;
+}
+async function refresh(message=''){
+ const n=++request;
+ const dates=window.SHOpsPeriod.range(period,new Date(),from,to);
+ if(!dates)throw Error('Choose a valid date range.');
+ notice('Loading…');
+ const result=await call('state',{status:tab,offset,limit:100,query,from:dates.start?.toISOString(),to:dates.end?new Date(+dates.end-1).toISOString():null,newsletter:isNews,automated:isRules});
+ if(n!==request)return;
+ if(!result.isAdmin)throw Error('Email administrator access is required.');
+ state=result;templates=library(state.templates);
+ shell();
+ if(isSettings)settings();
+ else if(isRules&&tab!=='all')rules();
+ else if(tab==='templates')libraryView();
+ else if(tab==='subscribers'){
+  const data=await call('subscribers',{status:subscriberStatus,query,offset,limit:100});
+  if(n!==request)return;
+  subscribers=data.items;subscriberView(data.total);
+ }else jobs();
+ notice(message);icons();
+ if(pendingDeepLink){
+  pendingDeepLink=false;
+  const deep=params.get('template'),t=deep&&(template(deep)||template(deep+':'+lang));
+  if(params.has('compose')){
+   if(deep&&(!t||t.archived||auth(t)))throw Error('That template is unavailable for sending.');
+   const handoff=params.get('compose')==='directory';
+   const records=handoff?JSON.parse(sessionStorage.getItem('sh.composeRecipients')||'[]'):[];
+   await compose(t||null,records);
+   if(handoff)sessionStorage.removeItem('sh.composeRecipients');
+  }
+ }
+}
+
+
+const categoryIcons={'Clients & onboarding':'briefcase-business','Sales & consultations':'handshake','Website development':'code-xml','Payments & billing':'credit-card','Domains, hosting & email':'globe','Appointments & services':'calendar-days','Support':'life-buoy','Sales associates & team':'users','Marketing':'megaphone','Auto replies':'reply','Authentication':'shield-check','Welcome letters':'mail-open'};
+const available=t=>(!isWelcome||t.category==='Welcome letters')&&(!isNews||marketing(t));
+const categories=()=>[...new Set(templates.filter(available).map(t=>t.category))].sort().map(x=>[x,x]);
+function libraryView(){
+ view.innerHTML=`<div class="sc-split"><section class="sc-panel">
+ ${head(isWelcome?'Service letters':'Templates',B('newTemplate','plus','New template','sc-small'))}
+ <div class="sc-pad sc-stack">${search('scSearch','Search templates',term)}
+ <div class="sc-tools"><select aria-label="Template category" id="scCategory">${opt([['','All categories'],...categories(),['custom','My templates'],['archived','Archived']],category)}</select>
+ <select aria-label="Template language" id="scLang">${opt([...langs,['all','Both languages']],lang)}</select></div>
+ <div id="scTotal" class="sc-count"></div><div class="sc-library sc-stack" id="scLibrary"></div></div>
+ </section><section id="scPreview" class="sc-panel"></section></div>`;
+ $('scSearch').oninput=e=>{term=e.target.value;listTemplates()};
+ $('scCategory').onchange=e=>{category=e.target.value;listTemplates()};
+ $('scLang').onchange=e=>{const t=template(selected);lang=e.target.value;if(t?.preset_key&&lang!=='all')selected=t.preset_key+':'+lang;listTemplates()};
+ listTemplates();
+}
+function listTemplates(){
+ const current=templates.filter(t=>available(t)&&(lang==='all'||(t.language||'en')===lang)&&(category==='archived'?t.archived:!t.archived&&(!category||t.category===category||category==='custom'&&!t.preset_key))&&normal([t.name,t.category,t.subject,t.body].join(' ')).includes(normal(term)));
+ $('scTotal').textContent=current.length+' '+(current.length===1?'template':'templates');
+ const list=$('scLibrary');
+ list.innerHTML=current.map(t=>`<button type="button" class="sc-item" data-sc="pick" data-value="${esc(key(t))}"><span class="sc-symbol">${I(categoryIcons[t.category]||'mail')}</span><span class="sc-grow">${esc(t.name)}<small>${esc(t.category)} · ${t.language==='es'?'ES':'EN'}${t.id?' · Saved':''}</small></span>${I('chevron-right')}</button>`).join('')||empty('No matching templates. Try another category or language.','search');
+ list.scrollTop=0;
+ showTemplate(current.find(t=>key(t)===selected)||current[0]);
+}
+function showTemplate(t){
+ selected=t?key(t):'';
+ for(const el of $('scLibrary').querySelectorAll('[data-value]'))el.setAttribute('aria-pressed',String(el.dataset.value===selected));
+ if(!t){$('scPreview').innerHTML=empty('Select a template to preview it.','mail-open');icons();return}
+ const sample={first_name:'Alex',company_name:'Acme Studio',email:'alex@example.com',mailbox_email:mailboxes()[0]?.[0]};
+ const original=presets.templates.find(x=>key(x)===selected);
+ $('scPreview').innerHTML=head('Email preview',!t.archived?B('editTemplate','pencil','Edit template','sc-small'):B('archive','archive-restore','Restore'))+
+ `<div class="sc-pad sc-stack"><div class="sc-pair">${badge(t.category)}<small>${t.language==='es'?'Español':'English'} · Sample data</small></div>
+ <div class="sc-preview-scroll">${preview(t,sample)}</div>
+ ${auth(t)?help('Sign-in service only. Editing this copy does not update authentication settings or generate secure links.'):''}
+ ${marketing(t)?help('Only opted-in subscribers receive this message. Each copy includes an unsubscribe link.'):''}
+ </div>`+
+ (t.archived?'':`<div class="sc-foot"><div class="sc-line">${B('duplicate','copy','Duplicate','sc-small')}${B('archive','archive','Archive','sc-small')}${original&&t.id?B('reset','rotate-ccw','Reset','sc-small'):''}</div>
+ ${auth(t)?'':B('use','mail-plus',marketing(t)?'Create newsletter':'Use template','sc-primary')}</div>`);
+ icons();
+}
+function contentEditor(t){
+ return input('Subject','subject',t.subject,'text','maxlength="500" required')+
+ `<label class="sc-label">Message<textarea name="body" required maxlength="100000" rows="8">${esc(t.body)}</textarea></label>
+ <div class="sc-line">${B('bold','bold','Bold','sc-small')}${B('italic','italic','Italic','sc-small')}${B('link','link','Link','sc-small')}
+ <div class="sc-tiny"><select id="scMerge" aria-label="Insert field"><option value="">Insert field…</option>${opt([...new Set(['first_name','full_name','email','company_name','phone','domain','website_url','preview_url','mailbox_email',...presets.templates.filter(x=>!auth(x)).flatMap(tokens)])].map(v=>[v,label(v)]))}</select></div></div>
+ <div class="sc-grid">${input('Button label (optional)','button_label',t.button_label,'text','maxlength="100"')}${input('Secure button URL','button_url',t.button_url,'text','placeholder="https://…" maxlength="2048"')}</div>`;
+}
+function wireEditor(form,update){
+ const body=form.elements.body;
+ let last=body;
+ form.addEventListener('focusin',e=>{if(['body','subject','button_label','button_url'].includes(e.target.name))last=e.target});
+ function insert(field,start,end){
+  const a=field.selectionStart,b=field.selectionEnd,text=field.value.slice(a,b);
+  field.setRangeText(start+text+end,a,b,'end');field.focus();
+  if(!text)field.setSelectionRange(a+start.length,a+start.length);
+  field.dispatchEvent(new Event('input',{bubbles:true}));
+ }
+ $('scMerge').onchange=e=>{if(e.target.value)insert(last,'{{'+e.target.value+'}}','');e.target.value=''};
+ for(const [op,a,b] of [['bold','**','**'],['italic','*','*'],['link','[','](https://)']]){
+  form.querySelector('[data-sc="'+op+'"]').onclick=e=>{e.stopPropagation();insert(body,a,b)};
+ }
+ form.addEventListener('input',update);update();
+}
+function validateButton(v,allowFields=false){
+ if(!!v.button_label!==!!v.button_url)throw Error('Add both a button label and a secure URL.');
+ if(v.button_url&&(!allowFields||!tokens({body:v.button_url}).length)&&!secure(v.button_url))throw Error('Use a secure HTTPS button URL.');
+}
+function editTemplate(t={},duplicate=false){
+ const cat=t.category||(isNews?'Marketing':isWelcome?'Welcome letters':'General');
+ const fixed=t.preset_key||restricted(t)||isNews||isWelcome;
+ const f=modal(duplicate?'Duplicate template':t.id||t.preset_key?'Edit template':'New template',
+ `<div class="sc-grid"><div class="sc-stack">
+ ${input('Name','name',(duplicate?'Copy of ':'')+(t.name||''),'text','required maxlength="120"')}
+ <div class="sc-grid">${fixed?input('Category','category',cat,'text','readonly'):select('Category','category',[...new Set(['General',...categories().map(([v])=>v),cat])].map(v=>[v,v]),cat)}
+ ${t.preset_key&&!duplicate?input('Language','language',t.language,'text','readonly'):select('Language','language',langs,t.language||lang)}</div>${contentEditor(t)}</div>
+ <div class="sc-stack"><h3>Preview</h3><div id="scRendered"></div>${help('Fields in double braces are filled for each recipient. Supabase supplies secure links and codes for authentication messages separately.')}</div></div>`,
+ saveFoot('Save template'),async v=>{
+  validateButton(v,true);
+  const saved=await call('save_template',{...v,id:duplicate?undefined:t.id,preset_key:duplicate?'':t.preset_key});
+  selected=t.preset_key&&!duplicate?key(t):saved.id;lang=v.language;term='';category='';
+  await done('Template saved.');
+ },true);
+ wireEditor(f,()=>{$('scRendered').innerHTML=preview(Object.fromEntries(new FormData(f)),{first_name:'Alex'})});
+}
+async function ensureId(t){
+ if(t.id)return t.id;
+ const {id}=await call('save_template',t);
+ t.id=id;
+ return id;
+}
+async function archiveTemplate(t){
+ if(!t.archived&&!confirm('Archive this template? Check any automations that use it before continuing.'))return;
+ await call('archive_template',{id:await ensureId(t),archived:!t.archived});
+ await done(t.archived?'Template restored.':'Template archived.');
+}
+
+
+function filterTools(){
+ return `<div class="sc-tools sc-pad">${search('scQuery','Find a subject or email',query)}
+ <label class="sc-label">Created<select id="scPeriod">${window.SHOpsPeriod.options(period)}</select></label>
+ <div class="sc-grid" ${period==='custom'?'':'hidden'} id="scCustom">${input('From','from',from,'date','id="scFrom"')}${input('To','to',to,'date','id="scTo"')}</div>${B('search','search','Search')}${B('refresh','refresh-cw','Refresh')}</div>`;
+}
+function bindQuery(){
+ $('scQuery').onkeydown=e=>{if(e.key==='Enter')run(applyQuery)};
+ if($('scPeriod'))$('scPeriod').onchange=e=>{$('scCustom').hidden=e.target.value!=='custom';if($('scCustom').hidden)run(applyQuery)};
+}
+async function applyQuery(){
+ query=$('scQuery').value;
+ if($('scPeriod')){
+  const range=$('scPeriod').value,a=$('scFrom').value,b=$('scTo').value;
+  if(!window.SHOpsPeriod.range(range,new Date(),a,b))throw Error('Choose valid start and end dates.');
+  period=range;from=a;to=b;
+ }else subscriberStatus=$('scStatus').value;
+ offset=0;subSelection.clear();await refresh();
+}
+const jobStatus=j=>j.status==='queued'&&new Date(j.due_at)>new Date()?'scheduled':j.status;
+function jobs(){
+ view.innerHTML=`<section class="sc-panel">${filterTools()}${state.jobs.map(j=>{
+  const status=jobStatus(j);
+  return row(j.auto_reply?'reply':j.newsletter?'megaphone':'mail',j.subject,j.recipient+' · '+stamp(j.due_at),badge(status,['uncertain','failed'].includes(status)?'sc-bad':status==='sent'?'sc-good':'')+B('inspect','eye','Open','sc-small',j.id),j.error?`<small class="sc-danger">${esc(j.error)}</small>`:'');
+ }).join('')||empty('No messages match these filters.') }${pager(state.total,offset,state.total>offset+100)}</section>`;
+ bindQuery();
+}
+function inspect(j){
+ const editable=['review','queued','draft'].includes(j.status);
+ const tools=(editable?B('editJob','pencil','Edit','',j.id)+B('send_now','send','Send now','',j.id)+(['review','draft'].includes(j.status)?B('approve','check','Approve','sc-primary',j.id):''):'')+
+ (editable||j.status==='failed'?B('cancel','ban','Cancel message','sc-danger',j.id):'');
+ modal('Message details',`<div>${badge(jobStatus(j))}${help(j.mailbox_email+' → '+j.recipient)}${help('Created '+stamp(j.created_at)+' · Due '+stamp(j.due_at))}${j.error?`<p class="sc-danger">${esc(j.error)}</p>`:''}
+ ${j.status==='uncertain'?help('Delivery could not be confirmed. Check Sent mail and the provider before sending another copy.'):''}</div>
+ ${j.branded?preview(j,{},j.newsletter):`<h3>${esc(j.subject)}</h3><div>${esc(j.body).replace(/\n/g,'<br>')}</div>`}`,B('close','x','Close')+`<div class="sc-line">${tools}</div>`);
+}
+function editJob(j){
+ const f=modal('Edit message',input('To','recipient',j.recipient,'email',j.auto_reply||j.newsletter?'readonly':'required')+
+ contentEditor(j)+input('Due in your local time','due_at',local(j.due_at),'datetime-local','required'),saveFoot(),async v=>{
+  if(j.branded)validateButton(v,j.status!=='queued');
+  await manageJob(j,'edit',{...v,due_at:iso(v.due_at)});
+ });
+ if(!j.branded)for(const n of ['button_label','button_url'])f.elements[n].parentElement.hidden=true;
+ wireEditor(f,()=>{});
+}
+async function manageJob(j,operation,other={}){
+ if(operation!=='edit'&&!confirm((operation==='cancel'?'Cancel this message to ':operation==='approve'?'Approve delivery at '+stamp(j.due_at)+' to ':'Queue immediate delivery to ')+j.recipient+'?'))return;
+ await call('manage_job',{...other,id:j.id,operation,expected_updated_at:j.updated_at});await done('Message updated.');
+}
+function settings(){
+ view.innerHTML=`<section class="sc-panel">${head('Sending mailboxes',B('refresh','refresh-cw','Refresh','sc-small'))}
+ ${state.mailboxes.map(m=>row('mail',m.display_name||m.email,m.email+' · '+m.provider,
+ badge(m.active?m.connection_status==='imap_verified'?'IMAP verified':'Unverified':'Inactive',m.active&&m.connection_status==='imap_verified'?'sc-good':'sc-warn')+
+ B('testMailbox','plug','Test IMAP','sc-small',m.email,m.active?'':'disabled')+B('editMailbox','pencil','Edit','sc-small',m.email),
+ m.checked_at?help('Last checked '+stamp(m.checked_at)):'')).join('')||empty('Add a mailbox to start sending.')}
+ <div class="sc-foot">${help('IMAP verifies inbox access. To check outgoing delivery, send a test to yourself in the Email Center.')}${A('email-center.html?compose=1','send','Open composer')}</div></section>`;
+}
+function editMailbox(m={}){
+ modal(m.email?'Edit mailbox':'Add mailbox',input('Email address','email',m.email,'email',m.email?'required readonly':'required')+
+ input('Display name','display_name',m.display_name,'text','maxlength="100"')+select('Provider','provider',[['hostinger','Hostinger'],['google','Google Workspace'],['other','Other IMAP and SMTP provider']],m.provider||'hostinger')+
+ check('Active','active',m.active!==false)+help('Register an existing @steadyhandsop.com mailbox. Set the IMAP and SMTP credentials in Supabase Edge Function Secrets. Saving resets the IMAP verification status.'),saveFoot('Save mailbox'),async v=>{
+  await call('save_mailbox',{...v,active:v.active==='on'});await done('Mailbox saved. Test IMAP to verify the connection.');
+ });
+}
+const triggers=[['incoming','Incoming message'],['event','Business event'],['followup','Follow-up'],['scheduled','One-time schedule'],['recurring','Recurring schedule']];
+const methods=[['review','Require review'],['draft','Save a draft'],['auto','Send automatically']];
+function rules(){
+ const group=presets.rules.filter(r=>tab==='incoming'?r.trigger_type==='incoming':r.trigger_type!=='incoming');
+ const saved=state.rules.map(r=>row(r.trigger_type==='incoming'?'reply':'zap',r.name,r.mailbox_email+' · '+(r.event_type||new Map(triggers).get(r.trigger_type))+' · '+new Map(methods).get(r.delivery_mode),
+ badge(r.enabled?'Enabled':'Disabled',r.enabled?'sc-good':'')+B('editRule','pencil','Edit','sc-small',r.id)+B('toggle',r.enabled?'pause':'play',r.enabled?'Pause':'Enable','sc-small',r.id)+B('retire','archive','Retire','sc-small sc-danger',r.id),
+ help((template(r.template_id)?.name||'Template unavailable')+(r.next_run_at?' · Next '+stamp(r.next_run_at):'')))).join('');
+ const list=group.map(r=>row(r.trigger_type==='incoming'?'reply':'calendar-clock',r.name,r.description,r.event_type==='marketing'?A('newsletters.html?compose=1&template='+r.preset_key,'megaphone','Prepare newsletter','sc-small'):B('presetRule','plus','Set up','sc-small',r.preset_key))).join('');
+ view.innerHTML=`<section class="sc-panel">${head(tab==='saved'?'Saved automations':tab==='incoming'?'Auto reply presets':'Event presets',B('refresh','refresh-cw','Refresh','sc-small'))}
+ <div class="sc-pad">${help(tab==='saved'?'Every new or edited rule starts disabled. Check the sender, template and delivery method before enabling it.':tab==='incoming'?'Choose a starting point and customize when to reply. Automatic replies exclude mailing lists, automated messages and internal senders.':'Your authorized service needs to report each event at the indicated time. Marketing campaigns require opted-in subscribers.')}</div>
+ ${tab==='saved'?saved||empty('Choose Auto replies or Business events to set up your first automation.','workflow'):list}</section>`;
+}
+function editRule(r={}){
+ senderReady();
+ const active=templates.filter(t=>!t.archived&&!restricted(t));
+ const chosen=active.find(t=>t.id&&t.id===r.template_id||r.preset_key===t.preset_key&&r.preset_key&&t.language==='en');
+ const number=(title,k,fallback=0,min=0,max=525600)=>input(title,k,r[k]??fallback,'number',`required min="${min}" max="${max}"`);
+ const f=modal(r.id?'Edit automation':'Set up automation',
+ `${input('Rule name','name',r.name,'text','required maxlength="120"')}<div class="sc-grid">${select('Trigger','trigger_type',triggers,r.trigger_type)}${mailboxOptions('Sending mailbox',r.mailbox_email)}</div>
+ ${select('Template','template',[['','Choose a template'],...active.map(t=>[key(t),t.name+' · '+(t.language||'en').toUpperCase()])],chosen?key(chosen):'','required')}
+ <div id="scRuleHelp"></div>
+ <div class="sc-stack" data-trigger="incoming"><div class="sc-grid">${input('Sender contains','sender_match',r.sender_match)}${input('Subject contains','subject_match',r.subject_match)}</div>
+ ${number('Reply cooldown in hours','cooldown_hours',24,1,8760)}${check('Reply only outside business hours','outside_hours',r.outside_hours)}
+ <div class="sc-grid">${number('Opening hour','business_start',9,0,23)}${number('Closing hour','business_end',17,1,24)}</div></div>
+ <div data-trigger="event followup">${input('Exact event type','event_type',r.event_type)}${help('The connected service must submit this event with the recipient and any template fields. For follow-ups, it must first check for a reply.')}</div>
+ <div class="sc-grid" data-trigger="scheduled recurring">${input('Recipient','recipient',r.recipient,'email')}${input('First send in local time','next_run_at',local(r.next_run_at),'datetime-local')}</div>
+ <div data-trigger="recurring">${number('Repeat every (minutes)','recurrence_minutes',1440,60)}</div>
+ <div class="sc-grid">${number('Delay in minutes','delay_minutes')}${select('Delivery','delivery_mode',methods,r.delivery_mode)}</div>
+ ${input('Business hours timezone','timezone',r.timezone||'America/Los_Angeles','text','required')}
+ <div class="sc-grid">${input('Active from','starts_at',local(r.starts_at),'datetime-local')}${input('Active until','ends_at',local(r.ends_at),'datetime-local')}</div>
+ ${help('Saving pauses this rule. Enable it separately after checking your settings.') }`,saveFoot('Save disabled rule'),async v=>{
+  const chosen=template(v.template);
+  if(!chosen||restricted(chosen))throw Error('Choose an active transactional template.');
+  const template_id=await ensureId(chosen);
+  await call('save_rule',{...v,id:r.id,template_id,outside_hours:v.outside_hours==='on',starts_at:iso(v.starts_at),ends_at:iso(v.ends_at),next_run_at:iso(v.next_run_at)});
+  tab='saved';await done('Automation saved disabled.');
+ });
+ f.elements.trigger_type.onchange=()=>{
+  for(const part of f.querySelectorAll('[data-trigger]')){
+   part.hidden=!part.dataset.trigger.split(' ').includes(f.elements.trigger_type.value);
+   for(const el of part.querySelectorAll('input'))el.disabled=part.hidden;
+  }
+ };
+ f.elements.trigger_type.onchange();
+ f.elements.template.onchange=()=>{
+  const t=template(f.elements.template.value);
+  $('scRuleHelp').innerHTML=t?help(t.subject+' · '+(tokens(t).length?'Required fields include '+tokens(t).join(', '):'No extra template fields')):'';
+ };
+ f.elements.template.onchange();
+}
+
+
+const subscriberItems=()=>subscribers.filter(s=>s.status==='subscribed');
+function subscriberView(total){
+ view.innerHTML=`<section class="sc-panel"><div class="sc-tools sc-pad">${search('scQuery','Find a subscriber',query)}
+ <select aria-label="Subscriber status" id="scStatus">${opt([['all','All statuses'],['subscribed','Subscribed'],['unsubscribed','Unsubscribed'],['bounced','Bounced']],subscriberStatus)}</select>${B('search','search','Search')}${B('refresh','refresh-cw','Refresh')}</div>
+ <div class="sc-foot">${check('Select subscribed on page','all',false,'id="scAll"')}${B('writeSubs','send','Write to selected','sc-primary')}</div>
+ ${subscribers.map(s=>`<div class="sc-row ${s.status==='subscribed'?'sc-selectable':''}" data-sub="${esc(s.email)}">
+ <input type="checkbox" aria-label="Select ${esc(s.email)}" ${s.status==='subscribed'?'':'disabled'}>
+ <div class="sc-grow"><strong>${esc(s.name||s.email)}</strong><small>${esc(s.email)} · ${esc(s.source)} · ${esc(stamp(s.created_at))}</small></div>
+ ${badge(s.status,s.status==='subscribed'?'sc-good':'sc-warn')}${s.status==='subscribed'?B('unsubscribe','user-minus','Unsubscribe','sc-small',s.email)+B('bounce','mail-warning','Mark bounced','sc-small',s.email):B('resubscribe','user-plus','Renew consent','sc-small',s.email)}</div>`).join('')||empty('No subscribers match this filter.')}${pager(total,offset,total>offset+100)}</section>`;
+ bindQuery();
+ $('scStatus').onchange=()=>run(applyQuery);
+ const ids=subscriberItems().map(s=>s.email);
+ const sync=()=>{
+  for(const el of view.querySelectorAll('[data-sub]')){
+   const active=subSelection.selected.has(el.dataset.sub);
+   el.classList.toggle('sc-selected',active);el.querySelector('input').checked=active;
+  }
+  $('scAll').checked=ids.length>0&&ids.every(id=>subSelection.selected.has(id));
+  $('scAll').indeterminate=!$('scAll').checked&&ids.some(id=>subSelection.selected.has(id));
+  view.querySelector('[data-sc="writeSubs"]').disabled=!subSelection.selected.size;
+ };
+ $('scAll').onchange=e=>{subSelection.setPage(ids,e.target.checked);sync()};
+ for(const el of view.querySelectorAll('.sc-selectable'))el.onclick=e=>{if(!e.target.closest('button')){subSelection.click(el.dataset.sub,ids,e);sync()}};
+ view.onkeydown=e=>{if(subSelection.key(e,ids))sync()};
+ sync();
+}
+function importSubscribers(){
+ modal('Add subscribers',`<label class="sc-label">One email per line, followed by an optional name<textarea name="lines" rows="7" required placeholder="alex@example.com, Alex Rivera"></textarea></label>${input('Consent source','source','','text','maxlength="200" required placeholder="Website sign-up form"')}${check('I have recorded permission to send newsletters to each address.','consent',false,'required')}${help('Add up to 500 at a time. Importing will never reactivate someone who unsubscribed or bounced.') }`,saveFoot('Add subscribers','user-plus'),async v=>{
+  const items=v.lines.split(/\r?\n/).filter(x=>x.trim()).map(x=>{const [email,...name]=x.split(',');return {email:normal(email),name:name.join(',').trim(),source:v.source}});
+  if(!items.length||items.length>500||items.some(x=>!address(x.email)))throw Error('Check the list. Enter 1–500 valid addresses.');
+  const res=await call('save_subscribers',{items,confirm_opt_in:v.consent==='on'});
+  resetFilters('subscribers');await done(res.added+' added · '+res.skipped+' skipped.');
+ });
+}
+async function changeSubscriber(email,status){
+ if(!confirm(status==='subscribed'?'Do you have documented renewed permission from '+email+'?':'Mark '+email+' as '+status+'?'))return;
+ await call('subscriber_status',{email,status,confirm_opt_in:status==='subscribed'});
+ subSelection.clear();await refresh('Subscriber updated.');
+}
+const sources=[['all','All directory contacts'],['users','Users'],['leads','Leads'],['clients','Clients'],['unlinked','Unlinked customers'],['subscribers','Newsletters'],['sales','Sales associates']];
+const sourceLabels={auth_user:'User',crm:'Lead',client:'Client',square_customer:'Square customer',square_record:'Square record',subscriber:'Subscriber',manual:'Manual'};
+const subscriber=s=>({...s,source:'subscriber',id:s.email});
+const recipientKey=p=>personKey(p)+'|'+normal(p.email);
+const variableFields=['subject','body','button_label','button_url'];
+function compose(initial=null,records=[]){
+ senderReady();
+ if(auth(initial))throw Error('Authentication messages are managed by the sign-in service.');
+ const newsletterOnly=isNews||marketing(initial);
+ const selection=window.SHSelection.create(),known=new Map();
+ let newsletter=newsletterOnly,source=newsletter?'subscribers':'all',q='',skip=0,rows=[],fetchId=0;
+ let draft={mailbox_email:mailboxes()[0][0],language:initial?.language||'en',template:initial?key(initial):'',...Object.fromEntries(variableFields.map(k=>[k,initial?.[k]||'']))};
+ let recips=[],attachments=[],delivery='review',when='',personal={},general={},batchId=crypto.randomUUID(),previewIndex=0;
+ let missed=0,duplicates=0;
+ for(const p of records){
+  const email=addresses(p)[0];
+  if(!email){missed++;continue}
+  const record={...p,email},k=recipientKey(record);
+  selection.selected.add(k);known.set(k,record);
+ }
+ function chosen(){return [...selection.selected].map(k=>known.get(k)).filter(Boolean)}
+ function selectionUI(){
+  const items=chosen(),unique=dedup(items),ids=currentIds();
+  for(const el of dialog.querySelectorAll('[data-person]')){
+   const active=selection.selected.has(el.dataset.person);
+   el.classList.toggle('sc-selected',active);el.querySelector('input').checked=active;
+  }
+  $('scPickAll').checked=ids.length>0&&ids.every(id=>selection.selected.has(id));
+  $('scPickAll').indeterminate=!$('scPickAll').checked&&ids.some(id=>selection.selected.has(id));
+  $('scPicked').textContent=unique.length+' private '+(unique.length===1?'message':'messages')+(items.length>unique.length?' · '+(items.length-unique.length)+' duplicate addresses excluded':'')+(missed?' · '+missed+' without email skipped':'');
+  $('scChosen').innerHTML=items.map(p=>B('remove','x',p.email,'sc-small',recipientKey(p))).join('');
+  icons();
+ }
+ const currentIds=()=>rows.filter(p=>p.email&&p.primary).map(recipientKey);
+ async function loadPeople(){
+  const token=++fetchId;
+  $('scRows').innerHTML=empty('Loading contacts…','loader');
+  $('scPaging').innerHTML='';rows=[];selectionUI();
+  const filters={offset:skip,limit:100,query:q};
+  const data=source==='subscribers'?await call('subscribers',{...filters,status:'subscribed'}):await directory('recipients',{source,...filters,hasEmail:false});
+  if(token!==fetchId||!$('scRows'))return;
+  const pageItems=source==='subscribers'?data.items.map(subscriber):data.items;
+  rows=pageItems.flatMap(p=>{
+   const choices=addresses(p);
+   return choices.length?choices.map((email,i)=>({...p,email,primary:i===0})):[{...p,email:''}];
+  });
+  for(const item of rows)known.set(recipientKey(item),item);
+  $('scRows').innerHTML=rows.map((p,index)=>{
+   const k=recipientKey(p);
+   const name=p.name||p.company||p.email||'Unnamed contact';
+   const fix=['crm','client'].includes(p.source)?B('addEmail','mail-plus','Add email','sc-small',index):A('client-directory.html?source=all&query='+encodeURIComponent(p.id),'link','Link email','sc-small');
+   return `<div class="sc-row ${p.email?'sc-selectable':'sc-danger'}" data-person="${esc(k)}"><input type="checkbox" aria-label="Select ${esc(p.email||name)}" ${p.email?'':'disabled'}><div class="sc-grow"><strong>${esc(name)}</strong><small>${esc(p.email||'No email linked')}${p.email&&!p.primary?' · Secondary':''}</small></div>${badge(sourceLabels[p.source]||p.source)}${p.email?'':fix}</div>`;
+  }).join('')||empty('No matching contacts.','search');
+  $('scRows').scrollTop=0;
+  for(const el of $('scRows').querySelectorAll('.sc-selectable'))el.onclick=e=>{
+   selection.click(el.dataset.person,rows.filter(p=>p.email).map(recipientKey),e);selectionUI();
+  };
+  $('scPaging').innerHTML=pager(data.total,skip,data.more??(skip+100<data.total),'people',pageItems.length);
+  selectionUI();
+ }
+ function switchGroup(next){
+  if(next===newsletter)return true;
+  if(selection.selected.size&&!confirm('Newsletter sends use subscribed contacts only. Clear the current selection to switch groups?'))return false;
+  selection.clear();newsletter=next;missed=0;
+  if(marketing(template(draft.template))!==newsletter)draft={...draft,template:'',subject:'',body:'',button_url:'',button_label:''};
+  return true;
+ }
+ async function people(){
+  const form=modal('Choose recipients',
+  `<div class="sc-tools"><select id="scSource" aria-label="Recipient group">${opt(newsletterOnly?[['subscribers','Newsletter subscribers']]:sources,source)}</select>
+  ${search('scFind','Search name, email or business',q)}${B('find','search','Search')}</div>
+  <div id="scManual" class="sc-tools" ${newsletter?'hidden':''}><input type="text" id="scAddresses" aria-label="Additional email addresses" placeholder="Add addresses separated by commas">${B('manual','plus','Add')}</div>
+  <div class="sc-pair">${check('Select page · primary addresses','all',false,'id="scPickAll"')}${B('clear','list-x','Clear selection','sc-small')}</div>
+  <div class="sc-people" id="scRows"></div><div id="scPaging"></div>
+  <div class="sc-pair"><strong id="scPicked"></strong>${help('Ctrl or ⌘ toggles a row. Shift selects a range.')}</div><div class="sc-chips" id="scChosen"></div>`,
+  saveFoot('Write message','arrow-right'),async()=>{
+   if(!newsletter&&$('scAddresses').value.trim())addManual();
+   const selected=chosen();
+   if(!selected.length)throw Error('Select at least one valid email address.');
+   const verified=[],linked=selected.filter(p=>!['manual','subscriber'].includes(p.source));
+   const matches=new Map();
+   for(let i=0;i<linked.length;i+=100){
+    const group=linked.slice(i,i+100).map(({source,id,email})=>({source,id,email}));
+    const data=await directory('resolve-recipients',{recipients:group});
+    for(const p of data.items)matches.set(personKey(p),p);
+   }
+   const invalid=[];
+   for(const p of selected){
+    if(['manual','subscriber'].includes(p.source)){verified.push(p);continue}
+    const refreshed=matches.get(personKey(p));
+    if(!refreshed||!addresses(refreshed).includes(p.email)){invalid.push(p.email);selection.selected.delete(recipientKey(p))}
+    else verified.push({...refreshed,email:p.email});
+   }
+   if(invalid.length){selectionUI();throw Error(invalid.length+' changed or unlinked addresses removed. Review recipients again.')}
+   recips=dedup(verified);duplicates=selected.length-recips.length;previewIndex=0;
+   write();
+  },true,async(a,id)=>{
+   if(a==='find'){q=$('scFind').value;skip=0;await loadPeople()}
+   if(a==='peopleprev'||a==='peoplenext'){skip+=a==='peopleprev'?-100:100;await loadPeople()}
+   if(a==='clear'){selection.clear();missed=0;selectionUI()}
+   if(a==='remove'){selection.selected.delete(id);selectionUI()}
+   if(a==='manual')addManual();
+   if(a==='addEmail'){
+    const p=rows[Number(id)],email=normal(prompt('Email for '+(p.name||p.company||'this contact')));
+    if(!email)return;
+    if(!address(email))throw Error('Enter a valid email address.');
+    await directory('add-email',{source:p.source,id:p.id,email});await loadPeople();
+   }
+  });
+  function addManual(){
+   const input=$('scAddresses'),emails=input.value.split(/[\s,;]+/).map(normal).filter(Boolean);
+   if(!emails.length||emails.some(e=>!address(e)))throw Error('Check each address and separate them with commas.');
+   for(const email of emails){
+    const p={email,source:'manual',id:email},id=recipientKey(p);known.set(id,p);selection.selected.add(id);
+   }
+   input.value='';selectionUI();
+  }
+  $('scSource').onchange=e=>run(async()=>{
+   const next=e.target.value;
+   if(!switchGroup(next==='subscribers')){e.target.value=source;return}
+   source=next;skip=0;q='';$('scFind').value='';$('scManual').hidden=newsletter;
+   await loadPeople();
+  });
+  $('scPickAll').onchange=e=>{selection.setPage(currentIds(),e.target.checked);selectionUI()};
+  form.onkeydown=e=>{
+   if(e.key==='Enter'&&['scFind','scAddresses'].includes(e.target.id)){
+    e.preventDefault();form.querySelector(e.target.id==='scFind'?'[data-sc="find"]':'[data-sc="manual"]').click();return
+   }
+   if((e.ctrlKey||e.metaKey)&&selection.key(e,currentIds()))selectionUI();
+  };
+  await loadPeople();
+ }
+
+
+ const fieldsFor=(p,v=draft)=>personVars(p,v.mailbox_email,{...general,...personal[p.email]},v.language);
+ const current=()=>recips[previewIndex];
+ const previewSelect=()=>select('Preview recipient','preview',recips.map((p,i)=>[i,p.email]),previewIndex,'id="scWho"');
+ const back=(action,text)=>B(action,'arrow-left',text);
+ const summary=()=>`<div class="sc-pair">${badge(recips.length+' private '+(recips.length===1?'message':'messages'))}${duplicates?badge(duplicates+' duplicate addresses excluded'):''}${newsletter?badge('Subscribed only'):''}</div>`;
+ function write(){
+  const choices=templates.filter(t=>!t.archived&&!auth(t)&&marketing(t)===newsletter);
+  const form=modal(newsletter?'Create newsletter':'Create message',summary()+
+  `<div class="sc-grid"><div class="sc-stack">${mailboxOptions('From',draft.mailbox_email)}
+  ${select('Template','template',[['','Write your own'],...choices.map(t=>[key(t),t.name+' · '+(t.language||'en').toUpperCase()])],draft.template)}
+  ${contentEditor(draft)}
+  <label class="sc-label">Attachments<input type="file" multiple id="scFiles"></label>
+  <div id="scAttached"></div>
+  </div><div class="sc-stack">${previewSelect()}<div class="sc-preview-scroll" id="scRendered"></div>
+  ${help('Each person receives a separate email. You can fill in the remaining fields before sending.')}</div></div>`,
+  saveFoot('Personalize & review','arrow-right',back('people','Recipients')),async()=>{
+   capture();validateButton(draft,true);
+   if(!draft.subject.trim()||!draft.body.trim())throw Error('Enter a subject and a message.');
+   review();
+  },true,async a=>{
+   if(a==='people'){capture();await people()}
+   if(a==='clearFiles'){attachments=[];$('scFiles').value='';attached()}
+  });
+  dirty=true;
+  function capture(){
+   for(const k of [...variableFields,'mailbox_email','template'])draft[k]=form.elements[k].value;
+   previewIndex=Number($('scWho').value);
+  }
+  let previous=draft.template;
+  form.elements.template.onchange=e=>{
+   const t=template(e.target.value);
+   if(previous===e.target.value)return;
+   if((form.elements.body.value||form.elements.subject.value)&&!confirm('Replace the current subject, message and button?')){
+    e.target.value=previous;capture();return;
+   }
+   previous=e.target.value;
+   for(const k of variableFields)form.elements[k].value=t?.[k]||'';
+   draft.language=t?.language||'en';general={};personal={};
+   update();
+  };
+  function attached(){
+   $('scAttached').innerHTML=attachments.length?help(attachments.map(a=>a.filename).join(' · '))+B('clearFiles','x','Remove files','sc-small'):help('Up to 20 files, 10 MB total.');
+   icons();
+  }
+  $('scFiles').onchange=e=>run(async()=>{
+   const files=[...e.target.files];attachments=[];attached();
+   if(files.length>20||files.reduce((total,f)=>total+f.size,0)>10*1024*1024||files.some(f=>!f.size)){
+    e.target.value='';throw Error('Choose up to 20 non-empty files totaling 10 MB or less.');
+   }
+   attachments=await Promise.all(files.map(file=>new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve({filename:file.name,mimeType:file.type||'application/octet-stream',base64:reader.result.split(',')[1]});
+    reader.onerror=()=>reject(Error('Could not read '+file.name));reader.readAsDataURL(file);
+   })));
+   attached();
+  });
+  function update(){capture();$('scRendered').innerHTML=preview(draft,fieldsFor(current()),newsletter)}
+  attached();wireEditor(form,update);
+ }
+ const sharedFields=new Set(['service_name','service_details','pricing_details','newsletter_update','offer_details','training_title','maintenance_window','available_dates','next_steps','provider','reason']);
+ const missing=p=>tokens(draft).filter(k=>!String(fieldsFor(p)[k]||'').trim());
+ const me=window.steadyHandsAdminSession.user.email;
+ function review(){
+  const merge=tokens(draft),shared=merge.filter(k=>sharedFields.has(k));
+  const form=modal('Review private messages',summary()+
+  `<div class="sc-grid"><div class="sc-stack"><div><h3>Delivery</h3>${help('From '+draft.mailbox_email)}${attachments.length?help('Files · '+attachments.map(a=>a.filename).join(', ')):''}</div>
+  ${select('Action','delivery',[['review','Submit for approval'],['draft','Save drafts'],['now','Send now'],['later','Schedule delivery']],delivery)}
+  <div id="scTime">${input('Send in local time · '+Intl.DateTimeFormat().resolvedOptions().timeZone,'when',when,'datetime-local')}</div>
+  ${shared.length?`<h3>Shared fields</h3>${shared.map(k=>input(label(k),'global_'+k,general[k],'text','maxlength="2000"')).join('')}`:''}
+  <div id="scOutstanding"></div>
+  ${previewSelect()}<div id="scPersonal" class="sc-stack"></div>
+  </div><div class="sc-stack"><h3>Final preview</h3><div id="scRendered" class="sc-preview-scroll"></div>
+  ${help('Addresses are checked again at delivery. Unsubscribed, blocked or unlinked recipients may be skipped.')}
+  ${B('test','flask-conical','Send a test to '+me)}</div></div>`,
+  saveFoot('Continue','check',back('write','Edit message')),()=>deliver(false),true,async a=>{
+   if(a==='write')write();
+   if(a==='test')await deliver(true);
+   if(a==='missing'){previewIndex=recips.findIndex(p=>missing(p).length);$('scWho').value=previewIndex;renderFields()}
+  });
+  dirty=true;
+  function draw(){
+   $('scRendered').innerHTML=preview(draft,fieldsFor(current()),newsletter);
+   const count=recips.filter(p=>missing(p).length).length;
+   $('scOutstanding').innerHTML=count?badge(count+' with missing fields','sc-warn')+' '+B('missing','arrow-right','Find missing','sc-small'):badge('All fields filled','sc-good');
+   icons();
+  }
+  function renderFields(){
+   const p=current();
+   const vars=fieldsFor(p);
+   const custom=merge.filter(k=>!shared.includes(k)&&!['email','recipient_email','mailbox_email'].includes(k));
+   $('scPersonal').innerHTML=custom.length?`<h3>For this recipient</h3>${custom.map((k,i)=>input(label(k),'recipient_'+i,vars[k]||'','text',`data-variable="${esc(k)}" maxlength="2000"`)).join('')}`:'';
+   draw();
+  }
+  function method(){
+   delivery=form.elements.delivery.value;when=form.elements.when.value;
+   $('scTime').hidden=delivery!=='later';form.elements.when.required=delivery==='later';
+   const [icon,title]=({now:['send','Queue delivery'],later:['calendar-clock','Schedule'],review:['list-checks','Submit for approval'],draft:['save','Save drafts']})[delivery];
+   form.querySelector('[type="submit"]').innerHTML=I(icon)+esc(title);icons();
+  }
+  form.elements.delivery.onchange=method;
+  form.elements.when.oninput=method;
+  $('scWho').onchange=e=>{previewIndex=Number(e.target.value);renderFields()};
+  form.addEventListener('input',e=>{
+   const k=e.target.dataset.variable;
+   if(k){personal[current().email]={...personal[current().email],[k]:e.target.value};draw()}
+   if(e.target.name.startsWith('global_')){general[e.target.name.slice(7)]=e.target.value;draw()}
+  });
+  method();renderFields();
+ }
+ async function deliver(test){
+  const audience=test?[current()]:recips;
+  const status=test||delivery==='later'||delivery==='now'?'queued':delivery;
+  const due_at=!test&&delivery==='later'?iso(when):null;
+  if(!test&&delivery==='later'&&(!due_at||new Date(due_at)<=new Date()))throw Error('Choose a future date and time.');
+  const recipients=audience.map(p=>{
+   const vars=fieldsFor(p);
+   if(status!=='draft'&&missing(p).length)throw Error('Fill in '+missing(p).map(label).join(', ')+' for '+p.email+'.');
+   validateButton({button_label:fill(draft.button_label,vars),button_url:fill(draft.button_url,vars)},status==='draft');
+   const variables=Object.fromEntries(tokens(draft).filter(k=>Object.hasOwn(vars,k)&&vars[k]).map(k=>[k,vars[k]]));
+   return test?{email:me,source:'test',variables}:{email:p.email,source:p.source,id:p.id,variables};
+  });
+  const operation={now:'Queue immediate delivery',later:'Schedule delivery for '+stamp(due_at),draft:'Save drafts',review:'Submit for approval'}[delivery];
+  if(!confirm(test?'Send one private test to '+me+' using the selected preview?':operation+' for '+recipients.length+' unique addresses from '+draft.mailbox_email+'?'))return;
+  const size=chunkSize(draft,attachments,recipients);
+  const payload={...draft,batch_id:test?crypto.randomUUID():batchId,template_id:template(draft.template)?.id,status,due_at,newsletter,test,attachments};
+  delete payload.template;
+  let queued=0,skipped=0;
+  for(let start=0;start<recipients.length;start+=size){
+   try{
+    const result=await call('queue_batch',{...payload,recipients:recipients.slice(start,start+size)});
+    queued+=result.queued;skipped+=result.skipped;
+   }catch(e){
+    throw Error(e.message+' '+queued+' confirmed saved so far. Check All messages before retrying. Existing copies in this batch will be skipped.');
+   }
+  }
+  if(test){alert(queued?'Test queued for '+me+'. Check Sent for final delivery.':'Test skipped. Check the recipient status.');return}
+  subSelection.clear();
+  resetFilters(status==='queued'?'all':status);
+  if(isWelcome)tab='templates';
+  await done(queued+' '+(status==='queued'?'queued':status==='draft'?'drafts saved':'submitted for review')+' · '+skipped+' skipped. Check All messages for individual results.');
+ }
+ return people();
+}
+function resetFilters(next){
+ tab=next;offset=0;query='';period='all';from=to='';subscriberStatus='all';subSelection.clear();view.onkeydown=null;
+}
+async function handle(a,id){
+ const t=template(selected),r=state.rules.find(x=>x.id===id),j=state.jobs.find(x=>x.id===id);
+ switch(a){
+  case 'tab':resetFilters(id);return refresh();
+  case 'refresh':return refresh();
+  case 'search':return applyQuery();
+  case 'prev':case 'next':offset+=a==='prev'?-100:100;subSelection.clear();return refresh();
+  case 'newTemplate':return editTemplate();
+  case 'editTemplate':return editTemplate(t);
+  case 'duplicate':return editTemplate(t,true);
+  case 'archive':return archiveTemplate(t);
+  case 'reset':
+   if(!confirm('Replace your saved edits with the original template?'))return;
+   await call('save_template',{...presets.templates.find(x=>key(x)===selected),id:t.id});return done('Original template restored.');
+  case 'pick':return showTemplate(template(id));
+  case 'use':return compose(t);
+  case 'compose':return compose();
+  case 'newMailbox':return editMailbox();
+  case 'editMailbox':return editMailbox(state.mailboxes.find(m=>m.email===id));
+  case 'testMailbox':await call('test_mailbox',{mailbox_email:id});return refresh('IMAP connection verified.');
+  case 'newRule':return editRule();
+  case 'editRule':return editRule(r);
+  case 'presetRule':return editRule(presets.rules.find(x=>x.preset_key===id));
+  case 'toggle':
+   if(!confirm((r.enabled?'Pause ':'Enable ')+r.name+'? '+(!r.enabled&&r.delivery_mode==='auto'?'This may send messages automatically.':'')))return;
+   await call('toggle_rule',{id,enabled:!r.enabled});return refresh('Automation updated.');
+  case 'retire':
+   if(!confirm('Retire this rule and cancel pending messages generated by it?'))return;
+   await call('delete_rule',{id});return refresh('Rule retired.');
+  case 'inspect':return inspect(j);
+  case 'editJob':return editJob(j);
+  case 'cancel':case 'approve':case 'send_now':return manageJob(j,a);
+  case 'import':return importSubscribers();
+  case 'writeSubs':return compose(null,subscriberItems().filter(s=>subSelection.selected.has(s.email)).map(subscriber));
+  case 'unsubscribe':case 'bounce':case 'resubscribe':return changeSubscriber(id,{unsubscribe:'unsubscribed',bounce:'bounced',resubscribe:'subscribed'}[a]);
+  default:if(dialog.open&&localClick)return localClick(a,id);
+ }
+}
+function click(e){
+ const el=e.target.closest('button[data-sc]');
+ if(!el||el.disabled)return;
+ e.preventDefault();
+ if(el.dataset.sc==='close')return close();
+ run(()=>handle(el.dataset.sc,el.dataset.value));
+}
+actions.addEventListener('click',click);
+$('scRoot').addEventListener('click',click);
+function init(){
+ run(async()=>{
+  try{await refresh()}catch(e){
+   if(!view.innerHTML)view.innerHTML=`<section class="sc-panel">${head('Could not load communications',B('refresh','refresh-cw','Retry'))}</section>`;
+   icons();throw e;
+  }
+ });
+}
+if(window.steadyHandsAdminSession)init();else window.addEventListener('steadyhands:admin-ready',init,{once:true});
+})();
+

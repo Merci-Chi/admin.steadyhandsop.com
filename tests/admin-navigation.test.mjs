@@ -63,7 +63,7 @@ test('approved categories and links are grouped once, with exact active page',()
   const h=mount('activity.html');
   const markup=h.rail.innerHTML;
   const ids=[...markup.matchAll(/data-nav-group="([^"]+)"/g)].map(m=>m[1]);
-  assert.deepEqual(ids,['dashboard','requests','clients','team','sales','development','finance','settings']);
+  assert.deepEqual(ids,['dashboard','communications','requests','clients','team','sales','development','finance','settings']);
   const team=markup.match(/data-nav-group="team" open>[\s\S]*?<\/details>/)[0];
   assert.match(team,/href="activity.html" aria-current="page"/);
   for(const route of ['admin.html','status.html','work-hours.html','onboarding.html','agreement-actions.html'])assert(team.includes('href="'+route+'"'));
@@ -94,7 +94,10 @@ test('desktop scroll and open section persist across a normal page navigation',(
   assert.match(next.rail.innerHTML,/href="work-hours.html" aria-current="page"/);
   next.summaryClick('requests');
   assert.equal(next.state.open,'requests');
-  assert.equal(next.groups.filter(g=>g.open).length,1);
+  assert.deepEqual(next.state.expanded,['dashboard','communications','team','requests']);
+  next.summaryClick('team');
+  assert.deepEqual(next.state.expanded,['dashboard','communications','requests']);
+  assert.ok(next.groups.filter(g=>g.navGroup==='requests'||g.dataset.navGroup==='requests').every(g=>g.open));
 });
 test('mobile drawer retains its own scroll after navigating, without overwriting desktop position',()=>{
   const first=mount('admin.html');
@@ -128,7 +131,7 @@ test('every HTML page loads only the shared stylesheet and no page style element
     const html=read(name);
     assert.match(html,new RegExp('data-admin-page="'+name.slice(0,-5)+'"'));
     const styles=[...html.matchAll(/<link[^>]*rel=["']stylesheet["'][^>]*href=["']([^"']+)/gi)].map(m=>m[1]);
-    assert.deepEqual(styles,['styles.css?v=20261229-ops-v1'],name);
+    assert.deepEqual(styles,['styles.css?v=20261229-unified-v1'],name);
     assert.doesNotMatch(html,/<style\b/i,name);
   }
   assert.doesNotMatch(shell,/associate-pages\.css|createElement\('style'\)/);
