@@ -1,83 +1,98 @@
-(()=>{"use strict";const client=()=>window.steadyHandsCRMClient;const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let users=[],q='';const notice=document.getElementById('onboardingNotice');const list=document.getElementById('onboardingList');async function api(body){const {data,error}=await client().functions.invoke('admin-onboarding',{body});if(error){let message=error.message;try{const body=await error.context?.json?.();message=body?.error||message}catch{}throw Error(message)}if(data?.error)throw Error(data.error);return data}const D=window.TeamLearningData;let ready=false,loading=false;
-const status=u=>u.complete===true?'complete':u.complete===false?(u.step>0?'progress':'not-started'):'unknown';
-const labels={'complete':'Completed','progress':'In progress','not-started':'Not started','unknown':'Unavailable'};
-const badge=u=>'<span class="ops-badge '+(status(u)==='complete'?'good':status(u)==='progress'?'blue':status(u)==='unknown'?'warn':'')+'">'+labels[status(u)]+'</span>';
-function render(){
- if(!ready)return;
- const all=users.filter(u=>document.getElementById('onboardingAccount').value==='all'||D.inactive(u)===(document.getElementById('onboardingAccount').value==='disabled'));
- const filter=document.getElementById('onboardingFilter').value;
- const matches=all.filter(u=>(filter==='all'||status(u)===filter)&&[u.name,u.email,u.role].some(x=>String(x||'').toLowerCase().includes(q)));
- const metric=(k,n)=>'<div class="ops-metric"><span>'+k+'</span><strong>'+n+'</strong></div>';
- document.getElementById('onboardingMetrics').innerHTML=metric('Sales associates',all.length)+metric('Not started',all.filter(u=>status(u)==='not-started').length)+metric('In progress',all.filter(u=>status(u)==='progress').length)+metric('Completed',all.filter(u=>status(u)==='complete').length)+(all.some(u=>status(u)==='unknown')?metric('Status unavailable',all.filter(u=>status(u)==='unknown').length):'');
- list.innerHTML=matches.map(u=>'<tr><td><span class="ops-person"><span class="ops-avatar">'+esc((u.name||u.email||'U').slice(0,2).toUpperCase())+'</span><span><strong>'+esc(u.name||u.email||'Sales associate')+'</strong><small>'+esc(u.email||'')+(D.inactive(u)?' · Disabled':'')+'</small></span></span></td><td>'+badge(u)+'</td><td>'+esc(u.complete===true?'Complete':Number.isInteger(u.step)?'Step '+(u.step+1)+' of 5':'Not recorded')+'</td><td>'+esc(u.trainingCompleted==null?'Not recorded':u.trainingCompleted+' / '+D.lessons.length)+'</td><td><button type="button" class="ops-btn" data-view="'+esc(u.id)+'">View details</button></td></tr>').join('')||'<tr><td colspan="5" class="ops-empty">No matching sales associates.</td></tr>';
- list.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>view(b.dataset.view));window.lucide?.createIcons();
-}const label=k=>String(k).replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[_-]/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
-const readable=v=>typeof v==='boolean'?(v?'Yes':'No'):Array.isArray(v)?v.map(readable).join(', '):typeof v==='object'?JSON.stringify(v,null,2):String(v);
-function rowsFor(obj){return Object.entries(window.SalesAssociateData.clean(obj)||{}).map(([k,v])=>'<div class="onboard-detail-row"><dt>'+esc(label(k))+'</dt><dd>'+esc(readable(v))+'</dd></div>').join('');}
-async function view(id){
- const u=users.find(x=>x.id===id);if(!u)return;
- const overlay=document.getElementById('onboardingDetailOverlay'),content=document.getElementById('onboardingDetailBody');
- overlay.hidden=false;content.innerHTML='<p>Loading submitted information…</p>';
- document.getElementById('onboardingDetailTitle').textContent=u.name||u.email||'';
- document.getElementById('onboardingDetailSubtitle').textContent=u.email||'';
- document.getElementById('onboardingReset').onclick=()=>reset(id);
- try{
-
- let data;
- try{data=await api({action:'details',userId:id});}
- catch(detailError){
-  const [pause,actions]=await Promise.all([
-   client().from('sh_associate_pause').select('user_id,status,selected_track,submitted_at,signed_at,signature_name,agreement_storage_path,agreement_saved_at').eq('user_id',id).maybeSingle(),
-   client().from('sh_individual_agreement_actions').select('*').eq('assigned_email',u.email||'').limit(100)
-  ]);
-  if(pause.error&&actions.error)throw new Error('Onboarding service: '+detailError.message+'; agreement access: '+pause.error.message+'; '+actions.error.message);
-  const signed=(actions.data||[]).map(a=>({Document:a.document_key||a.action_code||'Agreement',Status:a.status||'Unknown',Signed:a.signed_at||a.completed_at||null}));
-  data={record:{},onboarding:{},progress:{},agreement:{signatureName:pause.data?.signature_name,agreedAt:pause.data?.signed_at,track:pause.data?.selected_track},personalInformation:{Email:u.email,'Employee name':u.name},workPreferences:{},paymentPreferences:{},training:{},fallbackAgreements:signed,secureNotice:'Full onboarding details are currently unavailable: '+detailError.message};
- }
- const r=data.record||{};
- const onboarding=data.onboarding||{};
- const progress=data.progress||{};
- const training=data.training||{};
- const section=(title,body)=>body?'<section class="onboard-detail-section"><h3>'+esc(title)+'</h3><dl>'+body+'</dl></section>':'';
- const isSubmitted=Boolean(onboarding.complete);
- const info=data.personalInformation||{};
- const work=data.workPreferences||{};
- const agreement=data.agreement||{};
- const payment=data.paymentPreferences||{};
- const total=progress.trainingTotal;
- const done=progress.trainingCompleted??(Array.isArray(training.completedLessons)?training.completedLessons.length:undefined);
- const signed=agreement.signature;
- const signatureMarkup=typeof signed==='string'&&['data:image/png;base64,','data:image/jpeg;base64,','data:image/webp;base64,'].some(prefix=>signed.startsWith(prefix))
-  ?'<div class="onboard-detail-row"><dt>Drawn signature</dt><dd><img alt="Employee signature" src="'+esc(signed)+'" style="max-width:100%;max-height:160px;object-fit:contain;background:white;border:1px solid #ddd;border-radius:8px;padding:8px"></dd></div>'
-  :'';
- const agreementFields={Acknowledged:agreement.read, 'Signature name':agreement.signatureName, 'Signed at':agreement.agreedAt, 'Agreement track':agreement.track, 'Agreement role':agreement.role};
- const safeLink=typeof r.agreement_url==='string'&&/^https:\/\//i.test(r.agreement_url)?'<p><a href="'+esc(r.agreement_url)+'" target="_blank" rel="noopener noreferrer">View agreement document ↗</a></p>':'';
- const remaining=Object.fromEntries(Object.entries(onboarding).filter(([k])=>!['name','dob','phone','email','address','city','country','region','zip','role','weeklyHours','agreementRead','agreementName','agreementSignature','agreementAt','agreementTrack','agreementRole','paymentMethod','paymentDetail','paymentConsent','complete','step','updatedAt','onboardingVersion','trainingDone'].includes(k)));
- content.innerHTML=
- section('Progress',rowsFor({'Onboarding':isSubmitted?'Completed':progress.status?label(progress.status):undefined,'Current step':progress.step==null?undefined:progress.step+1,'Training lessons completed':done==null?undefined:total==null?done:done+' of '+total,'Onboarding last saved':progress.onboardingUpdatedAt,'Training last saved':progress.trainingUpdatedAt}))+
- section('Employee information',rowsFor(info))+
- section('Hours and work preferences',rowsFor(work))+
- section('Agreement',rowsFor(agreementFields)+signatureMarkup+safeLink)+
- (data.secureNotice?'<p class="onboard-muted">'+esc(data.secureNotice)+'</p>':'')+
- (data.fallbackAgreements?.length?section('Individual agreement actions',data.fallbackAgreements.map(x=>rowsFor(x)).join('')):'')+
- section('Preferred payment',rowsFor(payment))+
- (Object.keys(remaining).length?section('Additional onboarding answers',rowsFor(remaining)):'');
-
- }catch(err){content.innerHTML='<p role="alert">Could not load onboarding details: '+esc(err.message||String(err))+'</p>';}
+((root)=>{'use strict';
+const labels={overview:'Overview',onboarding:'Onboarding',setup:'Account setup',training:'Training',history:'History'};
+const lessons=['Introduction + Training Disclaimer','Getting Started with Outreach','Making Calls','Post-Call Questionnaire'];
+const sections=['Welcome to Steady Hands','Personal information','Work preferences','Payment preferences'];
+const setupSections=['Display name & password setup','Appearance & notifications','Default calling method'];
+const statusLabels={complete:'Complete',earlier:'Earlier submission',progress:'In progress','not-started':'Not started',pending:'Pending',exempt:'Not required',unknown:'Unavailable'};
+const moduleStatus=(r,key)=>r.progress?.[key]?.status||'unknown';
+function overall(r){
+ if(!r.progress||['onboarding','setup','training'].some(k=>moduleStatus(r,k)==='unknown'))return 'unknown';
+ if(moduleStatus(r,'onboarding')==='earlier')return 'earlier';
+ return moduleStatus(r,'onboarding')==='complete'&&['complete','exempt'].includes(moduleStatus(r,'setup'))&&moduleStatus(r,'training')==='complete'?'complete':'attention';
 }
-document.getElementById('onboardingDetailClose').onclick=()=>document.getElementById('onboardingDetailOverlay').hidden=true;
-document.getElementById('onboardingDetailOverlay').onclick=e=>{if(e.target===e.currentTarget)e.currentTarget.hidden=true;};
-async function load(){
- if(loading||!client()||!window.steadyHandsAdminSession)return;
- loading=true;ready=false;document.getElementById('onboardingRefresh').disabled=true;notice.textContent='Loading onboarding records…';list.innerHTML='';document.getElementById('onboardingMetrics').innerHTML='';
- try{
-  const staff=await D.directory(client());
-  let records=[],warning='';
-  try{const data=await api({action:'list'});records=data.users||[];}catch(e){warning='Full onboarding records unavailable: '+(e.message||e)+'. Only the verified sales associate directory is shown.';}
-  const byId=new Map(records.map(u=>[String(u.id||u.user_id),u]));
-  users=staff.map(p=>({...byId.get(p.user_id),...p,id:p.user_id,name:D.name(p),role:p.permission.role}));
-  ready=true;notice.textContent=warning||'Showing onboarding status for listed sales associates.';render();
-  const selected=new URLSearchParams(location.search).get('user');if(selected&&location.hash!=='#training')view(selected);
- }catch(error){notice.textContent='Unable to load onboarding: '+(error.message||error);list.innerHTML='<tr><td colspan="5">No onboarding status assumed.</td></tr>';}
- finally{loading=false;document.getElementById('onboardingRefresh').disabled=false;}
-}async function reset(id){const u=users.find(x=>x.id===id);if(!u)return;const name=u.name||u.email;if(!confirm('Reset onboarding AND training progress for '+name+'? This cannot be undone. The employee account will remain active.'))return;let typed=prompt('Type RESET to confirm resetting '+name);if(typed!=='RESET')return;notice.textContent='Resetting '+name+'…';try{await api({action:'reset',userId:id});document.getElementById('onboardingDetailOverlay').hidden=true;window.dispatchEvent(new Event('steadyhands:training-invalidated'));await load();notice.textContent='Onboarding reset for '+name+'. Previous answers were saved in history when available.'}catch(e){notice.textContent='Reset failed: '+(e.message||'Unknown error')}}document.getElementById('onboardingSearch').oninput=e=>{q=e.target.value.trim().toLowerCase();render()};document.getElementById('onboardingRefresh').onclick=load;document.getElementById('onboardingFilter').onchange=render;document.getElementById('onboardingAccount').onchange=render;window.loadTeamOnboarding=()=>{if(!ready)load();};})();
+const needs=(r,key)=>key==='overview'?overall(r)==='attention'||overall(r)==='earlier':!['complete','exempt','unknown'].includes(moduleStatus(r,key));
+function filtered(rows,f){const q=f.search.trim().toLowerCase();return rows.filter(r=>(f.account==='all'||r.active===(f.account==='active'))&&(!q||[r.name,r.email].some(v=>String(v||'').toLowerCase().includes(q)))&&(f.status==='all'||(f.status==='attention'?needs(r,f.tab):f.tab==='overview'?overall(r)===f.status:moduleStatus(r,f.tab)===f.status))).sort((a,b)=>(f.sort==='attention'?Number(needs(b,f.tab))-Number(needs(a,f.tab)):0)||a.name.localeCompare(b.name))}
+function metrics(rows){return {onboarding:rows.filter(r=>r.progress?.onboarding?.recordedComplete).length,current:rows.filter(r=>moduleStatus(r,'onboarding')==='complete').length,earlier:rows.filter(r=>moduleStatus(r,'onboarding')==='earlier').length,setup:rows.filter(r=>moduleStatus(r,'setup')==='complete').length,exempt:rows.filter(r=>moduleStatus(r,'setup')==='exempt').length,training:rows.filter(r=>moduleStatus(r,'training')==='complete').length,inTraining:rows.filter(r=>moduleStatus(r,'training')==='progress').length,unknown:rows.filter(r=>overall(r)==='unknown').length}}
+if(!root.document){root.SHLearningCore={overall,needs,filtered,metrics,moduleStatus,lessons,sections,setupSections};return}
+const doc=root.document,$=id=>doc.getElementById(id),db=()=>root.steadyHandsCRMClient;
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const icon=n=>'<i data-lucide="'+n+'"></i>',icons=()=>root.lucide?.createIcons?.();
+const defaults={tab:'overview',account:'active',status:'all',sort:'attention',size:'50',search:''};
+const state={f:{...defaults},rows:[],page:0,ready:false,busy:false,actor:'',detail:null,detailTab:'onboarding',detailData:null,detailError:'',detailGen:0,error:'',message:''};
+const selection=root.SHSelection.create(),dialog=$('learningDialog');
+const fields={account:'learningAccount',status:'learningStatus',sort:'learningSort',size:'learningSize',search:'learningSearch'};
+const dt=v=>v?new Date(v).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}):'Not recorded';
+const options=items=>items.map(([v,k])=>'<option value="'+esc(v)+'">'+esc(k)+'</option>').join('');
+const prefsKey=()=> 'sh.learning.filters.'+state.actor;
+function save(){try{const {search,...f}=state.f;localStorage.setItem(prefsKey(),JSON.stringify(f))}catch{}}
+function read(){try{let raw=JSON.parse(localStorage.getItem(prefsKey())||'{}');for(const k of Object.keys(defaults))if(k!=='search'&&typeof raw[k]==='string')state.f[k]=raw[k]}catch{}let h=location.hash.slice(1);if(['overview','onboarding','setup','training'].includes(h))state.f.tab=h}
+function statusOptions(){let opts=[['all','All progress'],['attention','Needs attention'],['complete',state.f.tab==='overview'?'All milestones complete':'Completed']];if(['overview','onboarding'].includes(state.f.tab))opts.push(['earlier','Earlier form / review']);if(['onboarding','training'].includes(state.f.tab))opts.push(['progress','In progress'],['not-started','Not started']);if(state.f.tab==='setup')opts.push(['pending','Pending'],['exempt','Not required']);opts.push(['unknown','Unavailable']);$('learningStatus').innerHTML=options(opts);if(!opts.some(([k])=>k===state.f.status))state.f.status='all'}
+function sync(){if(!['overview','onboarding','setup','training'].includes(state.f.tab))state.f.tab='overview';statusOptions();for(const [k,id] of Object.entries(fields)){$(id).value=state.f[k];if($(id).tagName==='SELECT'&&!$(id).value){state.f[k]=defaults[k];$(id).value=state.f[k]}}doc.querySelectorAll('[data-learning-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.learningTab===state.f.tab)))}
+const scoped=()=>state.rows.filter(r=>state.f.account==='all'||r.active===(state.f.account==='active'));
+const matches=()=>filtered(state.rows,state.f);
+const visible=()=>matches().slice(state.page*Number(state.f.size),(state.page+1)*Number(state.f.size));
+function badge(status){return '<span class="task-badge '+(status==='complete'?'good':['pending','not-started','earlier','unknown'].includes(status)?'warn':'')+'">'+esc(statusLabels[status]||status)+'</span>'}
+function bar(done,total){return '<span class="learning-bar" role="progressbar" aria-label="'+done+' of '+total+'" aria-valuemin="0" aria-valuemax="'+total+'" aria-valuenow="'+done+'"><span style="width:'+(total?100*done/total:0)+'%"></span></span>'}
+function metric(tab,label,n,total,sub,ico){return '<button type="button" class="task-metric learning-metric" data-metric-tab="'+tab+'"><span>'+icon(ico)+' '+esc(label)+'</span><strong>'+n+' <small>/ '+total+'</small></strong>'+bar(n,total)+'<small>'+esc(sub)+'</small></button>'}
+function renderSelection(){const ids=visible().map(r=>r.id);$('learningBulk').hidden=!selection.selected.size;$('learningSelected').textContent=selection.selected.size+' selected';const check=$('learningHead').querySelector('[data-page-check]');if(check){check.checked=!!ids.length&&ids.every(id=>selection.selected.has(id));check.indeterminate=ids.some(id=>selection.selected.has(id))&&!check.checked}for(const row of $('learningRows').querySelectorAll('tr[data-id]')){const checked=selection.selected.has(row.dataset.id);row.classList.toggle('is-selected',checked);row.querySelector('[data-pick]').checked=checked}$('learningBulkReminder').disabled=state.busy||!state.ready;}
+function render(){
+ const team=scoped(),m=metrics(team),total=team.length;
+ $('learningMetrics').innerHTML=state.ready?metric('onboarding','Onboarding saved complete',m.onboarding,total,m.current+' current form · '+m.earlier+' earlier/review','clipboard-check')+metric('setup','Outreach account setup',m.setup,total,m.exempt+' not required · '+team.filter(r=>moduleStatus(r,'setup')==='pending').length+' pending','user-round-cog')+metric('training','Training complete',m.training,total,m.inTraining+' in progress · '+team.filter(r=>moduleStatus(r,'training')==='not-started').length+' not started','graduation-cap'):'';
+ const rows=matches(),size=Number(state.f.size)||50,pages=Math.max(1,Math.ceil(rows.length/size));state.page=Math.min(state.page,pages-1);
+ const simple=state.detail!==null; $('learningSplit').classList.toggle('has-detail',simple);$('learningDetail').hidden=!simple;
+ const tabs=state.f.tab==='overview'?['Onboarding','Account setup','Training']:state.f.tab==='onboarding'?['Form status','Saved sections / version']:state.f.tab==='setup'?['Account setup','Requirement']:['Lesson status','Lessons completed'];
+ const headers=['<input type="checkbox" data-page-check aria-label="Select current page">','Associate',...(simple?[]:tabs), 'Actions'];
+ $('learningCols').innerHTML='<col class="learning-check-col"><col class="learning-name-col">'+(simple?'':tabs.map(()=>'<col>').join(''))+'<col class="learning-action-col">';
+ $('learningHead').innerHTML='<tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr>';
+ const detailId=state.detail;
+ $('learningRows').innerHTML=rows.slice(state.page*size,(state.page+1)*size).map(r=>{
+  const o=moduleStatus(r,'onboarding'),s=moduleStatus(r,'setup'),t=moduleStatus(r,'training'),p=r.progress;
+  const v=(str)=>'<td class="learning-full">'+str+'</td>';
+  const progress=t==='unknown'?'Unavailable':'<strong>'+p.training.count+' / 4</strong>'+bar(p.training.count,4);
+  const columns=simple?'':state.f.tab==='overview'?v(badge(o)+(p?.onboarding?.version?'<small>Form v'+esc(p.onboarding.version)+'</small>':''))+v(badge(s))+v(badge(t)+' '+progress):state.f.tab==='onboarding'?v(badge(o))+v(p?.onboarding?'<strong>'+p.onboarding.sections.filter(Boolean).length+' / 4 verified</strong>'+ (p.onboarding.version?'<small>Form v'+esc(p.onboarding.version)+'</small>':''):'Unavailable'):state.f.tab==='setup'?v(badge(s))+v(s==='exempt'?'Grandfathered account':s==='unknown'?'Unavailable':'First-login setup'):v(badge(t))+v(progress);
+  return '<tr data-id="'+esc(r.id)+'" class="'+(detailId===r.id?'learning-selected':'')+'"><td><input type="checkbox" data-pick aria-label="Select '+esc(r.name)+'"></td><td><button type="button" class="task-title" data-view="'+esc(r.id)+'">'+esc(r.name)+'</button><small>'+esc(r.email||'No email linked')+(!r.active?' · Disabled':'')+'</small></td>'+columns+'<td><button type="button" class="task-btn learning-view" data-view="'+esc(r.id)+'" title="View associate">'+icon('chevron-right')+'<span>View</span></button></td></tr>'
+ }).join('')||'<tr><td colspan="'+headers.length+'" class="task-empty">'+(state.ready?'No matching associates.':'Loading associates…')+'</td></tr>';
+ $('learningPage').textContent=rows.length?(state.page*size+1)+'–'+Math.min((state.page+1)*size,rows.length)+' of '+rows.length+' associates':'0 associates';$('learningPrev').disabled=!state.page;$('learningNext').disabled=state.page>=pages-1;$('learningRefresh').disabled=state.busy;
+ $('learningNotice').textContent=state.error||state.message||(state.ready?(m.unknown?m.unknown+' associate records unavailable. ':'')+'Current form and tutorial completion are read from the real account records.':'Loading current learning records…');
+ $('learningNotice').classList.toggle('task-error',!!state.error);renderSelection();icons()
+}
+async function api(body){const {data,error}=await db().functions.invoke('admin-onboarding',{body});if(error){let msg=error.message;try{let j=await error.context?.json?.();msg=j?.error||msg}catch{}throw Error(msg)}if(data?.error)throw Error(data.error);return data}
+async function load(message=''){if(state.busy)return;state.busy=true;state.error='';state.message='Loading current learning records…';render();try{const data=await api({action:'learning_list'});if(!Array.isArray(data?.users))throw Error('Learning data is unavailable');state.rows=data.users;state.ready=true;state.message=message;const known=new Set(state.rows.map(r=>r.id));for(const id of selection.selected)if(!known.has(id))selection.selected.delete(id);if(!known.has(state.detail))state.detail=null}catch(e){state.error=e.message;state.ready=false;state.rows=[];state.detail=null;selection.clear()}finally{state.busy=false;render();if(state.detail)void open(state.detail,state.detailTab)}}
+const checkRow=(label,ok,optional=false)=>'<div class="learning-checkrow">'+icon(ok?'check-circle-2':optional?'minus-circle':'circle')+'<span>'+esc(label)+'</span>'+badge(ok?'complete':optional?'exempt':'unknown')+'</div>';
+const detailFields=obj=>Object.entries(obj||{}).map(([k,v])=>'<div class="learning-field"><span>'+esc(k)+'</span><strong>'+esc(v==null||v===''?'Not recorded':typeof v==='boolean'?v?'Yes':'No':v)+'</strong></div>').join('');
+function renderDetail(){
+ const el=$('learningDetail'),r=state.rows.find(r=>r.id===state.detail);if(!r)return;
+ const p=state.detailData?.progress||r.progress,d=state.detailData,key=state.detailTab,m=moduleStatus({progress:p},key);
+ let content=state.detailError?'<p class="task-error">'+esc(state.detailError)+'</p>':!d?'<p>Loading submitted information…</p>':'';
+ if(d&&key==='onboarding'){const o=p.onboarding;content='<h3>Current four-section form</h3>'+badge(m)+(o.version?'<small>Saved form v'+esc(o.version)+'</small>':'')+(m==='earlier'?'<p class="learning-info">Earlier or incomplete current-form validation. Review the saved answers before asking this associate to redo onboarding.</p>':'')+sections.map((x,i)=>checkRow(x,o.sections[i])).join('')+'<h3>Submitted information</h3>'+detailFields({'Name':d.personal.name,'Email':d.personal.email,'Phone':d.personal.phone,'Country':d.personal.country,'State / region':d.personal.region,'Position':d.personal.role,'Preferred weekly hours':d.work.weeklyHours,'Payment method':d.payment.method,'Payment consent':d.payment.consent,'Payment details supplied':d.payment.detailsRecorded,'Last saved':dt(o.updatedAt)})}
+ if(d&&key==='setup')content='<h3>Outreach first-login setup</h3>'+badge(m)+'<p class="learning-info">The current Outreach application saves one final setup flag, not individual step completion. Account passwords are never displayed here.</p>'+setupSections.map(x=>checkRow(x,m==='complete',m==='exempt')).join('')+detailFields({'Theme':d.setupPreferences.theme,'Notifications':d.setupPreferences.notifications,'Calling method':d.setupPreferences.callingMethod});
+ if(d&&key==='training')content='<h3>Outreach training · '+p.training.count+' / 4</h3>'+bar(p.training.count,4)+lessons.map((x,i)=>'<div class="learning-checkrow">'+icon(p.training.completed.includes(i)?'check-circle-2':'circle')+'<span>'+esc(x)+'</span>'+badge(p.training.completed.includes(i)?'complete':'not-started')+'</div>').join('')+'<small>Last saved: '+esc(dt(p.training.updatedAt))+'</small>';
+ if(d&&key==='history')content='<h3>Reset history</h3>'+(d.history===null?'<p>History unavailable.</p>':d.history.length?d.history.map(x=>'<div class="learning-checkrow">'+icon('history')+'<span>'+esc(({admin_reset:'Previous onboarding and training reset',admin_reset_onboarding:'Onboarding reset',admin_reset_training:'Training reset'})[x.event_type]||x.event_type)+'</span><small>'+esc(dt(x.recorded_at))+'</small></div>').join(''):'<p>No reset history recorded.</p>');
+ el.innerHTML='<header class="learning-detail-head"><div><h2>'+esc(r.name)+'</h2><p>'+esc(r.email||'No email linked')+' · '+(r.active?'Active':'Disabled')+'</p></div><button type="button" class="task-icon" data-learn-close aria-label="Close details">'+icon('x')+'</button></header><nav class="learning-detail-tabs">'+['onboarding','setup','training','history'].map(k=>'<button class="task-btn" data-detail-tab="'+k+'" aria-pressed="'+(k===key)+'">'+esc(labels[k])+'</button>').join('')+'</nav><section class="learning-detail-section">'+content+'</section>'+(d&&key!=='history'?'<div class="learning-detail-actions"><button type="button" class="task-btn task-primary" data-reminder="'+key+'" '+(!r.active||!r.email?'disabled':'')+'>'+icon('mail')+' Prepare reminder</button></div>':'')+(d&&['onboarding','training'].includes(key)?'<details class="learning-advanced"><summary>Advanced actions</summary><p>Reset only '+esc(labels[key].toLowerCase())+'. The associate account, separately signed agreements and other milestones remain intact. Previous data is retained in history.</p><button type="button" class="task-btn task-danger" data-reset-module="'+key+'">'+icon('rotate-ccw')+' Reset '+esc(labels[key].toLowerCase())+'</button></details>':'');
+ icons()
+}
+async function open(id,tab=state.f.tab==='overview'?'onboarding':state.f.tab){if(!state.ready)return;const gen=++state.detailGen;state.detail=id;state.detailTab=tab;state.detailData=null;state.detailError='';render();renderDetail();try{const d=await api({action:'learning_details',userId:id});if(gen!==state.detailGen||state.detail!==id)return;state.detailData=d;renderDetail()}catch(e){if(gen===state.detailGen){state.detailError=e.message;renderDetail()}}}
+function closeDetail(){state.detailGen++;state.detail=null;state.detailData=null;render()}
+function changed(){state.page=0;selection.clear();closeDetail();state.message='';save();render()}
+function switchTab(tab){if(!['overview','onboarding','setup','training'].includes(tab))return;state.f.tab=tab;state.f.status='all';sync();changed();history.replaceState(history.state,'',location.pathname+location.search+'#'+tab)}
+function showDialog(title,body,submit){$('learningDialogBody').innerHTML='<header><h2>'+esc(title)+'</h2><button class="task-icon" type="button" id="learningDialogClose" aria-label="Close">'+icon('x')+'</button></header>'+body;$('learningDialogClose').onclick=()=>dialog.close();if(!dialog.open)dialog.showModal();const form=$('learningDialogBody').querySelector('form');if(form)form.onsubmit=e=>{e.preventDefault();submit(new FormData(form),form)};icons()}
+function prepare(ids,module){
+ const people=state.rows.filter(r=>ids.includes(r.id)&&r.active&&r.email);if(!people.length){state.error='No selected active associates have linked email addresses.';render();return}
+ showDialog('Prepare private reminders','<form><p>'+people.length+' active associate'+(people.length===1?'':'s')+' with linked email addresses. Recipients without email or disabled accounts are excluded. Nothing will be sent yet.</p><label>Reminder template<select name="module"><option value="onboarding" '+(module==='onboarding'?'selected':'')+'>Onboarding</option><option value="setup" '+(module==='setup'?'selected':'')+'>Outreach account setup</option><option value="training" '+(module==='training'?'selected':'')+'>Training</option></select></label><footer><button class="task-btn task-primary" type="submit">Open Email Center</button></footer></form>',f=>{
+ const key=({onboarding:'onboard',setup:'setup-reminder',training:'training-reminder'})[f.get('module')];
+ try{sessionStorage.setItem('sh.composeRecipients',JSON.stringify(people.map(p=>({source:'auth_user',id:p.id,email:p.email,name:p.name}))));const path='email-center.html?compose=directory&template='+encodeURIComponent(key);dialog.close();if(root.steadyHandsWorkspaceHost)root.steadyHandsWorkspaceHost.navigateFrom(root,path);else location.href=path}catch(e){state.error='Unable to prepare email recipients: '+e.message;render()}
+ })
+}
+function resetModule(module){const id=state.detail,r=state.rows.find(x=>x.id===id);if(!r||!['onboarding','training'].includes(module))return;showDialog('Reset '+labels[module].toLowerCase()+'?','<form><p>Reset only '+esc(labels[module].toLowerCase())+' for <strong>'+esc(r.name)+'</strong>. The other milestones, account access and agreements stay intact. Previous answers are archived.</p><label>Type RESET to confirm<input name="confirmation" required autocomplete="off"></label><p id="learnResetNotice" role="status"></p><footer><button class="task-btn task-danger-fill" type="submit">Reset '+esc(labels[module].toLowerCase())+'</button></footer></form>',async(f,form)=>{if(f.get('confirmation')!=='RESET'){$('learnResetNotice').textContent='Type RESET exactly.';return}const button=form.querySelector('[type=submit]');button.disabled=true;try{await api({action:'learning_reset',userId:id,module,confirm:'RESET'});dialog.close();await load(labels[module]+' was reset. Other milestones were unchanged.')}catch(e){$('learnResetNotice').textContent=e.message;button.disabled=false}})}
+$('learningRows').addEventListener('click',e=>{const button=e.target.closest('[data-view]');if(button){open(button.dataset.view);return}const tr=e.target.closest('tr[data-id]');if(tr&&state.ready&&!state.busy&&!e.target.closest('button,a')){selection.click(tr.dataset.id,matches().map(r=>r.id),e);renderSelection()}});
+$('learningHead').addEventListener('change',e=>{if(e.target.matches('[data-page-check]')){selection.setPage(visible().map(r=>r.id),e.target.checked);renderSelection()}});
+$('learningMetrics').addEventListener('click',e=>{const b=e.target.closest('[data-metric-tab]');if(b)switchTab(b.dataset.metricTab)});
+doc.querySelectorAll('[data-learning-tab]').forEach(b=>b.onclick=()=>switchTab(b.dataset.learningTab));
+$('learningDetail').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-learn-close'))closeDetail();else if(b.dataset.detailTab){state.detailTab=b.dataset.detailTab;renderDetail()}else if(b.dataset.reminder)prepare([state.detail],b.dataset.reminder);else if(b.dataset.resetModule)resetModule(b.dataset.resetModule)});
+for(const [k,id] of Object.entries(fields))$(id).addEventListener(k==='search'?'input':'change',()=>{state.f[k]=$(id).value;changed()});
+$('learningRefresh').onclick=()=>load();$('learningResetFilters').onclick=()=>{state.f={...defaults,tab:state.f.tab};sync();changed()};$('learningPrev').onclick=()=>{state.page--;render()};$('learningNext').onclick=()=>{state.page++;render()};$('learningSelectAll').onclick=()=>{selection.setPage(matches().map(r=>r.id));renderSelection()};$('learningClear').onclick=()=>{selection.clear();renderSelection()};$('learningBulkReminder').onclick=()=>prepare([...selection.selected],state.f.tab==='overview'?'onboarding':state.f.tab);
+doc.addEventListener('keydown',e=>{if(state.ready&&!state.busy&&!dialog.open&&selection.key(e,visible().map(r=>r.id)))renderSelection()});
+root.addEventListener('hashchange',()=>{const tab=location.hash.slice(1);if(tab!==state.f.tab&&['overview','onboarding','setup','training'].includes(tab)){state.f.tab=tab;sync();changed()}});
+async function start(){if(state.actor)return;state.actor=root.steadyHandsAdminSession?.user?.id;if(!state.actor)return;read();sync();await load();const id=new URLSearchParams(location.search).get('user');if(id&&state.rows.some(r=>r.id===id)){const r=state.rows.find(r=>r.id===id);if(!r.active){state.f.account='all';sync();render()}open(id)}}
+if(root.steadyHandsAdminSession)start();else root.addEventListener('steadyhands:admin-ready',start,{once:true});
+})(typeof window==='undefined'?globalThis:window);

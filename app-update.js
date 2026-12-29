@@ -1,5 +1,5 @@
 (() => {
-  const BUILD_VERSION = '20261229-tasks-v5';
+  const BUILD_VERSION = '20261229-learning-requests-v6';
   const VERSION_KEY = 'steadyhands-app-build';
 
   async function registerFreshWorker() {

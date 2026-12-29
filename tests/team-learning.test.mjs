@@ -31,7 +31,7 @@ test('legacy Training bookmarks point to merged tab while Skills is still access
  assert.equal(routes.normalize('training.html?user=abc'),'onboarding.html?user=abc#training');
  assert.equal(routes.normalize('skills.html'),'skills.html');
  assert.match(read('training-redirect.js'),/onboarding\.html/);
- assert.match(read('onboarding.html'),/id="trainingPanel"/);
- assert.match(read('admin-onboarding.js'),/D\.directory\(client\(\)\)/);
- assert.match(read('admin-training.js'),/D\.directory\(client\)/);
+ assert.match(read('onboarding.html'),/data-learning-tab="training"/);
+ assert.match(read('admin-onboarding.js'),/action:'learning_list'/);
+ assert.doesNotMatch(read('onboarding.html'),/admin-training\.js/);
 });
