@@ -15,13 +15,13 @@ const sources={
  'developer-requests.html':[statusCount('preview_developer_requests',q=>q.eq('status','new'))],
  'support-tickets.html':[statusCount('sh_email_support_tickets',q=>q.in('status',['open','in_progress']))],
  'develop.html':[statusCount('development_requests',q=>q.eq('status','new'))],
- 'tasks.html':[statusCount('outreach_tasks',(q,now)=>q.eq('status','open').lte('due_at',now.toISOString()))],
+ 'tasks.html':[statusCount('outreach_tasks',(q,now,user)=>q.eq('assigned_to',user).eq('status','open').lte('due_at',now.toISOString()))],
  'follow-ups.html':[statusCount('crm',(q,now)=>q.eq('stage','callback').or('do_not_call.eq.false,do_not_call.is.null').or('admin_archived.eq.false,admin_archived.is.null').or('callbackat.lte.'+now.toISOString()+',and(callbackat.is.null,callbackdate.lte.'+dayInPacific(now)+')'))],
  'client-websites.html':[statusCount('admin_client_websites',(q,now)=>{const until=dayInPacific(new Date(+now+30*86400000));return q.or('health_status.in.(down,error,unreachable,degraded),domain_expires_on.lte.'+until+',hosting_renews_on.lte.'+until+',ssl_expires_on.lte.'+until)})],
  'payouts.html':[statusCount('callcenter_commissions',q=>q.eq('status','pending'))]
 };
 const emailPages=['email-center.html','email-automations.html','newsletters.html'];
-const labels={'requests.html':'New client and website requests','developer-requests.html':'New preview requests','support-tickets.html':'Unresolved support tickets','develop.html':'New development requests','tasks.html':'Overdue open tasks','follow-ups.html':'CRM callbacks due','client-websites.html':'Websites with an upcoming renewal or health issue','payouts.html':'Pending commissions','bookings.html':'Submitted bookings','email-center.html':'Messages awaiting review or failed delivery','email-automations.html':'Automated messages awaiting review or failed delivery','newsletters.html':'Newsletter messages awaiting review or failed delivery'};
+const labels={'requests.html':'New client and website requests','developer-requests.html':'New preview requests','support-tickets.html':'Unresolved support tickets','develop.html':'New development requests','tasks.html':'My overdue open tasks','follow-ups.html':'CRM callbacks due','client-websites.html':'Websites with an upcoming renewal or health issue','payouts.html':'Pending commissions','bookings.html':'Submitted bookings','email-center.html':'Messages awaiting review or failed delivery','email-automations.html':'Automated messages awaiting review or failed delivery','newsletters.html':'Newsletter messages awaiting review or failed delivery'};
 const known=new Map(),stale=new Set();
 function countValue(n){return Number.isSafeInteger(n)&&n>=0?n:null}
 function aggregate(paths,counts,errors=new Set()){
@@ -59,7 +59,7 @@ async function refresh(){
  if(!client||!user||doc.hidden)return;
  if(actor!==user){known.clear();stale.clear();actor=user}
  const now=new Date();busy=true;
- const count=async ({table,filter})=>{const r=await filter(client.from(table).select('id',{count:'exact',head:true}),now);if(r.error||countValue(r.count)===null)throw Error('Count unavailable');return r.count};
+ const count=async ({table,filter})=>{const r=await filter(client.from(table).select('id',{count:'exact',head:true}),now,user);if(r.error||countValue(r.count)===null)throw Error('Count unavailable');return r.count};
  const results=await Promise.allSettled([...Object.entries(sources).map(async([path,defs])=>[path,(await Promise.all(defs.map(count))).reduce((a,b)=>a+b,0)]), (async()=>{
   const {data:session}=await client.auth.getSession();if(session?.session?.user?.id!==user)throw Error('Session changed');
   const r=await client.functions.invoke('sh-email-control',{body:{action:'alert_counts'},headers:{Authorization:'Bearer '+session.session.access_token}});

@@ -81,8 +81,7 @@
     'admin.html':[['team-welcome','Welcome associate'],['training-reminder','Training reminder'],['team-sign','Agreement invitation']],
     'onboarding.html':[['onboard','Complete onboarding'],['training','New training']],
     'agreement-actions.html':[['team-sign','Agreement available'],['agreement-reminder','Agreement reminder']],
-    'payouts.html':[['commission','Commission ready'],['payout','Payout processed']],
-    'tasks.html':[['task','New task']]
+    'payouts.html':[['commission','Commission ready'],['payout','Payout processed']]
   };
   function mountEmailShortcut(container,record=null,route=page){
     if(!container||!contextPresets[route]||container.querySelector?.('.sh-context-email'))return;
@@ -525,10 +524,10 @@
     if(!workspace)mountEmailShortcut(document.querySelector('.topbar .topbar-row'));
     syncVaultNav();
     const installBooking=()=>{if(!document.getElementById('bookingAlertScript')){
-      const script=document.createElement('script');script.id='bookingAlertScript';script.src='admin-booking-alerts.js?v=20261229-review-sync-v4';document.body.appendChild(script);
+      const script=document.createElement('script');script.id='bookingAlertScript';script.src='admin-booking-alerts.js?v=20261229-tasks-v5';document.body.appendChild(script);
     }};
     if(!document.getElementById('adminAlertScript')){
-      const script=document.createElement('script');script.id='adminAlertScript';script.src='admin-alerts.js?v=20261229-review-sync-v4';script.onload=installBooking;script.onerror=installBooking;document.body.appendChild(script);
+      const script=document.createElement('script');script.id='adminAlertScript';script.src='admin-alerts.js?v=20261229-tasks-v5';script.onload=installBooking;script.onerror=installBooking;document.body.appendChild(script);
     }else installBooking();
 
     // The separate admin app never originates outbound calls.

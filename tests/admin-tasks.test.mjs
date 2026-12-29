@@ -1,0 +1,73 @@
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {PGlite} from '@electric-sql/pglite';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const ctx={Date};for(const p of ['ops-period.js','admin-tasks.js','admin-alerts.js'])vm.runInNewContext(read(p),ctx);
+const {origin,isSales,status,scope,filtered,sorted,ownOverdue}=ctx.SHAdminTasksCore;
+const people=new Map([['admin',{name:'Owner',role:'ADMIN',active:true,sales_enabled:true}],['sales',{name:'Associate',role:'SALES'}],['mod',{name:'Manager',role:'MOD'}],['former',{name:'Former sales',role:'SALES',active:false}],['custom',{name:'Other',role:'CUSTOM'}]]);
+const t=(id,assigned_to,created_by,overrides={})=>({id,title:'Task '+id,assigned_to,created_by,priority:'normal',status:'open',due_at:'2026-12-15T20:00:00Z',created_at:'2026-12-12T20:00:00Z',...overrides});
+const rows=[t('a','sales','admin'),t('b','sales','sales'),t('c','admin','admin'),t('d','former','mod'),t('e','sales',null),t('f','admin','sales',{status:'done'}),t('g','custom','custom',{due_at:null})];
+const now=new Date('2026-12-29T12:00:00Z'),base={person:'all',origin:'all',status:'all',priority:'all',search:'',dateField:'due_at'};
+test('Task origin distinguishes management assignments, sales-created, self-created, and unknown',()=>{
+ assert.deepEqual(rows.map(x=>origin(x,people)),['assigned','associate','personal','assigned','unknown','associate','other']);
+ assert(isSales(people.get('former')));assert(!isSales(people.get('admin')));
+ assert(scope(rows[0],'sales','admin',people));assert(!scope(rows[2],'sales','admin',people));
+});
+test('Tasks filter by assignee, origin, date, status, priority and literal search; all-time includes undated',()=>{
+ const period=ctx.SHOpsPeriod.range('all');
+ const find=f=>Array.from(filtered(rows,{...base,...f},'admin',people,period,now),t=>t.id);
+ assert.deepEqual(find({person:'sales',origin:'assigned'}),['a','d']);
+ assert.deepEqual(find({person:'mine'}),['c','f']);assert.deepEqual(find({origin:'other'}),['c','e','g']);
+ assert.deepEqual(find({status:'overdue'}),['a','b','c','d','e']);
+ assert.deepEqual(find({search:'other'}),['g']);assert.deepEqual(find({priority:'high'}),[]);
+ assert.equal(filtered(rows,base,'admin',people,ctx.SHOpsPeriod.range('today',now),now).length,0);
+ assert.equal(sorted(rows,'due',people,now).at(-1).id,'f');
+ assert.equal(status(rows[6],now),'open');
+});
+test('Only current assignee counts toward task alerts, including in Action Center',()=>{
+ assert.equal(ownOverdue(rows,'admin',now),1);assert.equal(ownOverdue(rows,'sales',now),3);
+ const filters=[];const q={eq:(a,b)=>{filters.push(['eq',a,b]);return q},lte:(a,b)=>{filters.push(['lte',a,b]);return q}};
+ ctx.SHAdminAlertsCore.sources['tasks.html'][0].filter(q,now,'admin');
+ assert.deepEqual(filters,[['eq','assigned_to','admin'],['eq','status','open'],['lte','due_at',now.toISOString()]]);
+ assert.match(read('admin-alerts.js'),/head:true\}\),now,user/);
+ assert.match(read('admin-operations.js'),/mode==='action-center'\?q.eq\('assigned_to',window.steadyHandsAdminSession\?\.user\?\.id\)/);
+ assert.match(read('tasks.html'),/admin-tasks.js/);
+ assert.doesNotMatch(read('tasks.html'),/linked-directory|admin-operations.js/);
+});
+test('Trash RPCs hide rows across existing admin and associate RLS, restore IDs without firing insert trigger, deny non-admins and roll back partial bulk changes',async()=>{
+ const db=new PGlite(),admin='10000000-0000-4000-8000-000000000001',sales='10000000-0000-4000-8000-000000000002',inactive='10000000-0000-4000-8000-000000000003',id='20000000-0000-4000-8000-000000000001',missing='20000000-0000-4000-8000-000000000099';
+ try{
+  await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
+  create schema auth;grant usage on schema auth to authenticated,anon;
+  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+  create table public.team_permissions(user_id uuid primary key,role text,active boolean);
+  insert into public.team_permissions values('${admin}','ADMIN',true),('${sales}','SALES',true),('${inactive}','ADMIN',false);
+  create table public.outreach_tasks(id uuid primary key,assigned_to uuid not null,created_by uuid,title text,status text default 'open',due_at timestamptz,updated_at timestamptz default now());
+  alter table public.outreach_tasks enable row level security;grant all on public.outreach_tasks to authenticated;grant select on public.team_permissions to authenticated;
+  create policy owner on public.outreach_tasks for all to authenticated using(assigned_to=auth.uid()) with check(assigned_to=auth.uid());
+  create policy admins on public.outreach_tasks for all to authenticated using(exists(select 1 from public.team_permissions where user_id=auth.uid() and role='ADMIN' and active)) with check(exists(select 1 from public.team_permissions where user_id=auth.uid() and role='ADMIN' and active));
+  create table public.notifications(id uuid);
+  create function public.task_notify() returns trigger language plpgsql security definer as $$begin insert into public.notifications values(new.id);return new;end$$;
+  create trigger task_notify after insert on public.outreach_tasks for each row execute function public.task_notify();
+  insert into public.outreach_tasks(id,assigned_to,created_by,title) values('${id}','${sales}','${admin}','test task');`);
+  await db.exec(read('supabase/migrations/20261229114500_admin_task_trash.sql'));
+  const actor=uid=>db.exec(`reset role;set role authenticated;select set_config('request.jwt.claim.sub','${uid}',false)`);
+  const trash=ids=>db.query('select public.sh_admin_task_move_to_trash($1::uuid[]) as n',[ids]);
+  const restore=ids=>db.query('select public.sh_admin_task_restore($1::uuid[]) as n',[ids]);
+  const list=()=>db.query('select * from public.sh_admin_task_trash_list()');
+  const active=()=>db.query('select id,assigned_to,created_by from public.outreach_tasks');
+  await actor(sales);await assert.rejects(()=>trash([id]),/Administrator access required/);await assert.rejects(list,/Administrator access required/);
+  await actor(inactive);await assert.rejects(()=>trash([id]),/Administrator access required/);
+  await actor(admin);await assert.rejects(()=>trash([id,missing]),/refresh and retry/);assert.equal((await active()).rows.length,1);
+  await assert.rejects(()=>trash([id,id]),/unique task IDs/);
+  await assert.rejects(()=>db.exec("update public.outreach_tasks set deleted_at=now()"),/row-level security/);
+  assert.equal((await trash([id])).rows[0].n,1);assert.equal((await active()).rows.length,0);
+  assert.equal((await list()).rows[0].deleted_by,admin);await assert.rejects(()=>trash([id]),/refresh and retry/);
+  await actor(sales);assert.equal((await active()).rows.length,0);await assert.rejects(()=>restore([id]),/Administrator access required/);
+  await actor(admin);assert.equal((await restore([id])).rows[0].n,1);assert.deepEqual((await active()).rows,[{id,assigned_to:sales,created_by:admin}]);assert.equal((await list()).rows.length,0);
+  await db.exec('reset role');assert.equal((await db.query('select * from public.notifications')).rows.length,1);
+  await db.exec('set role anon');await assert.rejects(list,/permission denied/);
+ }finally{await db.close()}
+});
