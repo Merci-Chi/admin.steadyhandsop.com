@@ -215,7 +215,13 @@ const rules=[
  ['returning','Returning client campaign','marketing','30 days after completion, opt-in subscribers only',43200],
  ['dates','Consultation follow-up','customer_no_reply','After 7 days with no response',0,'followup'],
  ['payment-reminder','Payment reminder','invoice_due_tomorrow','1 day before payment is due'],
- ['presentation','Appointment reminder','appointment_tomorrow','1 day before an appointment']
+ ['presentation','Appointment reminder','appointment_tomorrow','1 day before an appointment'],
+ ['ticket','Support request acknowledgment','support_ticket_received','When a signed-in user reports an issue'],
+ ['resolved','Support ticket resolved','support_ticket_resolved','When a reported issue is resolved'],
+ ['welcome','Client welcome letter','client_onboarded','After a new client completes onboarding'],
+ ['hosting','Hosting renewal reminder','hosting_renewal_due','Before an upcoming hosting renewal'],
+ ['client-checkin','Client check-in','client_checkin_due','At a scheduled client check-in'],
+ ['onboard','Onboarding reminder','onboarding_reminder_due','When onboarding still has required steps']
 ].map(([preset_key,name,event_type,description,delay_minutes=0,trigger_type='event'])=>({preset_key,name,event_type,description,delay_minutes,trigger_type,delivery_mode:'review',enabled:false}));
 for(const t of templates.filter(x=>x.language==='en'&&x.category==='Auto replies')){
  const subject_match=({urgent:'urgent',changes:'revision',careers:'application','booking-reply':'appointment','billing-reply':'billing','website-reply':'website','support-reply':'support','new-customer':'inquiry','client-reply':'project'})[t.preset_key]||'';

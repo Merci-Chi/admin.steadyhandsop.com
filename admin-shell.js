@@ -36,6 +36,7 @@
     'client-integrations.html': { title:'Client Integrations', active:'clients' },
     'secrets.html': { title:'Secrets', active:'more' },
     'merchant-integrations.html': { title:'Merchant Integrations', active:'clients' },
+    'integrations.html': { title:'Integrations', active:'more' },
     'preview-access.html': { title:'Preview Access', active:'preview-access' },
     'leads.html': { title:'All Leads', active:'leads' },
     'requests.html': { title:'Requests', active:'requests' },
@@ -59,6 +60,7 @@
     'account.html': { title:'My Account', active:'more' },
     'call.html': { title:'Call Details', active:'salespeople' },
     'terms.html': { title:'Terms & Conditions', active:'more' },
+    'terms-policies.html': { title:'Terms & Policies', active:'more' },
     'salesperson-progress.html': { title:'Salesperson Progress', active:'salespeople' },
     'tasks.html': { title:'Tasks & Assignments', active:'salespeople' }
   };
@@ -123,6 +125,15 @@
     terms?.querySelector('.terms-top')?.classList.add('topbar');
     terms?.querySelector('.terms-top-inner')?.classList.add('topbar-row');
   }
+  // Performance retains its original page and workspace chrome. The public
+  // login agreement is also left alone; published policies have a separate reader.
+  function syncWorkspaceChrome(){
+    const modern=page!=='activity.html' && page!=='terms.html';
+    document.body.classList.toggle('sh-unified-design',modern);
+    if(!workspace)return;
+    const breadcrumb=document.getElementById('workspaceBreadcrumb');
+    if(breadcrumb)breadcrumb.textContent='Workspace / '+(pageMeta[page]?.title||'Admin');
+  }
   // Leave complex buttons (like previews, pagination and user data) untouched.
   function addActionIcons(){
     if(typeof MutationObserver === 'undefined' || !window.lucide?.createElement) return;
@@ -171,6 +182,7 @@
       const meta=pageMeta[page]||{title:'Admin'};
       prepareTerms();
       document.body.classList.add('admin-app-shell');
+      syncWorkspaceChrome();
       document.documentElement.classList.add('admin-embedded');
       document.title=meta.title+' • Steady Hands Admin';
       const title=document.querySelector('.topbar h1,.call-topbar h1');
@@ -253,6 +265,7 @@
       ['email-automations.html','zap','Automations'],
       ['newsletters.html','newspaper','Newsletters'],
       ['welcome-letters.html','mail-open','Welcome Letters'],
+      ['terms-policies.html','shield-check','Terms & Policies'],
       ['email-settings.html','mail-cog','Mailboxes & Settings']
     ]},
     {id:'finance',label:'Finance',icon:'wallet',items:[
@@ -268,11 +281,11 @@
       ['preview-access.html','link-2','Preview Access']
     ]},
     {id:'settings',label:'System & Settings',icon:'settings',items:[
+      ['integrations.html','link','Integrations'],
       ['merchant-integrations.html#email-integrations','mail','Email Integrations'],
       ['login-activity.html','log-in','Login Activity'],
       ['audit.html','scroll-text','Audit Log'],
-      ['system.html','activity','System'],
-      ['terms.html','file-text','Terms & Conditions']
+      ['system.html','activity','System']
     ]}
   ];
   const navStateKey = 'steadyhands-admin-navigation-v2';
@@ -396,6 +409,7 @@
   window.addEventListener('hashchange', updateActiveLinks);
   if(workspace)window.addEventListener('steadyhands:route-changed',()=>{
     page=routePage();
+    syncWorkspaceChrome();
     document.title=(pageMeta[page]?.title||'Admin')+' • Steady Hands Admin';
     updateActiveLinks();
   });
@@ -424,6 +438,8 @@
         el.textContent=owner?'Kiara Williams':(user.user_metadata?.full_name||user.user_metadata?.name||user.email||'Administrator');
       });
       document.querySelectorAll('[data-nav-role]').forEach(el=>{el.textContent=owner?'Owner':'Administrator';});
+      const status=document.getElementById('workspaceConnection');
+      if(status && window.steadyHandsAdminSession?.permission?.active===true){status.textContent='Signed in';status.hidden=false;}
     }
     window.lucide?.createIcons();
     // Owner-only link may extend the scroll height after auth resolves.
@@ -512,6 +528,7 @@
     // only the standalone admin view receives the application layout.
     if(!workspace)prepareTerms();
     document.body.classList.add('admin-app-shell');
+    syncWorkspaceChrome();
     // Desktop rail is a separate fixed scroll region from the main .app.
     if (!document.querySelector('.admin-desktop-sidebar')) {
       const rail = document.createElement('aside');

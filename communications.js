@@ -199,9 +199,9 @@ const head=(title,tools='')=>`<div class="sc-head"><h2>${esc(title)}</h2><div cl
 const row=(icon,title,sub,buttons,extra='',classes='')=>`<div class="sc-row ${classes}"><span class="sc-symbol">${I(icon)}</span><div class="sc-grow"><strong>${esc(title)}</strong><small>${esc(sub)}</small>${extra}</div><div class="sc-line">${buttons}</div></div>`;
 const langs=[['en','English'],['es','Español']];
 const statusTabs=[['attention','bell','Needs attention'],['all','list','All messages'],['draft','file-pen-line','Drafts'],['review','list-checks','Review'],['queued','clock','Queued'],['scheduled','calendar-clock','Scheduled'],['sent','send','Sent'],['failed','circle-alert','Failed'],['uncertain','circle-help','Unconfirmed'],['cancelled','ban','Cancelled']];
-const sections=isNews?[['subscribers','users','Subscribers'],['templates','files','Templates'],...statusTabs]:isWelcome?[]:isRules?[['saved','workflow','My rules'],['incoming','reply','Auto replies'],['events','zap','Business events'],['attention','bell','Needs attention'],['all','history','History']]:isSettings?[]:[['templates','files','Templates'],...statusTabs];
+const sections=isNews?[['subscribers','users','Subscribers'],['templates','files','Templates'],...statusTabs]:isWelcome?[]:isRules?[['saved','workflow','My rules'],['events','zap','Business presets'],['incoming','reply','Auto replies'],['attention','bell','Needs attention'],['all','history','Delivery history']]:isSettings?[]:[['templates','files','Templates'],...statusTabs];
 const mailboxes=()=>state.mailboxes.filter(m=>m.active).map(m=>[m.email,(m.display_name?m.display_name+' · ':'')+m.email]);
-let tab=sections.find(x=>x[0]===params.get('tab'))?.[0]||sections[0]?.[0]||'templates';
+let tab=sections.find(x=>x[0]===params.get('tab'))?.[0]||(isRules?'events':sections[0]?.[0])||'templates';
 let prefRevision=0,prefBase=organization(),syncReady=false,syncing=false,syncError=false,pulling=false;
 let prefs=defaultPrefs(),prefsLoaded=false,libraryMode='all',previewTab='preview',libraryPage=0,dragged='';
 let state={templates:[],rules:[],jobs:[],mailboxes:[]},templates=[],selected='',lang=params.get('lang')==='es'?'es':'en',category='',term='',offset=0,query='',period='all',from='',to='',subscriberStatus='all',subscribers=[],busy=false,request=0,submit=null,localClick=null,dirty=false,pendingDeepLink=true;
@@ -598,15 +598,31 @@ function editMailbox(m={}){
 }
 const triggers=[['incoming','Incoming message'],['event','Business event'],['followup','Follow-up'],['scheduled','One-time schedule'],['recurring','Recurring schedule']];
 const methods=[['review','Require review'],['draft','Save a draft'],['auto','Send automatically']];
+// The shared collector has verified sources for precisely these events.
+const connectedEvents=new Set(['request_received','project_completed','booking_confirmed','appointment_tomorrow']);
+let ruleSearch='',ruleStatus='all',ruleSort='name',ruleSize=25,rulePage=0;
+const eventStatus=r=>r.trigger_type==='event'||r.trigger_type==='followup'?(connectedEvents.has(r.event_type)?badge('Connected event','sc-good'):badge('External producer required','sc-warn')):badge(new Map(triggers).get(r.trigger_type)||'Custom');
 function rules(){
- const group=presets.rules.filter(r=>tab==='incoming'?r.trigger_type==='incoming':r.trigger_type!=='incoming');
- const saved=state.rules.map(r=>row(r.trigger_type==='incoming'?'reply':'zap',r.name,r.mailbox_email+' · '+(r.event_type||new Map(triggers).get(r.trigger_type))+' · '+new Map(methods).get(r.delivery_mode),
- badge(r.enabled?'Enabled':'Disabled',r.enabled?'sc-good':'')+B('editRule','pencil','Edit','sc-small',r.id)+B('toggle',r.enabled?'pause':'play',r.enabled?'Pause':'Enable','sc-small',r.id)+B('retire','archive','Retire','sc-small sc-danger',r.id),
- help((template(r.template_id)?.name||'Template unavailable')+(r.next_run_at?' · Next '+stamp(r.next_run_at):'')))).join('');
- const list=group.map(r=>row(r.trigger_type==='incoming'?'reply':'calendar-clock',r.name,r.description,r.event_type==='marketing'?A('newsletters.html?compose=1&template='+r.preset_key,'megaphone','Prepare newsletter','sc-small'):B('presetRule','plus','Set up','sc-small',r.preset_key))).join('');
- view.innerHTML=`<section class="sc-panel">${head(tab==='saved'?'Saved automations':tab==='incoming'?'Auto reply presets':'Event presets',B('refresh','refresh-cw','Refresh','sc-small'))}
- <div class="sc-pad">${help(tab==='saved'?'Every new or edited rule starts disabled. Check the sender, template and delivery method before enabling it.':tab==='incoming'?'Choose a starting point and customize when to reply. Automatic replies exclude mailing lists, automated messages and internal senders.':'Your authorized service needs to report each event at the indicated time. Marketing campaigns require opted-in subscribers.')}</div>
- ${tab==='saved'?saved||empty('Choose Auto replies or Business events to set up your first automation.','workflow'):list}</section>`;
+ const list=tab==='saved'?state.rules:presets.rules.filter(r=>tab==='incoming'?r.trigger_type==='incoming':r.trigger_type!=='incoming');
+ let filtered=list.filter(r=>[r.name,r.description,r.event_type,r.mailbox_email].join(' ').toLowerCase().includes(ruleSearch.toLowerCase())&&(ruleStatus==='all'||(ruleStatus==='enabled'?r.enabled:!r.enabled)));
+ filtered.sort((a,b)=>ruleSort==='updated'?String(b.updated_at||'').localeCompare(String(a.updated_at||''))||a.name.localeCompare(b.name):a.name.localeCompare(b.name));
+ rulePage=Math.min(rulePage,Math.max(0,Math.ceil(filtered.length/ruleSize)-1));const shown=filtered.slice(rulePage*ruleSize,(rulePage+1)*ruleSize);
+ const renderRule=r=>{
+  const saved=tab==='saved',status=eventStatus(r),mode=saved?new Map(methods).get(r.delivery_mode):r.description;
+  const actions=saved?B('editRule','pencil','Edit','sc-small',r.id)+B('retire','archive','Retire','sc-small sc-danger',r.id)+`<button type="button" class="sc-rule-toggle ${r.enabled?'on':''}" role="switch" aria-checked="${r.enabled===true}" aria-label="${esc(r.name)} enabled" data-sc="toggle" data-value="${esc(r.id)}"><span></span></button>`:
+  r.event_type==='marketing'?A('newsletters.html?compose=1&template='+r.preset_key,'megaphone','Prepare newsletter','sc-small'):B('presetRule','settings-2','Set up','sc-small',r.preset_key);
+  return `<div class="sc-row sc-automation-row"><span class="sc-symbol">${I(r.trigger_type==='incoming'?'reply':'zap')}</span><div class="sc-grow"><strong>${esc(r.name)}</strong><small>${esc(saved?r.mailbox_email+' · '+mode:r.description)}</small><div class="sc-rule-badges">${status}${saved?badge(r.enabled?'Enabled':'Paused',r.enabled?'sc-good':''):badge('Not set up')}${saved&&r.next_run_at?badge('Next '+stamp(r.next_run_at)):''}</div></div><div class="sc-line">${actions}</div></div>`;
+ };
+ const title=tab==='saved'?'Automation rules':tab==='incoming'?'Auto reply presets':'Business event presets';
+ view.innerHTML=`<section class="sc-panel sc-automation-panel">${head(title,badge(state.rules.filter(r=>r.enabled).length+' enabled')+B('refresh','refresh-cw','Refresh','sc-small'))}
+ <div class="sc-pad">${help(tab==='saved'?'Every new or edited rule starts paused. Confirm the mailbox, template, trigger and delivery method before enabling.':tab==='incoming'?'Choose a starting point for eligible incoming mail. Auto-replies exclude mailing lists and automated or internal messages.':'Connected events use verified records and the existing email queue. External producers must be connected before their rules can run.')}
+ <div class="sc-rule-toolbar">${search('scRuleSearch','Search automation rules',ruleSearch)}<label class="sc-label">Status<select id="scRuleStatus">${opt([['all','All statuses'],['enabled','Enabled'],['disabled','Paused / not set up']],ruleStatus)}</select></label><label class="sc-label">Sort<select id="scRuleSort">${opt([['name','Name A–Z'],['updated','Recently updated']],ruleSort)}</select></label></div>
+ ${shown.map(renderRule).join('')||empty(tab==='saved'&&!state.rules.length?'No saved automations yet. Choose a preset or create a rule.':'No matching automation rules.','workflow')}
+ <div class="sc-foot"><span class="sc-count">${filtered.length?rulePage*ruleSize+1:0}–${Math.min((rulePage+1)*ruleSize,filtered.length)} of ${filtered.length}</span><div class="sc-line"><label class="sc-line">Rows <select id="scRuleSize">${opt([['25','25'],['50','50'],['100','100']],String(ruleSize))}</select></label>${B('rulePrev','chevron-left','Previous','sc-small','',rulePage?'':'disabled')}${B('ruleNext','chevron-right','Next','sc-small','',(rulePage+1)*ruleSize<filtered.length?'':'disabled')}</div></div>
+ </div></section>`;
+ $('scRuleSearch').oninput=e=>{ruleSearch=e.target.value;rulePage=0;const pos=e.target.selectionStart;rules();const next=$('scRuleSearch');next.focus?.();next.setSelectionRange?.(pos,pos)};
+ $('scRuleStatus').onchange=e=>{ruleStatus=e.target.value;rulePage=0;rules()};$('scRuleSort').onchange=e=>{ruleSort=e.target.value;rulePage=0;rules()};
+ $('scRuleSize').onchange=e=>{ruleSize=Number(e.target.value);rulePage=0;rules()};icons()
 }
 function editRule(r={}){
  senderReady();
@@ -998,7 +1014,7 @@ function compose(initial=null,records=[]){
  return people();
 }
 function resetFilters(next){
- tab=next;offset=0;query='';period='all';from=to='';subscriberStatus='all';subSelection.clear();view.onkeydown=null;
+ tab=next;offset=0;query='';ruleSearch='';ruleStatus='all';rulePage=0;period='all';from=to='';subscriberStatus='all';subSelection.clear();view.onkeydown=null;
 }
 async function handle(a,id){
  const t=template(selected),r=state.rules.find(x=>x.id===id),j=state.jobs.find(x=>x.id===id);
@@ -1007,6 +1023,8 @@ async function handle(a,id){
   case 'refresh':return refresh();
   case 'search':return applyQuery();
   case 'prev':case 'next':offset+=a==='prev'?-100:100;subSelection.clear();return refresh();
+  case 'rulePrev':rulePage=Math.max(0,rulePage-1);return rules();
+  case 'ruleNext':rulePage++;return rules();
   case 'newTemplate':return editTemplate();
   case 'editTemplate':return editTemplate(t);
   case 'duplicate':return editTemplate(t,true);
@@ -1043,6 +1061,13 @@ async function handle(a,id){
   case 'presetRule':return editRule(presets.rules.find(x=>x.preset_key===id));
   case 'toggle':
    if(!confirm((r.enabled?'Pause ':'Enable ')+r.name+'? '+(!r.enabled&&r.delivery_mode==='auto'?'This may send messages automatically.':'')))return;
+   if(!r.enabled){
+    const b=state.mailboxes.find(m=>m.email===r.mailbox_email&&m.active);
+    if(!b)throw Error('Choose an active mailbox before enabling.');
+    const external=['event','followup'].includes(r.trigger_type)&&!connectedEvents.has(r.event_type);
+    if(external&&!confirm('This event has no verified built-in producer. Enable only if your authorized integration emits this exact event. Continue?'))return;
+    if(r.delivery_mode==='auto'&&!confirm('Automatically send future eligible messages without manual review? The existing queue and recipient checks still apply.'))return;
+   }
    await call('toggle_rule',{id,enabled:!r.enabled});return refresh('Automation updated.');
   case 'retire':
    if(!confirm('Retire this rule and cancel pending messages generated by it?'))return;

@@ -21,7 +21,7 @@ test('Bilingual catalog has an English and Spanish counterpart for every preset'
    assert.equal(Boolean(t.button_url),Boolean(t.button_label));
   }
  }
- assert.equal(rules.filter(r=>r.trigger_type!=='incoming').length,13);
+ assert.equal(rules.filter(r=>r.trigger_type!=='incoming').length,19);
  assert.ok(rules.every(r=>keys.has(r.preset_key)&&!r.enabled&&r.delivery_mode==='review'));
 });
 test('Saved overrides preserve built-ins in the other language and custom templates',()=>{

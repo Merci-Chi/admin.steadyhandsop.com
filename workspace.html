@@ -8,20 +8,20 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="images/icon-192.png">
   <title>Steady Hands Admin</title>
-  <link rel="stylesheet" href="styles.css?v=20261229-action-center-v9&rev=payments-v10">
+  <link rel="stylesheet" href="styles.css?v=20261229-unified-v1">
   <script src="theme.js?v=20261228-workspace-v1"></script>
   <script src="https://unpkg.com/lucide@latest" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
-  <script src="workspace-routes.js?v=20261229-support-workspace-v8" defer></script>
+  <script src="workspace-routes.js?v=20261229-unified-v1" defer></script>
   <script src="workspace-router.js?v=20261229-support-workspace-v8" defer></script>
   <script src="auth-guard.js?v=20261229-support-workspace-v8" defer></script>
-  <script src="admin-shell.js?v=20261229-payments-v10" defer></script>
-  <script src="app-update.js?v=20261229-support-workspace-v8" defer></script>
+  <script src="admin-shell.js?v=20261229-unified-v1" defer></script>
+  <script src="app-update.js?v=20261229-unified-v1" defer></script>
 </head>
 <body class="page-admin-workspace">
   <div class="app">
     <header class="topbar workspace-mobile-header">
-      <div class="topbar-row"><div><span class="admin-kicker">STEADY HANDS</span><h1>Admin</h1></div></div>
+      <div class="topbar-row"><div class="workspace-legacy-title"><span class="admin-kicker">STEADY HANDS</span><h1>Admin</h1></div><span id="workspaceBreadcrumb" class="workspace-crumb">Workspace / Admin</span><div class="workspace-tools"><a class="workspace-site" href="https://steadyhandsop.com/" target="_blank" rel="noopener"><i data-lucide="external-link"></i> View website</a><span class="workspace-connection" id="workspaceConnection" hidden></span><a class="workspace-profile admin-side-link" href="account.html"><span class="admin-nav-avatar"><i data-lucide="user-round"></i></span><strong data-nav-name>Administrator</strong><i data-lucide="chevron-down"></i></a></div></div>
     </header>
     <main id="workspacePane" class="content workspace-pane" aria-busy="true">
       <div id="workspaceProgress" class="workspace-progress" aria-hidden="true"></div>

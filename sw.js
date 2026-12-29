@@ -1,4 +1,4 @@
-/* Steady Hands Admin service worker.
+/* Steady Hands Admin service worker · unified-v1.
    HTML is revalidated; versioned static files may use the browser HTTP cache. */
 self.addEventListener('install', () => self.skipWaiting());
 

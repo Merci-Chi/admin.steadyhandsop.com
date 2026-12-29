@@ -4,11 +4,11 @@
   const pages = new Set([
     'email-center.html','email-automations.html','newsletters.html','welcome-letters.html','email-settings.html',
     'index.html','admin.html','users.html','status.html','onboarding.html','agreement-actions.html',
-    'client-websites.html','client-integrations.html','client-directory.html','clients.html','secrets.html','merchant-integrations.html',
+    'client-websites.html','client-integrations.html','client-directory.html','clients.html','secrets.html','merchant-integrations.html','integrations.html',
     'preview-access.html','leads.html','requests.html','developer-requests.html','support-tickets.html',
     'bookings.html','develop.html','activity.html','work-hours.html','call-management.html','skills.html',
     'earnings.html','company-analytics.html','deals.html','pipeline.html','payouts.html','phones.html',
-    'login-activity.html','audit.html','system.html','account.html','call.html','terms.html',
+    'login-activity.html','audit.html','system.html','account.html','call.html','terms.html','terms-policies.html',
     'salesperson-progress.html','tasks.html',
     'action-center.html','company-calendar.html','follow-ups.html','dnc.html','data-management.html','finance-overview.html','finance-payments.html','finance-subscriptions.html','finance-expenses.html','client-documents.html'
   ]);
