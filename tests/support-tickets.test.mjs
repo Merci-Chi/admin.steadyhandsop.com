@@ -30,8 +30,8 @@ test('each edit compares current version and refuses overwriting changed tickets
 });
 test('sidebar alerts only open non-trashed tickets; high priorities route to Action Center',()=>{
  const a=readFileSync('admin-alerts.js','utf8'),o=readFileSync('admin-operations.js','utf8');
- assert.match(a,/sh_email_support_tickets',q=>q\.is\('deleted_at',null\)\.eq\('status','open'\)/);
- assert.match(o,/raw\('support'\)\.filter\(x=>!x\.deleted_at&&x\.priority==='high'/);
+ assert.match(a,/sh_email_support_tickets',q=>q\.is\('deleted_at',null\)\.or\('status.eq.open,and\(status.eq.in_progress,priority.eq.high\)'\)/);
+ assert.match(readFileSync('admin-action-center.js','utf8'),/case 'sh_email_support_tickets'/);
 });
 test('reporter uses explicit bounded diagnostic fields, no raw error data',()=>{
  const script=readFileSync('support-reporter.js','utf8'),edge=readFileSync('supabase/functions/sh-support-report/index.ts','utf8');

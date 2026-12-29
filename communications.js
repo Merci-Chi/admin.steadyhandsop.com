@@ -274,7 +274,9 @@ async function refresh(message=''){
  const dates=window.SHOpsPeriod.range(period,new Date(),from,to);
  if(!dates)throw Error('Choose a valid date range.');
  notice('Loading…');
- const result=await call('state',{status:tab,offset,limit:100,query,from:dates.start?.toISOString(),to:dates.end?new Date(+dates.end-1).toISOString():null,newsletter:isNews,automated:isRules});
+ let result=await call('state',{status:tab,offset,limit:100,query,from:dates.start?.toISOString(),to:dates.end?new Date(+dates.end-1).toISOString():null,newsletter:isNews,automated:isRules});
+ const deepJob=pendingDeepLink&&tab==='attention'?params.get('job'):null;
+ if(deepJob){while(result.isAdmin&&!result.jobs?.some(j=>j.id===deepJob)&&offset+100<result.total){offset+=100;result=await call('state',{status:tab,offset,limit:100,query,newsletter:isNews,automated:isRules});if(n!==request)return}}
  if(n!==request)return;
  if(!result.isAdmin)throw Error('Email administrator access is required.');
  state=result;templates=library(state.templates);
@@ -296,6 +298,7 @@ async function refresh(message=''){
  notice(message);icons();
  if(pendingDeepLink){
   pendingDeepLink=false;
+  if(deepJob){const job=state.jobs.find(j=>j.id===deepJob);if(job)inspect(job);else notice('The requested message is no longer in the attention queue.');}
   const deep=params.get('template'),t=deep&&(template(deep)||template(deep+':'+lang));
   if(params.has('compose')){
    if(deep&&(!t||t.archived||auth(t)))throw Error('That template is unavailable for sending.');

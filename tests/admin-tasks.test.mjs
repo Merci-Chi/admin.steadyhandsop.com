@@ -28,11 +28,11 @@ test('Tasks filter by assignee, origin, date, status, priority and literal searc
 });
 test('Only current assignee counts toward task alerts, including in Action Center',()=>{
  assert.equal(ownOverdue(rows,'admin',now),1);assert.equal(ownOverdue(rows,'sales',now),3);
- const filters=[];const q={eq:(a,b)=>{filters.push(['eq',a,b]);return q},lte:(a,b)=>{filters.push(['lte',a,b]);return q}};
+ const filters=[];const q={is:(a,b)=>{filters.push(['is',a,b]);return q},eq:(a,b)=>{filters.push(['eq',a,b]);return q},lte:(a,b)=>{filters.push(['lte',a,b]);return q}};
  ctx.SHAdminAlertsCore.sources['tasks.html'][0].filter(q,now,'admin');
- assert.deepEqual(filters,[['eq','assigned_to','admin'],['eq','status','open'],['lte','due_at',now.toISOString()]]);
+ assert.deepEqual(filters,[['is','deleted_at',null],['eq','assigned_to','admin'],['eq','status','open'],['lte','due_at',now.toISOString()]]);
  assert.match(read('admin-alerts.js'),/head:true\}\),now,user/);
- assert.match(read('admin-operations.js'),/mode==='action-center'\?q.eq\('assigned_to',window.steadyHandsAdminSession\?\.user\?\.id\)/);
+ assert.match(read('admin-alerts.js'),/q\.is\('deleted_at',null\)\.eq\('assigned_to',user\)\.eq\('status','open'\)/);
  assert.match(read('tasks.html'),/admin-tasks.js/);
  assert.doesNotMatch(read('tasks.html'),/linked-directory|admin-operations.js/);
 });

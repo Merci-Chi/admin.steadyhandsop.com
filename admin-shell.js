@@ -529,7 +529,7 @@
       const script=document.createElement('script');script.id='bookingAlertScript';script.src='admin-booking-alerts.js?v=20261229-support-workspace-v8';document.body.appendChild(script);
     }};
     if(!document.getElementById('adminAlertScript')){
-      const script=document.createElement('script');script.id='adminAlertScript';script.src='admin-alerts.js?v=20261229-support-workspace-v8';script.onload=installBooking;script.onerror=installBooking;document.body.appendChild(script);
+      const script=document.createElement('script');script.id='adminAlertScript';script.src='admin-alerts.js?v=20261229-action-center-v9';script.onload=installBooking;script.onerror=installBooking;document.body.appendChild(script);
     }else installBooking();
 
     // The separate admin app never originates outbound calls.

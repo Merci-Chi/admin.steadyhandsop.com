@@ -6961,3 +6961,17 @@ html[data-theme=dark] .task-workspace :is(.task-danger,.task-error,#taskFormNoti
 .st-col-title{width:31%}.st-col-site{width:22%}.st-col-date{width:18%}.st-col-priority{width:9%}.st-col-status{width:13%}.st-col-actions{width:116px}
 .st-table{min-width:800px}.st-high{color:#a52620;background:#fee6e2}.st-contact{display:grid;gap:8px;align-items:start}.st-contact .task-btn{justify-self:start}.st-contact .sh-context-email{margin:4px 0}
 html[data-theme=dark] .st-high{color:#ffb4ac;background:#622b29}
+
+/* Action Center: shared compact task workspace, selected exception details only. */
+.action-center-workspace .ac-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.action-center-workspace .task-tabs>button:last-child{margin-left:0}
+.ac-table{min-width:690px}.ac-col-record{width:33%}.ac-col-source{width:22%}.ac-col-date{width:19%}.ac-col-status{width:17%}.ac-col-actions{width:85px}
+.ac-high{color:#a52620!important;font-weight:650}.ac-high svg{width:12px;height:12px;vertical-align:middle}
+.ac-detail-head{padding:13px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--line)}
+.ac-detail-head h2{font-size:18px;margin:0;overflow-wrap:anywhere}.ac-detail-head p{font-size:12px;color:var(--muted);margin:4px 0;overflow-wrap:anywhere}
+.ac-detail-content{padding:14px 16px;display:grid;gap:12px}.ac-detail-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 18px}
+.ac-detail-content .task-header-actions{margin:0}.ac-detail .task-btn{text-decoration:none}.ac-table a.task-icon{text-decoration:none}
+.ac-source-highlight{outline:2px solid #1767c8;outline-offset:2px}
+html[data-theme=dark] .ac-high{color:#ffb4ac!important}
+@media(max-width:650px){.action-center-workspace .ac-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.ac-metrics .task-metric{padding:8px;gap:4px}.ac-metrics .task-metric span{font-size:10px;flex-wrap:wrap}.ac-metrics .task-metric strong{font-size:20px}.action-center-workspace .ac-table{min-width:0}.ac-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ac-table tr td:nth-child(5){grid-column:2}.ac-table tr td:nth-child(6){grid-column:2/-1}.ac-table .task-row-actions{display:flex;justify-content:flex-start}}
+@media(max-width:360px){.ac-detail-grid{grid-template-columns:1fr}.ac-metrics .task-metric span svg{display:none}}

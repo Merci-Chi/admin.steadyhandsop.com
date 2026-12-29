@@ -120,6 +120,7 @@ function renderList(){
  $('#bkList').querySelectorAll('[data-booking-id]').forEach(btn=>btn.addEventListener('click',()=>openBooking(btn.dataset.bookingId)));
 }
 function render(){renderCalendar();renderList();updateStats();window.lucide?.createIcons();}
+let deepBooking=new URLSearchParams(location.search).get('record');
 async function load(silent=false){
  if(!window.steadyHandsAdminSession||busy)return;
  busy=true;$('#bkRefresh').disabled=true;
@@ -140,6 +141,7 @@ async function load(silent=false){
   initialMonthLocated=true;
   entries=all;
   loaded=true;render();
+  if(deepBooking){const target=entries.find(r=>String(r.id)===deepBooking);if(target){const p=fmtParts(target.start_at);view.year=p.year;view.month=p.month-1;view.selected='';render();openBooking(target.id)}deepBooking=null}
   if(!all.length){
    setMessage('No bookings are visible to this admin login. If SQL Editor shows bookings, the authenticated ADMIN SELECT policy or GRANT is missing. See the booking permissions setup.');
   }else if(!entries.length){

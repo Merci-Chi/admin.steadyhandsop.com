@@ -4,6 +4,7 @@
  const list=document.getElementById('developmentList');
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  let rows=[],handoffs=[],filter='all';
+ let deepRecord=new URLSearchParams(location.search).get('record');
  const select=document.getElementById('developmentRecipientSelect');
  const recipientList=document.getElementById('developmentRecipientList');
  const recipientMessage=document.getElementById('developmentRecipientMessage');
@@ -45,10 +46,12 @@
   const {data,error}=await client().from('development_requests').select('*').order('created_at',{ascending:false}).limit(300);
   if(error){list.textContent='Unable to load development requests: '+error.message;return;}
   rows=data||[];
+  if(deepRecord&&!rows.some(r=>String(r.id)===deepRecord)&&/^\d+$/.test(deepRecord)){const result=await client().from('development_requests').select('*').eq('id',deepRecord).maybeSingle();if(result.data)rows.unshift(result.data)}
   const handoffResult=await client().rpc('admin_development_handoffs');
   if(handoffResult.error){document.getElementById('developmentHandoffs').textContent='Handoff inbox unavailable: '+handoffResult.error.message;}
   else {handoffs=handoffResult.data||[];const statuses=await client().rpc('admin_development_handoff_statuses');if(statuses.error){document.getElementById('developmentHandoffs').textContent='Unable to load development work statuses: '+statuses.error.message;return;}const byId=new Map((statuses.data||[]).map(x=>[x.handoff_id,x.work_status]));handoffs=handoffs.map(h=>({...h,work_status:byId.get(h.handoff_id)||'new'}));renderHandoffs();}
   render();
+  if(deepRecord){const el=[...list.querySelectorAll('[data-id]')].find(x=>x.dataset.id===deepRecord);if(el){el.classList.add('ac-source-highlight');el.scrollIntoView({block:'center'})}else{const note=document.createElement('p');note.textContent='The requested development record is unavailable.';list.prepend(note)}deepRecord=null}
  }
  function renderHandoffs(){
   const host=document.getElementById('developmentHandoffs');if(!host)return;

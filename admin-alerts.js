@@ -1,27 +1,52 @@
 /* Actionable counts only; server/RLS remains authoritative. One owning destination per source. */
 ((root)=>{
 'use strict';
-const statusCount=(table,filter)=>({table,filter});
+const statusCount=(table,filter,fields='id',transform=null)=>({table,filter,fields,transform});
 function dayInPacific(date=new Date()){
  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);
  const get=k=>parts.find(p=>p.type===k).value;
  return get('year')+'-'+get('month')+'-'+get('day');
 }
+const dueCallbackRows=rows=>rows.filter(x=>!['dnc','donotcall','donotcontact'].includes(String(x.outcome||'').toLowerCase().replace(/[^a-z]/g,'')));
+function subscriptionIssues(rows){
+ const latest=new Map();
+ for(const row of rows){
+  if(!row.subscriptionid)continue;
+  const previous=latest.get(row.subscriptionid);
+  if(!previous||String(row.updated||row.created||'')>String(previous.updated||previous.created||''))latest.set(row.subscriptionid,row);
+ }
+ return [...latest.values()].filter(x=>['PAST_DUE','DELINQUENT','FAILED'].includes(String(x.status||'').toUpperCase()));
+}
+const bookingSource=statusCount('sh_consultation_bookings',q=>q.eq('status','submitted'),'id,business_name,customer_name,status,created_at,start_at');
 const sources={
  'requests.html':[
-  statusCount('website_requests',q=>q.is('deleted_at',null).in('status',['new','submitted'])),
-  statusCount('portal_service_requests',q=>q.is('deleted_at',null).in('status',['new','submitted']))
+  statusCount('website_requests',q=>q.is('deleted_at',null).in('status',['new','submitted']),'id,company_name,status,created_at'),
+  statusCount('portal_service_requests',q=>q.is('deleted_at',null).in('status',['new','submitted']),'id,company_name,title,status,created_at')
  ],
- 'developer-requests.html':[statusCount('preview_developer_requests',q=>q.is('deleted_at',null).eq('status','new'))],
- 'support-tickets.html':[statusCount('sh_email_support_tickets',q=>q.is('deleted_at',null).eq('status','open'))],
- 'develop.html':[statusCount('development_requests',q=>q.eq('status','new'))],
- 'tasks.html':[statusCount('outreach_tasks',(q,now,user)=>q.eq('assigned_to',user).eq('status','open').lte('due_at',now.toISOString()))],
- 'follow-ups.html':[statusCount('crm',(q,now)=>q.eq('stage','callback').or('do_not_call.eq.false,do_not_call.is.null').or('admin_archived.eq.false,admin_archived.is.null').or('callbackat.lte.'+now.toISOString()+',and(callbackat.is.null,callbackdate.lte.'+dayInPacific(now)+')'))],
- 'client-websites.html':[statusCount('admin_client_websites',(q,now)=>{const until=dayInPacific(new Date(+now+30*86400000));return q.or('health_status.in.(down,error,unreachable,degraded),domain_expires_on.lte.'+until+',hosting_renews_on.lte.'+until+',ssl_expires_on.lte.'+until)})],
- 'payouts.html':[statusCount('callcenter_commissions',q=>q.eq('status','pending'))]
+ 'developer-requests.html':[statusCount('preview_developer_requests',q=>q.is('deleted_at',null).eq('status','new'),'id,business_name,site_slug,status,created_at')],
+ 'support-tickets.html':[statusCount('sh_email_support_tickets',q=>q.is('deleted_at',null).or('status.eq.open,and(status.eq.in_progress,priority.eq.high)'),'id,support_code,operation,status,priority,created_at,app_key')],
+ 'develop.html':[statusCount('development_requests',q=>q.eq('status','new').is('viewed_at',null),'id,company_name,status,created_at,crm_id')],
+ 'tasks.html':[statusCount('outreach_tasks',(q,now,user)=>q.is('deleted_at',null).eq('assigned_to',user).eq('status','open').lte('due_at',now.toISOString()),'id,title,assigned_to,status,priority,due_at,created_at')],
+ 'follow-ups.html':[statusCount('crm',(q,now)=>q.eq('stage','callback').or('do_not_call.eq.false,do_not_call.is.null').or('admin_archived.eq.false,admin_archived.is.null').or('callbackat.lte.'+now.toISOString()+',and(callbackat.is.null,callbackdate.lte.'+dayInPacific(now)+')'),'id,company,name,callbackat,callbackdate,callback_owner_id,assigned_user_id,outcome',dueCallbackRows)],
+ 'client-websites.html':[statusCount('admin_client_websites',(q,now)=>{const until=dayInPacific(new Date(+now+30*86400000));return q.or('health_status.in.(down,error,unreachable,degraded),domain_expires_on.lte.'+until+',hosting_renews_on.lte.'+until+',ssl_expires_on.lte.'+until)},'id,client_id,company_name,domain_name,health_status,domain_expires_on,hosting_renews_on,ssl_expires_on,updated_at')],
+ 'payouts.html':[statusCount('callcenter_commissions',q=>q.eq('status','pending'),'id,client_name,status,created_at,commission_amount_cents')],
+ 'finance-subscriptions.html':[statusCount('square',q=>q.not('subscriptionid','is',null),'id,subscriptionid,status,company,name,customerid,created,updated,chargedthrough',subscriptionIssues)]
 };
+async function readSourceRows(client,def,now,user){
+ const rows=[];for(let offset=0;;){
+  const result=await def.filter(client.from(def.table).select(def.fields),now,user).order('id').range(offset,offset+499);
+  if(result.error||!Array.isArray(result.data))throw Error(result.error?.message||'Source records unavailable');
+  rows.push(...result.data);if(result.data.length<500)break;offset+=result.data.length;
+ }
+ return def.transform?def.transform(rows):rows;
+}
+async function countSource(client,def,now,user){
+ if(def.transform)return (await readSourceRows(client,def,now,user)).length;
+ const r=await def.filter(client.from(def.table).select('id',{count:'exact',head:true}),now,user);
+ if(r.error||countValue(r.count)===null)throw Error('Count unavailable');return r.count;
+}
 const emailPages=['email-center.html','email-automations.html','newsletters.html'];
-const labels={'requests.html':'New client and website requests','developer-requests.html':'New preview requests','support-tickets.html':'Open support tickets','develop.html':'New development requests','tasks.html':'My overdue open tasks','follow-ups.html':'CRM callbacks due','client-websites.html':'Websites with an upcoming renewal or health issue','payouts.html':'Pending commissions','bookings.html':'Submitted bookings','email-center.html':'Messages awaiting review or failed delivery','email-automations.html':'Automated messages awaiting review or failed delivery','newsletters.html':'Newsletter messages awaiting review or failed delivery'};
+const labels={'requests.html':'New client and website requests','developer-requests.html':'New preview requests','support-tickets.html':'Open or high-priority in-progress support tickets','develop.html':'New development requests','tasks.html':'My overdue open tasks','follow-ups.html':'CRM callbacks due','client-websites.html':'Websites with an upcoming renewal or health issue','payouts.html':'Pending commissions','finance-subscriptions.html':'Subscriptions requiring review','bookings.html':'Submitted bookings','email-center.html':'Messages awaiting review or failed delivery','email-automations.html':'Automated messages awaiting review or failed delivery','newsletters.html':'Newsletter messages awaiting review or failed delivery'};
 const known=new Map(),stale=new Set();
 function countValue(n){return Number.isSafeInteger(n)&&n>=0?n:null}
 function aggregate(paths,counts,errors=new Set()){
@@ -29,8 +54,9 @@ function aggregate(paths,counts,errors=new Set()){
  return {count:unique.reduce((total,p)=>total+(counts.get(p)||0),0),stale:unique.some(p=>errors.has(p))};
 }
 const display=n=>n>99?'99+':String(n);
-const pure={dayInPacific,aggregate,display,countValue,sources,labels,emailPages};
-if(!root.document){root.SHAdminAlertsCore=pure;return}
+const pure={dayInPacific,aggregate,display,countValue,sources,labels,emailPages,bookingSource,readSourceRows,countSource,dueCallbackRows,subscriptionIssues};
+root.SHAdminAlertsCore=pure;
+if(!root.document||root.steadyHandsWorkspaceHost)return;
 const doc=root.document;
 let active=false,busy=false,rerun=false,timer,actor='';
 function render(){
@@ -59,7 +85,7 @@ async function refresh(){
  if(!client||!user||doc.hidden)return;
  if(actor!==user){known.clear();stale.clear();actor=user}
  const now=new Date();busy=true;
- const count=async ({table,filter})=>{const r=await filter(client.from(table).select('id',{count:'exact',head:true}),now,user);if(r.error||countValue(r.count)===null)throw Error('Count unavailable');return r.count};
+ const count=def=>countSource(client,def,now,user);
  const results=await Promise.allSettled([...Object.entries(sources).map(async([path,defs])=>[path,(await Promise.all(defs.map(count))).reduce((a,b)=>a+b,0)]), (async()=>{
   const {data:session}=await client.auth.getSession();if(session?.session?.user?.id!==user)throw Error('Session changed');
   const r=await client.functions.invoke('sh-email-control',{body:{action:'alert_counts'},headers:{Authorization:'Bearer '+session.session.access_token}});

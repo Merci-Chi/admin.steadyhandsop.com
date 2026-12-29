@@ -297,6 +297,6 @@ $('requestList').addEventListener('click',e=>{const b=e.target.closest('button')
 });
 $('requestOverlay').addEventListener('click',e=>{if(e.target.id==='requestOverlay')closeDrawer()});
 doc.addEventListener('keydown',e=>{if(!$('requestOverlay').hidden){if(e.key==='Escape')closeDrawer();return}if(ready&&!busy&&sel.key(e,visible().map(keyOf)))selection()});
-function start(){if(actor)return;actor=root.steadyHandsAdminSession?.user?.id;if(!actor)return;loadPrefs();load()}
+async function start(){if(actor)return;actor=root.steadyHandsAdminSession?.user?.id;if(!actor)return;loadPrefs();const target=new URLSearchParams(location.search).get('record');if(target)f={...defaults};await load();if(target&&ready){const r=rows.find(x=>keyOf(x)===target);if(r){f.tab=r.deleted_at?'deleted':'all';sync();render();openRequest(target)}else{$('requestNotice').textContent='The requested record no longer exists or is not accessible.'}}}
 if(root.steadyHandsAdminSession)start();else root.addEventListener('steadyhands:admin-ready',start,{once:true});
 })(typeof window==='undefined'?globalThis:window);
