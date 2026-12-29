@@ -1,0 +1,37 @@
+/* Shared allowlist for the persistent admin workspace. */
+(() => {
+  'use strict';
+  const pages = new Set([
+    'index.html','admin.html','users.html','status.html','onboarding.html','agreement-actions.html',
+    'other-actions.html','training.html','clients.html','secrets.html','merchant-integrations.html',
+    'preview-access.html','leads.html','requests.html','developer-requests.html','support-tickets.html',
+    'bookings.html','develop.html','activity.html','work-hours.html','call-management.html','skills.html',
+    'earnings.html','company-analytics.html','deals.html','pipeline.html','payouts.html','phones.html',
+    'login-activity.html','audit.html','system.html','account.html','call.html','terms.html',
+    'salesperson-progress.html','tasks.html'
+  ]);
+  const base = new URL('./',location.href);
+  function normalize(value) {
+    try {
+      if(typeof value!=='string'||!value.trim())return null;
+      const url = new URL(value,base);
+      if(url.origin!==base.origin || !url.pathname.startsWith(base.pathname))return null;
+      const name=url.pathname.slice(base.pathname.length)||'index.html';
+      if(name==='email-integrations.html')return 'merchant-integrations.html#email-integrations';
+      if(!pages.has(name))return null;
+      url.searchParams.delete('standalone');
+      return name+url.search+url.hash;
+    } catch {return null;}
+  }
+  function workspaceURL(route) {
+    const url=new URL('workspace.html',base);
+    url.searchParams.set('route',normalize(route)||'index.html');
+    return url.href;
+  }
+  function clickable(event,anchor) {
+    return !!anchor && !event.defaultPrevented && event.button===0 &&
+      !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey &&
+      !anchor.hasAttribute('download') && (!anchor.target||anchor.target==='_self');
+  }
+  window.SteadyHandsRoutes={normalize,workspaceURL,clickable};
+})();

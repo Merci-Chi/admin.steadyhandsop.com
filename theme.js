@@ -31,7 +31,8 @@
   }
 
   // Apply cached appearance immediately to minimize light/dark flashing.
-  applyTheme(cachedTheme(), false);
+  const workspaceTheme=window.steadyHandsWorkspaceHost?.themeFor(window);
+  applyTheme(valid(workspaceTheme)?workspaceTheme:cachedTheme(), false);
 
   async function syncAccountTheme() {
     const client = window.steadyHandsCRMClient;
@@ -70,6 +71,7 @@
   document.addEventListener('DOMContentLoaded', () => {
     document.body?.setAttribute('data-theme', document.documentElement.dataset.theme || cachedTheme());
 
+    if(window.steadyHandsWorkspaceHost)return; // The shell syncs account theme once.
     // Supabase/auth scripts may initialize just after DOMContentLoaded.
     let attempts = 0;
     const trySync = () => {

@@ -6224,3 +6224,55 @@ html[data-theme="dark"] .admin-app-shell .admin-mobile-menu {
 }
 /* Embedded agreement remains a standalone, naturally scrolling document. */
 html[data-admin-page="terms"]:not(.admin-terms-shell){overflow-y:auto!important;height:auto}
+
+/* Persistent workspace: keep the navy rail mounted and independent of page content. */
+.admin-app-shell .admin-desktop-sidebar,
+.admin-app-shell .admin-mobile-menu,
+html[data-theme="dark"] .admin-app-shell .admin-desktop-sidebar,
+html[data-theme="dark"] .admin-app-shell .admin-mobile-menu {
+  --nav-surface:#102945;--nav-text:#f4f8ff;--nav-muted:#c4d6eb;
+  --nav-border:rgba(221,236,255,.19);--nav-selected:#244d80;--nav-selected-text:#fff;
+  background:linear-gradient(170deg,#102945 0%,#14385f 100%)!important;
+  color:var(--nav-text);
+}
+.admin-app-shell .admin-desktop-brand,.admin-app-shell .admin-side-head{
+  background:linear-gradient(110deg,#102945,#173d70);
+}
+.admin-app-shell .admin-nav-group[open]>summary{background:#244d80;color:#fff}
+.admin-app-shell .admin-nav-group>summary:hover{background:#24466e;color:#fff}
+.admin-app-shell .admin-nav-children .admin-side-link.active,
+.admin-app-shell .admin-nav-footer .admin-side-link.active{background:#2866aa!important;color:white!important}
+.admin-app-shell .admin-nav-children .admin-side-link:hover,
+.admin-app-shell .admin-nav-footer .admin-side-link:hover{background:#254b77;color:#fff}
+.admin-app-shell .admin-nav-avatar{background:#244d80;color:#e1eeff}
+.admin-app-shell .admin-desktop-links,.admin-app-shell .admin-side-nav{scrollbar-color:#5277a1 transparent}
+html[data-admin-page="workspace"],html[data-admin-page="workspace"] body{height:100%;overflow:hidden!important;padding:0!important;margin:0}
+body.page-admin-workspace>.app{display:flex;flex-direction:column;height:100vh!important;height:100dvh!important;min-height:0!important;max-width:none!important;padding:0!important;border-radius:0!important;overflow:hidden!important}
+body.admin-app-shell.page-admin-workspace>.app>.workspace-pane{position:relative;flex:1;min-height:0;padding:0!important;margin:0!important;overflow:hidden!important;width:100%!important;max-width:none!important;background:var(--bg,#f2f5f8)}
+.workspace-frame-slot{width:100%;height:100%;min-height:0}
+.workspace-content-frame{display:block;width:100%;height:100%;border:0;background:var(--bg,#f2f5f8)}
+.workspace-mobile-header{display:none!important}
+.workspace-progress{position:absolute;top:0;left:0;width:100%;height:3px;z-index:12;pointer-events:none;overflow:hidden;background:transparent}
+.workspace-progress::before{content:"";display:block;height:100%;width:34%;background:#2b91ef;animation:workspace-load 1.2s ease-in-out infinite}
+@keyframes workspace-load{from{transform:translateX(-100%)}to{transform:translateX(295%)}}
+.workspace-loading-controls{position:absolute;left:50%;top:13px;transform:translateX(-50%);z-index:10;display:flex;align-items:center;gap:8px;background:var(--card,#fff);color:var(--text,#122033);box-shadow:0 3px 15px #0002;border-radius:9px;padding:8px 12px;font-size:12px;white-space:normal}
+.workspace-loading-controls[hidden]{display:none!important}
+.workspace-loading-controls button,.workspace-loading-controls a{border:0;background:#174b83;color:white;border-radius:6px;padding:7px 9px;text-decoration:none;cursor:pointer;white-space:nowrap}
+.workspace-progress[hidden],.workspace-loading-controls>[hidden]{display:none!important}
+html.admin-embedded,html.admin-embedded body{height:100%;overflow:hidden!important;margin:0!important;padding:0!important}
+html.admin-embedded body.admin-app-shell>.app{
+  position:fixed!important;inset:0!important;left:0!important;right:0!important;max-width:none!important;
+  margin:0!important;width:100%!important;min-height:0!important;height:100vh!important;height:100dvh!important;overflow:hidden!important;display:flex;flex-direction:column;padding:0!important;border-radius:0!important;
+}
+html.admin-embedded body.admin-app-shell>.app>.content{min-height:0;flex:1;overflow:auto!important;max-width:none!important;scroll-behavior:auto}
+html.admin-embedded .admin-desktop-sidebar,html.admin-embedded .admin-mobile-menu-button,html.admin-embedded .bottom-nav{display:none!important}
+html.admin-embedded .admin-access-screen{position:absolute!important;inset:0!important}
+@media(max-width:699px){
+  .page-admin-workspace .workspace-mobile-header{display:flex!important;flex:none;min-height:48px;padding:8px 12px}
+  .page-admin-workspace .workspace-mobile-header .topbar-row{margin:0;padding:0;align-items:center}
+  .page-admin-workspace .workspace-mobile-header h1{font-size:17px;margin:0}
+  .page-admin-workspace .workspace-mobile-header .admin-kicker{display:none}
+  .page-admin-workspace .workspace-mobile-header .admin-mobile-menu-button{width:36px;height:36px;flex-basis:36px}
+  .workspace-loading-controls{max-width:90%;flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:reduce){.workspace-progress::before{animation:none;width:100%}}

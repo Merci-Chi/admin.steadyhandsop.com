@@ -14,7 +14,7 @@ function setBadge(count){
     link.setAttribute('aria-label',count?('Bookings, '+count+' submitted requests'):'Bookings');
   });
   document.title=document.title.replace(/^\\(\\d+\\+?\\)\\s*/, '');
-  if(count && !location.pathname.endsWith('/bookings.html'))document.title='('+count+') '+document.title;
+  if(count && !(window.steadyHandsWorkspace?.current().split(/[?#]/)[0]==='bookings.html'||location.pathname.endsWith('/bookings.html')))document.title='('+count+') '+document.title;
 }
 
 function toast(message){

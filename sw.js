@@ -1,5 +1,5 @@
 /* Steady Hands Admin service worker.
-   Freshness-first: admin app files come from the network whenever available. */
+   HTML is revalidated; versioned static files may use the browser HTTP cache. */
 self.addEventListener('install', () => self.skipWaiting());
 
 self.addEventListener('activate', event => {
@@ -23,9 +23,16 @@ self.addEventListener('fetch', event => {
   try { url = new URL(request.url); } catch { return; }
   if (url.origin !== self.location.origin) return;
 
-  event.respondWith(
-    fetch(request, { cache: 'no-store' }).catch(() => fetch(request))
-  );
+  // Do not force a full download of the shared CSS, scripts, or icons on
+  // every page switch. Honor the HTTP cache for versioned static assets only.
+  // HTML and unversioned resources still revalidate, and database/API traffic
+  // never passes through this same-origin static resource policy.
+  const staticAsset = /\.(?:css|js|png|svg|jpg|jpeg|webp|woff2?|ico)$/i.test(url.pathname);
+  if(staticAsset && (url.searchParams.has('v')||/\.(?:png|svg|jpg|jpeg|webp|woff2?|ico)$/i.test(url.pathname))) {
+    event.respondWith(fetch(request,{cache:'default'}));
+  } else {
+    event.respondWith(fetch(request,{cache:'no-cache'}));
+  }
 });
 
 /* Clicking a displayed booking notification opens the existing PWA. */

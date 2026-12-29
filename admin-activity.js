@@ -219,6 +219,13 @@
         }
       };
       const callsPromise=readAll('callcenter_call_activity','id,user_id,crm_id,duration_seconds,outcome,created_at');
+      // Start independent lookups with the call history, rather than waiting
+      // for all call pages first. Settled promises avoid unhandled failures.
+      const secondaryPromise=Promise.allSettled([
+        readAll('callcenter_profiles','user_id,display_name,email','user_id'),
+        readAll('callcenter_transcripts','id,call_activity_id'),
+        window.steadyHandsLoadPerformanceFollowups({client:c,activities:callsPromise})
+      ]);
       // Render primary activity immediately, without waiting for optional requests.
       const calls=await callsPromise;
       state.rows=calls.sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
@@ -233,11 +240,7 @@
           : 'Supabase returned no call activity records. Check database read access for this administrator.';
       }
       // Secondary lookups cannot block the initial call history.
-      const secondary=await Promise.allSettled([
-        readAll('callcenter_profiles','user_id,display_name,email','user_id'),
-        readAll('callcenter_transcripts','id,call_activity_id'),
-        window.steadyHandsLoadPerformanceFollowups({client:c,activities:Promise.resolve(calls)})
-      ]);
+      const secondary=await secondaryPromise;
       const users=secondary[0].status==='fulfilled'?secondary[0].value:[];
       const transcripts=secondary[1].status==='fulfilled'?secondary[1].value:[];
       const followups=secondary[2].status==='fulfilled'?{data:secondary[2].value}:{error:secondary[2].reason};
@@ -256,18 +259,17 @@
       for(const t of transcripts)if(t.call_activity_id)state.transcripts.set(String(t.call_activity_id),t);
 
       const crmIds=[...new Set(state.rows.map(r=>r.crm_id).filter(Boolean))];
-      for(let i=0;i<crmIds.length;i+=100){
-        const ids=crmIds.slice(i,i+100);
-        // Only request the fields needed to label calls. Optional CRM columns
-        // can vary by schema and must not cause all lead labels to disappear.
-        const {data,error}=await c.from('crm')
-          .select('id,company,name,phone')
-          .in('id',ids);
-        if(error){
-          warnings.push('CRM lead lookup failed: '+error.message);
-          break;
+      // Keep the request size bounded, but fetch up to four batches at once.
+      // A large history no longer waits for one network round trip per 100 IDs.
+      for(let i=0;i<crmIds.length;i+=400){
+        const batches=[];
+        for(let j=i;j<Math.min(i+400,crmIds.length);j+=100)batches.push(crmIds.slice(j,j+100));
+        const results=await Promise.allSettled(batches.map(ids=>c.from('crm').select('id,company,name,phone').in('id',ids)));
+        for(const result of results){
+          const error=result.status==='rejected'?result.reason:result.value?.error;
+          if(error){warnings.push('CRM lead lookup failed: '+(error.message||String(error)));continue;}
+          for(const lead of result.value?.data||[])state.leads.set(String(lead.id),lead);
         }
-        for(const lead of data||[]) state.leads.set(String(lead.id),lead);
       }
       if(crmIds.length && state.leads.size===0){
         warnings.push('No matching CRM leads were returned for '+crmIds.length+' linked call IDs. Check CRM SELECT permissions or missing lead records.');

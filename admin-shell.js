@@ -1,5 +1,9 @@
 (() => {
-  const page = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+  if(window.steadyHandsRedirecting)return;
+  const workspace=window.steadyHandsWorkspace;
+  const embedded=!!window.steadyHandsWorkspaceHost;
+  const routePage=()=>workspace?.current().split(/[?#]/)[0] || (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+  let page = routePage();
   // The login agreement iframe is public and must never mount the admin shell.
   if (page === 'terms.html' && location.search?.includes('embedded=1')) return;
 
@@ -41,6 +45,32 @@
     'salesperson-progress.html': { title:'Salesperson Progress', active:'salespeople' },
     'tasks.html': { title:'Assigned Tasks', active:'salespeople' }
   };
+
+  function prepareTerms() {
+    if(page!=='terms.html')return;
+    const terms=document.querySelector('.terms-page');
+    document.documentElement.classList.add('admin-terms-shell');
+    terms?.classList.add('app');
+    terms?.querySelector('.terms-wrap')?.classList.add('content');
+    terms?.querySelector('.terms-top')?.classList.add('topbar');
+    terms?.querySelector('.terms-top-inner')?.classList.add('topbar-row');
+  }
+  if(embedded){
+    const applyEmbedded=()=>{
+      const meta=pageMeta[page]||{title:'Admin'};
+      prepareTerms();
+      document.body.classList.add('admin-app-shell');
+      document.documentElement.classList.add('admin-embedded');
+      document.title=meta.title+' • Steady Hands Admin';
+      const title=document.querySelector('.topbar h1,.call-topbar h1');
+      if(title)title.textContent=meta.title;
+      document.querySelectorAll('.bottom-nav').forEach(nav=>{nav.hidden=true;});
+      if(page==='call.html')document.querySelectorAll('.call-controls,.call-btn').forEach(el=>{el.hidden=true;});
+      window.lucide?.createIcons();
+    };
+    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',applyEmbedded,{once:true});else applyEmbedded();
+    return;
+  }
 
   function nav(active) {
     const items = [
@@ -118,7 +148,8 @@
   ];
   const navStateKey = 'steadyhands-admin-navigation-v2';
   const validGroup = id => groups.some(group => group.id === id);
-  const currentHref = () => page === 'merchant-integrations.html' && location.hash === '#email-integrations'
+  const currentHref = () => page === 'merchant-integrations.html' &&
+    (workspace ? workspace.current().endsWith('#email-integrations') : location.hash === '#email-integrations')
     ? 'merchant-integrations.html#email-integrations' : page;
   function activeGroup() {
     if (['call.html','salesperson-progress.html','tasks.html'].includes(page)) return 'team';
@@ -213,6 +244,11 @@
     writeNavState();
   }
   window.addEventListener('hashchange', updateActiveLinks);
+  if(workspace)window.addEventListener('steadyhands:route-changed',()=>{
+    page=routePage();
+    document.title=(pageMeta[page]?.title||'Admin')+' • Steady Hands Admin';
+    updateActiveLinks();
+  });
   window.addEventListener('pageshow',event=>{
     if(!event.persisted)return;
     const saved=readNavState();
@@ -312,7 +348,7 @@
     overlay.addEventListener('click', event => {
       if (event.target.closest('a[href]')) {
         saveScroll(mobileNav,'mobile');
-        document.body.classList.remove('admin-side-menu-open');
+        if(workspace)setOpen(false);else document.body.classList.remove('admin-side-menu-open');
       }
     });
     document.addEventListener('keydown', event => {
@@ -330,7 +366,7 @@
     document.title = meta.title + ' • Steady Hands Admin';
 
     const h1 = document.querySelector('.topbar h1, .call-topbar h1');
-    if (h1) h1.textContent = meta.title;
+    if (h1 && !workspace) h1.textContent = meta.title;
 
     document.querySelectorAll('.bottom-nav').forEach(el => {
       el.innerHTML = nav(meta.active);
@@ -338,14 +374,7 @@
 
     // Terms also opens as public content inside the sign-in agreement iframe;
     // only the standalone admin view receives the application layout.
-    if(page==='terms.html'){
-      const terms=document.querySelector('.terms-page');
-      document.documentElement.classList.add('admin-terms-shell');
-      terms?.classList.add('app');
-      terms?.querySelector('.terms-wrap')?.classList.add('content');
-      terms?.querySelector('.terms-top')?.classList.add('topbar');
-      terms?.querySelector('.terms-top-inner')?.classList.add('topbar-row');
-    }
+    if(!workspace)prepareTerms();
     document.body.classList.add('admin-app-shell');
     // Desktop rail is a separate fixed scroll region from the main .app.
     if (!document.querySelector('.admin-desktop-sidebar')) {
@@ -362,7 +391,7 @@
     developmentAlerts();
 
     if(!document.getElementById('bookingAlertScript')){
-      const script=document.createElement('script');script.id='bookingAlertScript';script.src='admin-booking-alerts.js?v=20261110';
+      const script=document.createElement('script');script.id='bookingAlertScript';script.src='admin-booking-alerts.js?v=20261228-workspace-v1';
       document.body.appendChild(script);
     }
 

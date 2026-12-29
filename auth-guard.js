@@ -1,6 +1,10 @@
 // Admin-only authentication gate for admin.steadyhandsop.com
 (() => {
-  if (location.pathname.endsWith('/login.html')) return;
+  if (location.pathname.endsWith('/login.html') || window.steadyHandsRedirecting) return;
+  const workspaceHost=window.steadyHandsWorkspaceHost;
+  function returnToLogin() {
+    if(!workspaceHost?.authLostFrom(window))location.replace('login.html');
+  }
 
   const ADMIN_ROLE = 'ADMIN';
   const CHECK_TIMEOUT_MS = 30000;
@@ -31,7 +35,7 @@
       try { await window.steadyHandsCRMClient?.auth.signOut(); } catch (error) {
         console.warn('Admin sign-out failed:', error);
       }
-      location.replace('login.html');
+      returnToLogin();
     });
   }
 
@@ -53,8 +57,12 @@
     loading.innerHTML = '<section class="admin-access-card" role="status" aria-live="polite"><h1>Checking administrator access…</h1><p id="adminAccessProgress">Connecting to your workspace. Please stay on this page.</p></section>';
     document.body.appendChild(loading);
     try {
-      if (!window.supabase) throw new Error('Sign-in library unavailable. Reload the page.');
-      const client = window.steadyHandsCRMClient || window.supabase.createClient(
+      // Only the active same-origin workspace panel can borrow the already
+      // initialized Supabase client. Every panel still verifies a fresh active
+      // ADMIN permission against the server before its data is displayed.
+      const workspaceClient=workspaceHost?.clientFor(window);
+      if (!workspaceClient && !window.supabase && !window.steadyHandsCRMClient) throw new Error('Sign-in library unavailable. Reload the page.');
+      const client = workspaceClient || window.steadyHandsCRMClient || window.supabase.createClient(
         'https://glonbvrcudwuzjundrii.supabase.co',
         'sb_publishable_VZbed_uuOXSE744UrAfHXw_z2xDdYtr',
         { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }
@@ -68,7 +76,7 @@
       if (currentAttempt !== attempt) return;
       const session = sessionData?.session;
       if (!session?.user?.id) {
-        location.replace('login.html');
+        returnToLogin();
         return;
       }
 

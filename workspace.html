@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en" data-admin-page="workspace">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#102945">
+  <meta name="apple-mobile-web-app-title" content="Steady Hands Admin">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="images/icon-192.png">
+  <title>Steady Hands Admin</title>
+  <link rel="stylesheet" href="styles.css?v=20261228-workspace-v1">
+  <script src="theme.js?v=20261228-workspace-v1"></script>
+  <script src="https://unpkg.com/lucide@latest" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
+  <script src="workspace-routes.js?v=20261228-workspace-v1" defer></script>
+  <script src="workspace-router.js?v=20261228-workspace-v1" defer></script>
+  <script src="auth-guard.js?v=20261228-workspace-v1" defer></script>
+  <script src="admin-shell.js?v=20261228-workspace-v1" defer></script>
+  <script src="app-update.js?v=20261228-workspace-v1" defer></script>
+</head>
+<body class="page-admin-workspace">
+  <div class="app">
+    <header class="topbar workspace-mobile-header">
+      <div class="topbar-row"><div><span class="admin-kicker">STEADY HANDS</span><h1>Admin</h1></div></div>
+    </header>
+    <main id="workspacePane" class="content workspace-pane" aria-busy="true">
+      <div id="workspaceProgress" class="workspace-progress" aria-hidden="true"></div>
+      <div id="workspaceLoadingControls" class="workspace-loading-controls">
+        <span id="workspaceStatus" role="status">Loading page…</span>
+        <button id="workspaceRetry" type="button" hidden>Retry</button>
+        <a id="workspaceStandalone" target="_blank" rel="noopener" hidden>Open page in a new tab</a>
+      </div>
+      <div id="workspaceFrameSlot" class="workspace-frame-slot"></div>
+    </main>
+  </div>
+</body>
+</html>
