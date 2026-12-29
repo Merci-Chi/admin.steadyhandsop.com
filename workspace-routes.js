@@ -8,7 +8,8 @@
     'bookings.html','develop.html','activity.html','work-hours.html','call-management.html','skills.html',
     'earnings.html','company-analytics.html','deals.html','pipeline.html','payouts.html','phones.html',
     'login-activity.html','audit.html','system.html','account.html','call.html','terms.html',
-    'salesperson-progress.html','tasks.html'
+    'salesperson-progress.html','tasks.html',
+    'action-center.html','company-calendar.html','follow-ups.html','dnc.html','data-management.html','finance-overview.html','finance-payments.html','finance-subscriptions.html','finance-expenses.html','client-documents.html'
   ]);
   const base = new URL('./',location.href);
   function normalize(value) {

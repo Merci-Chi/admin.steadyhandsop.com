@@ -8,6 +8,16 @@
   if (page === 'terms.html' && location.search?.includes('embedded=1')) return;
 
   const pageMeta = {
+    'action-center.html': { title:'Action Center', active:'more' },
+    'company-calendar.html': { title:'Company Calendar', active:'more' },
+    'follow-ups.html': { title:'Follow-ups', active:'more' },
+    'dnc.html': { title:'Do Not Call', active:'more' },
+    'data-management.html': { title:'Data Management', active:'more' },
+    'finance-overview.html': { title:'Financial Overview', active:'more' },
+    'finance-payments.html': { title:'Payments & Invoices', active:'more' },
+    'finance-subscriptions.html': { title:'Subscriptions', active:'more' },
+    'finance-expenses.html': { title:'Expenses', active:'more' },
+    'client-documents.html': { title:'Client Documents', active:'more' },
     'index.html': { title:'Overview', active:'overview' },
     'admin.html': { title:'Sales Associates', active:'salespeople' },
     'users.html': { title:'Users & Access', active:'users' },
@@ -45,7 +55,7 @@
     'call.html': { title:'Call Details', active:'salespeople' },
     'terms.html': { title:'Terms & Conditions', active:'more' },
     'salesperson-progress.html': { title:'Salesperson Progress', active:'salespeople' },
-    'tasks.html': { title:'Assigned Tasks', active:'salespeople' }
+    'tasks.html': { title:'Tasks & Assignments', active:'salespeople' }
   };
 
   function prepareTerms() {
@@ -101,6 +111,8 @@
   const groups = [
     {id:'dashboard',label:'Dashboard',icon:'layout-dashboard',items:[
       ['index.html','layout-dashboard','Overview'],
+      ['action-center.html','list-todo','Action Center'],
+      ['company-calendar.html','calendar-days','Company Calendar'],
       ['company-analytics.html','chart-no-axes-combined','Analytics']
     ]},
     {id:'requests',label:'Requests & Support',icon:'inbox',items:[
@@ -114,13 +126,15 @@
       ['client-directory.html','link-2','Unlinked Customers'],
       ['client-websites.html','globe','Websites & Domains'],
       ['client-integrations.html','plug','Integrations'],
-      ['bookings.html','calendar-days','Bookings']
+      ['bookings.html','calendar-days','Bookings'],
+      ['client-documents.html','folder-open','Client Documents']
     ]},
     {id:'team',label:'Team',icon:'users-round',items:[
       ['admin.html','users','Sales Associates'],
       ['status.html','activity','Team Status'],
       ['activity.html','chart-no-axes-combined','Performance'],
       ['work-hours.html','clock-3','Work Hours'],
+      ['tasks.html','list-todo','Tasks & Assignments'],
       ['onboarding.html','clipboard-check','Onboarding & Training'],
       ['agreement-actions.html','file-signature','Agreement Actions']
     ]},
@@ -128,6 +142,9 @@
       ['leads.html','contact-round','All Leads'],
       ['pipeline.html','workflow','Sales Pipeline'],
       ['deals.html','handshake','Deals'],
+      ['follow-ups.html','calendar-clock','Follow-ups'],
+      ['dnc.html','phone-off','Do Not Call'],
+      ['data-management.html','database','Data Management'],
       ['call-management.html','phone-call','Call Management'],
       ['phones.html','phone-forwarded','Phone Numbers']
     ]},
@@ -136,6 +153,10 @@
       ['preview-access.html','link-2','Preview Access']
     ]},
     {id:'finance',label:'Finance',icon:'wallet',items:[
+      ['finance-overview.html','chart-pie','Financial Overview'],
+      ['finance-payments.html','receipt','Payments & Invoices'],
+      ['finance-subscriptions.html','repeat','Subscriptions'],
+      ['finance-expenses.html','wallet','Expenses'],
       ['payouts.html','circle-dollar-sign','Payouts'],
       ['merchant-integrations.html','credit-card','Merchant Integrations']
     ]},

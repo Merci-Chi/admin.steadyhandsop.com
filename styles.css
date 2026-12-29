@@ -6562,3 +6562,13 @@ html[data-theme="dark"] .ops-content .ops-error,html[data-theme="dark"] .ops-con
 .linked-directory .ops-tabs button[aria-selected=true]{background:var(--blue-soft)}
 .linked-directory .ops-section>h3:not(:first-child){margin-top:16px}
 .linked-directory .ops-section>.ops-btn{margin-top:10px}
+
+/* Operations workspace and private number registry. */
+.hub-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;padding:14px}
+.hub-calendar .ops-metric{padding:10px;min-height:85px}
+.linked-directory .ops-tools label input,.linked-directory .ops-tools label select{max-width:100%}
+.linked-directory .ops-detail textarea,.linked-directory #dncCopyFallback{width:100%;min-height:100px;max-height:260px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text)}
+.linked-directory #dncCustom,.linked-directory #hubCustom{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.linked-directory .ops-row strong{overflow-wrap:anywhere;max-width:60%}
+.hub-signature{max-width:100%;max-height:200px;object-fit:contain;background:white;padding:8px;border-radius:6px}
+@media(max-width:600px){.hub-calendar{grid-template-columns:repeat(3,minmax(0,1fr))}.linked-directory .ops-row strong{max-width:100%}}
