@@ -6362,3 +6362,71 @@ html[data-theme="dark"][data-admin-page="admin"] .associate-inline-detail .assoc
   html[data-admin-page="admin"] #adminUserSummary>div{padding:10px}
   html[data-admin-page="admin"] #adminUserDrawer.associate-inline-detail{padding:14px}
 }
+
+/* Clean associate profile: scoped to Sales Associates, not Performance. */
+html[data-admin-page="admin"] .associate-directory-layout.is-split{grid-template-columns:minmax(245px,0.8fr) minmax(0,2fr)}
+#adminUserDrawer .ap-header{display:flex;align-items:center;gap:13px;padding:0 0 16px;min-width:0}
+#adminUserDrawer .ap-header .admin-user-avatar{width:50px;height:50px;flex-basis:50px;font-size:18px}
+#adminUserDrawer .ap-person{flex:1;min-width:0}
+#adminUserDrawer .ap-name,#adminUserDrawer .ap-email{display:flex;align-items:center;gap:6px;flex-wrap:wrap;overflow-wrap:anywhere}
+#adminUserDrawer .ap-name h2{font-size:22px;line-height:1.2;margin:0;color:var(--text)}
+#adminUserDrawer .ap-person p,#adminUserDrawer .ap-email{font-size:12px;color:var(--muted);margin:4px 0 0}
+#adminUserDrawer .ap-header>.ap-button{font-size:0;padding:7px}
+#adminUserDrawer .ap-header>.ap-button svg{width:18px;height:18px}
+#adminUserDrawer .ap-tabs{display:flex;align-items:stretch;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto;margin:0 -3px 12px;padding:0 3px}
+#adminUserDrawer .ap-tabs button{min-width:max-content;flex:1;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:12px 8px;background:transparent;color:var(--muted);border:0;border-bottom:3px solid transparent;font-size:13px;font-weight:650;cursor:pointer}
+#adminUserDrawer .ap-tabs button[aria-selected=true]{color:#1769c5;border-bottom-color:#1769c5}
+#adminUserDrawer .ap-tabs button:hover{background:var(--blue-soft)}
+#adminUserDrawer .ap-tabs svg,#adminUserDrawer .ap-button svg{width:16px;height:16px;flex:none}
+#adminUserDrawer .ap-body{display:grid;gap:12px;min-width:0}
+#adminUserDrawer .ap-section,#adminUserDrawer .ap-advanced{border:1px solid var(--line);border-radius:9px;padding:15px;background:var(--card);min-width:0}
+#adminUserDrawer .ap-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+#adminUserDrawer .ap-section h3{font-size:15px;margin:0;color:var(--text);font-weight:750}
+#adminUserDrawer .ap-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px;min-width:0}
+#adminUserDrawer .ap-row:last-child{border-bottom:0}
+#adminUserDrawer .ap-row>span:first-child{color:var(--muted);flex:1;min-width:94px}
+#adminUserDrawer .ap-value{display:flex;align-items:center;justify-content:flex-end;gap:7px;min-width:0;flex:1.5;text-align:right;overflow-wrap:anywhere}
+#adminUserDrawer .ap-value strong{font-weight:650;min-width:0}
+#adminUserDrawer .ap-copy{display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:none;border:1px solid var(--line);border-radius:5px;background:var(--card);color:var(--muted);font:inherit;font-size:11px;font-weight:600;padding:4px 6px;cursor:pointer;white-space:nowrap}
+#adminUserDrawer .ap-copy svg{width:12px;height:12px}
+#adminUserDrawer .ap-copy:hover,#adminUserDrawer .ap-button:hover{background:var(--blue-soft);color:var(--text)}
+#adminUserDrawer .ap-badge{display:inline-flex;align-items:center;max-width:100%;border-radius:20px;padding:4px 8px;font-size:11px;font-weight:700;background:var(--blue-soft);color:var(--text);white-space:normal;text-align:center}
+#adminUserDrawer .ap-badge.good{background:#e2f4e9;color:#167043}
+#adminUserDrawer .ap-badge.warn{background:#fff0cf;color:#805000}
+#adminUserDrawer .ap-badge.gray{background:var(--blue-soft);color:var(--muted)}
+#adminUserDrawer .ap-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#adminUserDrawer .ap-metric{border:1px solid var(--line);border-radius:7px;background:var(--blue-soft);padding:11px;min-width:0}
+#adminUserDrawer .ap-metric>span{display:block;font-size:11px;color:var(--muted);margin-bottom:6px}
+#adminUserDrawer .ap-metric>div{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}
+#adminUserDrawer .ap-metric strong{font-size:15px;overflow-wrap:anywhere;min-width:0}
+#adminUserDrawer .ap-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+#adminUserDrawer .ap-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);font-size:12px;font-weight:650;cursor:pointer;white-space:normal}
+#adminUserDrawer .ap-button.primary{background:#1769c5;color:white;border-color:#1769c5}
+#adminUserDrawer .ap-button.danger{color:#c13737;border-color:#e2a9a9}
+#adminUserDrawer .ap-button:disabled,#adminUserDrawer .ap-switch input:disabled{opacity:.55;cursor:not-allowed}
+#adminUserDrawer .ap-muted,#adminUserDrawer .ap-status{font-size:12px;color:var(--muted);margin:8px 0;line-height:1.45}
+#adminUserDrawer .ap-status:empty{display:none}
+#adminUserDrawer .ap-status:not(:empty){padding:9px 11px;border:1px solid var(--line);border-radius:6px;background:var(--blue-soft)}
+#adminUserDrawer .ap-status.ap-error{color:#bd3030}
+#adminUserDrawer .ap-form{display:grid;gap:10px;margin-top:12px}
+#adminUserDrawer .ap-form label{display:grid;gap:5px;font-size:12px;font-weight:650;min-width:0}
+#adminUserDrawer .ap-form :is(input,select,textarea){box-sizing:border-box;width:100%;min-width:0;max-width:100%;border:1px solid var(--line);border-radius:6px;padding:9px 10px;font:inherit;font-size:13px;background:var(--card);color:var(--text)}
+#adminUserDrawer .ap-form button[type=submit]{justify-self:start}
+#adminUserDrawer .ap-switch{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0}
+#adminUserDrawer .ap-switch strong,#adminUserDrawer .ap-switch small{display:block;font-size:13px}
+#adminUserDrawer .ap-switch small{font-size:12px;color:var(--muted);margin-top:4px;font-weight:400}
+#adminUserDrawer .ap-switch input{appearance:auto;accent-color:#1769c5;width:19px;height:19px;flex:none}
+#adminUserDrawer .ap-advanced summary,#adminUserDrawer .ap-records summary{font-size:13px;font-weight:700;cursor:pointer}
+#adminUserDrawer .ap-records{margin-top:12px}
+#adminUserDrawer .ap-history{display:flex;gap:9px;align-items:center;border-bottom:1px solid var(--line);padding:12px 0;font-size:13px;min-width:0}
+#adminUserDrawer .ap-history:last-child{border-bottom:0}
+#adminUserDrawer .ap-history>div{flex:1;min-width:0;overflow-wrap:anywhere}
+#adminUserDrawer .ap-history small,#adminUserDrawer .ap-history p{display:block;color:var(--muted);font-size:12px;margin:4px 0 0;white-space:pre-wrap}
+#adminUserDrawer .ap-history>svg{width:17px;height:17px;flex:none;color:var(--muted)}
+#adminUserDrawer .ap-empty{color:var(--muted);font-size:13px;padding:15px 0}
+#adminUserDrawer .ap-password{border:1px solid var(--line);border-radius:6px;margin-top:12px;padding:8px;overflow-wrap:anywhere}
+#adminUserDrawer [hidden]{display:none!important}
+html[data-theme="dark"] #adminUserDrawer .ap-tabs button[aria-selected=true]{color:#8bc3ff;border-bottom-color:#8bc3ff}
+html[data-theme="dark"] #adminUserDrawer .ap-button.danger,html[data-theme="dark"] #adminUserDrawer .ap-status.ap-error{color:#ff9b9b}
+@media(max-width:850px){html[data-admin-page="admin"] .associate-directory-layout.is-split{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:500px){#adminUserDrawer .ap-header{flex-wrap:wrap}#adminUserDrawer .ap-section,#adminUserDrawer .ap-advanced{padding:11px}#adminUserDrawer .ap-tabs button{flex:0 0 auto}#adminUserDrawer .ap-row{align-items:flex-start}#adminUserDrawer .ap-value{flex-wrap:wrap}#adminUserDrawer .ap-task{flex-wrap:wrap}}

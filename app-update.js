@@ -1,5 +1,5 @@
 (() => {
-  const BUILD_VERSION = '20261228-associate-directory-v1';
+  const BUILD_VERSION = '20261228-associate-profile-v1';
   const VERSION_KEY = 'steadyhands-app-build';
 
   async function registerFreshWorker() {
