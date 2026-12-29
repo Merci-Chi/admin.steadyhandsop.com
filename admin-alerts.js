@@ -12,7 +12,7 @@ const sources={
   statusCount('website_requests',q=>q.is('deleted_at',null).in('status',['new','submitted'])),
   statusCount('portal_service_requests',q=>q.is('deleted_at',null).in('status',['new','submitted']))
  ],
- 'developer-requests.html':[statusCount('preview_developer_requests',q=>q.eq('status','new'))],
+ 'developer-requests.html':[statusCount('preview_developer_requests',q=>q.is('deleted_at',null).eq('status','new'))],
  'support-tickets.html':[statusCount('sh_email_support_tickets',q=>q.in('status',['open','in_progress']))],
  'develop.html':[statusCount('development_requests',q=>q.eq('status','new'))],
  'tasks.html':[statusCount('outreach_tasks',(q,now,user)=>q.eq('assigned_to',user).eq('status','open').lte('due_at',now.toISOString()))],
