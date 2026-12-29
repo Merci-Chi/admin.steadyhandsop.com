@@ -86,7 +86,7 @@
     'payouts.html':[['commission','Commission ready'],['payout','Payout processed']]
   };
   function mountEmailShortcut(container,record=null,route=page){
-    if(!record&&['requests.html','developer-requests.html','support-tickets.html','onboarding.html','finance-payments.html'].includes(route))return;
+    if(!record&&['requests.html','developer-requests.html','support-tickets.html','onboarding.html','finance-payments.html','finance-subscriptions.html'].includes(route))return;
     if(!container||!contextPresets[route]||container.querySelector?.('.sh-context-email'))return;
     const holder=document.createElement('div');holder.className='sh-context-email';
     const pick=document.createElement('select');pick.setAttribute('aria-label','Recommended email template');

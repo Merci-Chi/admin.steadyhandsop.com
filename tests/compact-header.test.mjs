@@ -7,7 +7,7 @@ test('unified admin title and actions use the compact shared header, without pag
  let checked=0;
  for(const page of pages){
   const html=read(page);
-  if(!html.includes('styles.css?v=20261229-compact-v2'))continue;
+  if(!html.includes('styles.css?v=20261229-subscriptions-v1'))continue;
   const header=html.match(/<header\b[^>]*class="[^"]*\btopbar\b[^"]*"[^>]*>[\s\S]*?<\/header>/)?.[0];
   if(!header)continue;
   assert.doesNotMatch(header,/<\/h1>\s*<p(?:\s|>)/,page);

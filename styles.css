@@ -6690,7 +6690,7 @@ html[data-theme="dark"] .ops-content .ops-error,html[data-theme="dark"] .ops-con
 }
 :is(.linked-directory,.page-admin-clients) tr.directory-picked>td{background:var(--blue-soft,#e8f2ff)}
 .linked-directory .ops-table{min-width:890px}
-.linked-directory .ops-table th:first-child,.page-admin-clients .client-table th:first-child{width:38px}
+.linked-directory .ops-table th:first-child:has(input[type=checkbox]),.page-admin-clients .client-table th:first-child{width:38px}
 .linked-directory .ops-table :is(td,th):last-child{width:145px}
 .linked-directory .ops-table :is(td,th):nth-child(5){max-width:215px}
 .linked-directory .ops-table td a.ops-btn{text-decoration:none}
@@ -7142,3 +7142,23 @@ body.sh-unified-design .sh-communications .sc-rule-toolbar{margin:7px 0 8px}
  body.sh-unified-design:not(.page-admin-workspace)>.app>.topbar>.topbar-row>div:has(>h1){flex:1 1 auto}
  body.sh-unified-design:not(.page-admin-workspace)>.app>.topbar>.topbar-row>:is(.task-header-actions,.client-header-actions,.sc-actions,.associate-directory-head,.bookings-topline,.sh-context-email){justify-content:flex-start;min-width:0}
 }
+
+/* Reporting tables have a record column, not a selection column. */
+#hubBody .ops-table th:first-child{width:30%;min-width:220px}
+#hubBody .ops-table td:first-child{min-width:220px;overflow-wrap:break-word}
+#hubBody .ops-table td:first-child>strong{display:block;white-space:normal;word-break:normal}
+#hubBody .ops-table td:first-child>small.hub-reference{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+body.sh-unified-design>.app>.topbar .ops-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--card);color:var(--text);font-weight:650;cursor:pointer}
+body.sh-unified-design>.app>.topbar .ops-btn svg{width:16px;height:16px}
+.sub-table{min-width:900px}
+.sub-col-customer{width:29%}.sub-col-plan{width:20%}.sub-col-status{width:15%}.sub-col-rate{width:13%}.sub-col-date{width:13%}
+.sub-table td:nth-child(2) .task-title{white-space:normal;overflow-wrap:break-word;text-align:left}
+.sub-table td small{display:block;color:var(--muted);margin-top:3px;overflow-wrap:break-word}
+.sub-table th button{display:inline-flex;align-items:center;gap:4px;background:none;border:0;color:inherit;font:inherit;cursor:pointer;text-align:left;padding:0}
+.sub-table th button svg{width:12px;height:12px}
+.sub-detail .dr-detail-field strong{overflow-wrap:anywhere}
+.sub-payment-history{margin-top:12px;overflow:auto}
+.sub-payment-history table{width:100%;border-collapse:collapse;min-width:480px;text-align:left}
+.sub-payment-history th,.sub-payment-history td{padding:7px 8px;border-bottom:1px solid var(--line)}
+.sub-detail .task-header-actions{margin-top:10px;flex-wrap:wrap}
+@media(max-width:699px){.sub-table{min-width:0}.sub-table td:nth-child(2){grid-column:2/-1}.sub-table td:nth-child(n+3){grid-column:2/-1}.sub-table td[data-label]::before{content:attr(data-label) ": ";color:var(--muted);font-weight:600}.sub-detail .ac-detail-grid{grid-template-columns:1fr}}
