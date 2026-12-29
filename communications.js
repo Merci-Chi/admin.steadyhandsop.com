@@ -701,6 +701,12 @@ function compose(initial=null,records=[]){
  let newsletter=newsletterOnly,source=newsletter?'subscribers':'all',q='',skip=0,rows=[],fetchId=0;
  let draft={mailbox_email:mailboxes()[0][0],language:initial?.language||'en',template:initial?key(initial):'',...Object.fromEntries(variableFields.map(k=>[k,initial?.[k]??(k==='footer'?defaultFooter(initial?.language):k==='body'?'{{greeting}} {{first_name}},\n\n':'')]))};
  let recips=[],attachments=[],delivery='review',when='',personal={},general={},defaults={...initial?.field_defaults},batchId=crypto.randomUUID(),previewIndex=0,fieldScope='auto';
+ // Finance context stays recipient-specific, never a shared variable or an automatic send.
+ const financeTemplates=new Set(['paid','invoice','payment-reminder','payment-link-only']);
+ const financeRecord=records.length===1&&records[0].source==='client'&&records[0].finance_context;
+ const financeFields=financeRecord&&financeTemplates.has(financeRecord.template)&&initial?.preset_key===financeRecord.template?
+  Object.fromEntries(Object.entries(financeRecord.values||{}).filter(([k,v])=>['amount_paid','reference','amount_due','due_date','invoice_number','payment_link'].includes(k)&&typeof v==='string'&&v.length<=2000)):{};
+ if(Object.keys(financeFields).length)fieldScope='personal';
  const supportCode=params.get('support_code');if(/^[0-9A-F]{8}$/.test(supportCode||'')&&records.length===1&&records[0].support_code===supportCode)general.support_code=supportCode;
  let missed=0,duplicates=0;
  for(const p of records){
@@ -784,6 +790,7 @@ function compose(initial=null,records=[]){
    }
    if(invalid.length){selectionUI();throw Error(invalid.length+' changed or unlinked addresses removed. Review recipients again.')}
    recips=dedup(verified);duplicates=selected.length-recips.length;previewIndex=0;
+   if(Object.keys(financeFields).length&&draft.template===(initial?key(initial):''))for(const p of recips)if(p.source==='client'&&p.id===records[0].id)personal[p.email]={...financeFields,...personal[p.email]};
    write();
   },true,async(a,id)=>{
    if(a==='find'){q=$('scFind').value;skip=0;await loadPeople()}

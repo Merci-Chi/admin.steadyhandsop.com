@@ -31,7 +31,6 @@ const sourceModes={
  'follow-ups':['leads','members','scheduled'],
  tasks:['tasks','members','permissions'],
  'finance-overview':['payments','manual','square','expenses','commissions','client','clientLinks'],
- 'finance-payments':['payments','manual','square','client','clientLinks'],
  'finance-subscriptions':['square','client','clientLinks'],
  'finance-expenses':['expenses'],
  'client-documents':['agreements','portal','projects','profiles','client','clientLinks'],
@@ -58,7 +57,6 @@ function build(){
  if(mode==='tasks')return taskRows();
  if(mode==='follow-ups')return [...leadRows(),...scheduledRows()];
  if(mode==='company-calendar')return [...taskRows(true).filter(x=>x.when),...leadRows().filter(x=>x.when),...scheduledRows(),...renewalRows(),...raw('booked').filter(x=>!cancelled(x.status)).map(x=>record('Booking',x.business_name||x.customer_name,x.customer_name,x.start_at,x.status,'bookings.html')),...subscriptionRows().filter(x=>x.original.chargedthrough&&String(x.status).toUpperCase()==='ACTIVE').map(x=>record('Subscription billing period',x.title,'Recorded charged-through date (not a guaranteed next charge)',x.original.chargedthrough,'Recorded','finance-subscriptions.html'))];
- if(mode==='finance-payments')return [...paymentRows(),...raw('square').filter(x=>!x.subscriptionid&&x.checkoutid).map(x=>record('Checkout record',x.company||x.name||x.checkoutid,'Checkout ID: '+x.checkoutid,x.created,x.status,clientPath(clientFor('square_customer',x.customerid)||clientFor('auth_user',x.userid)||clientFor('crm',x.crmid)),{amount:x.amount,currency:x.currency,original:x}))];
  if(mode==='finance-subscriptions')return subscriptionRows();
  if(mode==='finance-expenses')return expenseRows();
  if(mode==='finance-overview')return [...paymentRows(),...expenseRows(),...subscriptionRows(),...raw('commissions').map(x=>record('Commission','Recorded commission',x.id,x.completed_at||x.created_at,x.status,'payouts.html',{amount:x.commission_amount_cents,currency:'USD'}))];
@@ -74,7 +72,6 @@ function scoped(){const r=range(),q=$('hubSearch').value.trim().toLowerCase(),t=
 function metrics(rows){const val=(type,paid=false)=>rows.filter(x=>x.type===type&&String(x.currency||'USD').toUpperCase()==='USD'&&(!paid||['COMPLETED','PAID','RECORDED'].includes(String(x.status).toUpperCase()))).reduce((n,x)=>n+(Number(x.amount)||0),0);
  let m;if(mode.startsWith('finance')){
  if(mode==='finance-overview')m=[['Square completed · USD',cash(val('Square payment',true))],['Manual recorded · USD',cash(val('Manual payment',true))],['Recorded expenses · USD',cash(val('Expense'))],['Commission records',rows.filter(x=>x.type==='Commission').length]];
- else if(mode==='finance-payments')m=[['Payment records',rows.filter(x=>x.type!=='Checkout record').length],['Square completed · USD',cash(val('Square payment',true))],['Manual recorded · USD',cash(val('Manual payment',true))],['Failed attempts',rows.filter(x=>String(x.status).toUpperCase()==='FAILED').length]];
  else if(mode==='finance-subscriptions')m=[['Subscriptions',rows.length],['Active',rows.filter(x=>x.status==='ACTIVE').length],['Canceled',rows.filter(x=>x.status==='CANCELED').length],['Other statuses',rows.filter(x=>!['ACTIVE','CANCELED'].includes(x.status)).length]];
  else m=[['Expense entries',rows.length],['Recorded expenses · USD',cash(val('Expense'))]];
  }else if(mode==='client-documents')m=[['Agreements',rows.length],['Signed',rows.filter(x=>x.status==='Signed').length],['Pending',rows.filter(x=>x.status==='Pending').length]];
@@ -107,7 +104,7 @@ async function load(){const gen=++state.gen;$('hubNotice').textContent='Loading 
 $('hubPeriod').innerHTML=window.SHOpsPeriod.options(mode==='company-calendar'?'week':'all');
 if(mode==='data-management'){$('hubFilters').hidden=$('hubPaging').hidden=true;}
 if(mode==='tasks'||mode==='finance-expenses'){$('hubActions').innerHTML='<button class="ops-btn primary" id="hubNew">'+(mode==='tasks'?'+ Create task':'+ Record expense')+'</button>';$('hubNew').onclick=()=>mode==='tasks'?taskForm():expenseForm();}
-if(state.recordId&&['finance-payments','finance-subscriptions','follow-ups'].includes(mode)){$('hubActions').innerHTML='<button class="ops-btn" id="hubClearRecord">Show all records</button>';$('hubClearRecord').onclick=()=>{state.recordId='';$('hubClearRecord').remove();render()};}
+if(state.recordId&&['finance-subscriptions','follow-ups'].includes(mode)){$('hubActions').innerHTML='<button class="ops-btn" id="hubClearRecord">Show all records</button>';$('hubClearRecord').onclick=()=>{state.recordId='';$('hubClearRecord').remove();render()};}
 if(mode==='finance-overview')$('hubActions').innerHTML='<a class="ops-btn" href="finance-payments.html">Payments</a><a class="ops-btn" href="finance-subscriptions.html">Subscriptions</a><a class="ops-btn" href="finance-expenses.html">Expenses</a>';
 $('hubRefresh').onclick=load;$('hubPeriod').onchange=()=>{$('hubCustom').hidden=$('hubPeriod').value!=='custom';state.page=0;state.day='';render();};$('hubFrom').onchange=$('hubTo').onchange=$('hubType').onchange=()=>{state.page=0;state.day='';render();};$('hubSearch').oninput=()=>{state.page=0;render();};$('hubPrev').onclick=()=>{state.page--;render();};$('hubNext').onclick=()=>{state.page++;render();};
 if(window.steadyHandsAdminSession)load();else window.addEventListener('steadyhands:admin-ready',load,{once:true});

@@ -84,7 +84,7 @@
     'payouts.html':[['commission','Commission ready'],['payout','Payout processed']]
   };
   function mountEmailShortcut(container,record=null,route=page){
-    if(!record&&['requests.html','developer-requests.html','support-tickets.html','onboarding.html'].includes(route))return;
+    if(!record&&['requests.html','developer-requests.html','support-tickets.html','onboarding.html','finance-payments.html'].includes(route))return;
     if(!container||!contextPresets[route]||container.querySelector?.('.sh-context-email'))return;
     const holder=document.createElement('div');holder.className='sh-context-email';
     const pick=document.createElement('select');pick.setAttribute('aria-label','Recommended email template');
@@ -365,8 +365,8 @@
       if(event.target.closest('a[href]')){
         saveScroll(el,kind);
         const alertPage=event.target.closest('[data-alert-page]')?.dataset.alertPage;
-        if(['email-center.html','email-automations.html','newsletters.html'].includes(alertPage)){
-          event.preventDefault();const dest=alertPage+'?tab=attention';
+        if(['email-center.html','email-automations.html','newsletters.html','finance-payments.html'].includes(alertPage)){
+          event.preventDefault();const dest=alertPage+'?tab='+(alertPage==='finance-payments.html'?'review':'attention');
           if(workspace)workspace.navigate(dest);else location.href=dest;
         }
       }
@@ -529,7 +529,7 @@
       const script=document.createElement('script');script.id='bookingAlertScript';script.src='admin-booking-alerts.js?v=20261229-support-workspace-v8';document.body.appendChild(script);
     }};
     if(!document.getElementById('adminAlertScript')){
-      const script=document.createElement('script');script.id='adminAlertScript';script.src='admin-alerts.js?v=20261229-action-center-v9';script.onload=installBooking;script.onerror=installBooking;document.body.appendChild(script);
+      const script=document.createElement('script');script.id='adminAlertScript';script.src='admin-alerts.js?v=20261229-payments-v10';script.onload=installBooking;script.onerror=installBooking;document.body.appendChild(script);
     }else installBooking();
 
     // The separate admin app never originates outbound calls.

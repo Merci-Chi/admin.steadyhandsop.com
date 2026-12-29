@@ -45,8 +45,27 @@ async function countSource(client,def,now,user){
  const r=await def.filter(client.from(def.table).select('id',{count:'exact',head:true}),now,user);
  if(r.error||countValue(r.count)===null)throw Error('Count unavailable');return r.count;
 }
+const paymentPage='finance-payments.html';
+const failedPayment=row=>['FAILED','DECLINED'].includes(String(row?.status||'').toUpperCase());
+const reviewedPayment=review=>!!review&&!review.restored_at;
+function pendingPaymentReviews(payments,reviews){
+ const reviewed=new Set(reviews.filter(reviewedPayment).map(r=>String(r.payment_id)));
+ return payments.filter(r=>failedPayment(r)&&!reviewed.has(String(r.id)));
+}
+async function paymentReviewCount(client){
+ const failed=statusCount('payments',q=>q,'id,status',r=>r);
+ const reviews=statusCount('admin_action_payment_reviews',q=>q.is('restored_at',null),'payment_id,restored_at',r=>r);
+ const [attempts,read]=await Promise.all([readSourceRows(client,failed,new Date()),(async()=>{
+  const result=[];for(let offset=0;;offset+=500){
+   const r=await reviews.filter(client.from(reviews.table).select(reviews.fields)).order('payment_id').range(offset,offset+499);
+   if(r.error||!Array.isArray(r.data))throw Error('Payment reviews unavailable');
+   result.push(...r.data);if(r.data.length<500)return result;
+  }
+ })()]);
+ return pendingPaymentReviews(attempts,read).length;
+}
 const emailPages=['email-center.html','email-automations.html','newsletters.html'];
-const labels={'requests.html':'New client and website requests','developer-requests.html':'New preview requests','support-tickets.html':'Open or high-priority in-progress support tickets','develop.html':'New development requests','tasks.html':'My overdue open tasks','follow-ups.html':'CRM callbacks due','client-websites.html':'Websites with an upcoming renewal or health issue','payouts.html':'Pending commissions','finance-subscriptions.html':'Subscriptions requiring review','bookings.html':'Submitted bookings','email-center.html':'Messages awaiting review or failed delivery','email-automations.html':'Automated messages awaiting review or failed delivery','newsletters.html':'Newsletter messages awaiting review or failed delivery'};
+const labels={'finance-payments.html':'Failed payment attempts awaiting review','requests.html':'New client and website requests','developer-requests.html':'New preview requests','support-tickets.html':'Open or high-priority in-progress support tickets','develop.html':'New development requests','tasks.html':'My overdue open tasks','follow-ups.html':'CRM callbacks due','client-websites.html':'Websites with an upcoming renewal or health issue','payouts.html':'Pending commissions','finance-subscriptions.html':'Subscriptions requiring review','bookings.html':'Submitted bookings','email-center.html':'Messages awaiting review or failed delivery','email-automations.html':'Automated messages awaiting review or failed delivery','newsletters.html':'Newsletter messages awaiting review or failed delivery'};
 const known=new Map(),stale=new Set();
 function countValue(n){return Number.isSafeInteger(n)&&n>=0?n:null}
 function aggregate(paths,counts,errors=new Set()){
@@ -54,7 +73,7 @@ function aggregate(paths,counts,errors=new Set()){
  return {count:unique.reduce((total,p)=>total+(counts.get(p)||0),0),stale:unique.some(p=>errors.has(p))};
 }
 const display=n=>n>99?'99+':String(n);
-const pure={dayInPacific,aggregate,display,countValue,sources,labels,emailPages,bookingSource,readSourceRows,countSource,dueCallbackRows,subscriptionIssues};
+const pure={dayInPacific,aggregate,display,countValue,sources,labels,emailPages,bookingSource,readSourceRows,countSource,dueCallbackRows,subscriptionIssues,paymentPage,failedPayment,reviewedPayment,pendingPaymentReviews,paymentReviewCount};
 root.SHAdminAlertsCore=pure;
 if(!root.document||root.steadyHandsWorkspaceHost)return;
 const doc=root.document;
@@ -91,11 +110,12 @@ async function refresh(){
   const r=await client.functions.invoke('sh-email-control',{body:{action:'alert_counts'},headers:{Authorization:'Bearer '+session.session.access_token}});
   if(r.error||!r.data?.counts||emailPages.some(p=>countValue(r.data.counts[p])===null))throw Error('Email counts unavailable');
   return r.data.counts;
- })()]);
+ })(),paymentReviewCount(client)]);
  if(root.steadyHandsAdminSession?.user?.id===user){
   const paths=Object.keys(sources);
   for(let i=0;i<paths.length;i++){const r=results[i];if(r.status==='fulfilled'){known.set(paths[i],r.value[1]);stale.delete(paths[i])}else stale.add(paths[i])}
   const mail=results[paths.length];for(const path of emailPages){if(mail.status==='fulfilled'){known.set(path,mail.value[path]);stale.delete(path)}else stale.add(path)}
+  const payment=results[paths.length+1];if(payment.status==='fulfilled'){known.set(paymentPage,payment.value);stale.delete(paymentPage)}else stale.add(paymentPage);
   render();
  }
  busy=false;if(rerun){rerun=false;schedule()}

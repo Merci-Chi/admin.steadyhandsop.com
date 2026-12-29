@@ -50,12 +50,13 @@ function paymentRecords(payments,reviews,links=[],clients=[],squares=[],linksAva
  const byId=new Map(reviews.map(x=>[String(x.payment_id),x])),names=new Map(clients.map(x=>[String(x.id),x.company_name]));
  const linkMap=new Map();
  for(const l of links){const key=l.source+':'+l.external_id;if(!linkMap.has(key))linkMap.set(key,new Set());linkMap.get(key).add(String(l.client_id))}
+ for(const c of clients)if(c.portal_user_id){const key='auth_user:'+c.portal_user_id;if(!linkMap.has(key))linkMap.set(key,new Set());linkMap.get(key).add(String(c.id))}
  const squareById=new Map(squares.map(x=>[String(x.id),x]));
  return payments.flatMap(p=>{
-  const review=byId.get(String(p.id)),activeReview=review&&!review.restored_at,eligible=['FAILED','DECLINED'].includes(String(p.status||'').toUpperCase());
+  const review=byId.get(String(p.id)),activeReview=root.SHAdminAlertsCore.reviewedPayment(review),eligible=root.SHAdminAlertsCore.failedPayment(p);
   if(!eligible&&!activeReview)return [];
   const square=squareById.get(String(p.squareid)),ids=new Set();
-  for(const [source,value] of [['square_customer',p.customerid],['crm',p.crmid],['square_customer',square?.customerid],['crm',square?.crmid],['auth_user',square?.userid]])if(value)for(const i of linkMap.get(source+':'+value)||[])ids.add(i);
+  for(const [source,value] of [['square_customer',p.customerid],['crm',p.crmid],['square_record',p.squareid],['square_customer',square?.customerid],['crm',square?.crmid],['auth_user',square?.userid]])if(value)for(const i of linkMap.get(source+':'+value)||[])ids.add(i);
   const clientId=ids.size===1?[...ids][0]:null;
   return [record('finance-payments.html','payments',p,{title:eligible?'Failed payment attempt':'Reviewed payment attempt',subtitle:!linksAvailable?'Client links unavailable':clientId?(names.get(clientId)||'Linked client'):ids.size>1?'Conflicting client links':'Unlinked payment',group:activeReview?'reviewed':'review',status:pretty(String(p.status||'').toLowerCase()),date:p.created,clientId,customer:p.customerid,amount:p.amount,currency:p.currency,review,eligible})];
  });
@@ -154,7 +155,7 @@ async function load(msg=''){
  entries.push(put('payment','Payment review',async()=>{
   const [payments,reviews]=await Promise.all([all(client,'payments','id,customerid,crmid,squareid,status,amount,currency,created'),all(client,'admin_action_payment_reviews','payment_id,reviewed_at,reviewed_by,restored_at,restored_by','payment_id')]);
   let links=[],clients=[],squares=[],linksAvailable=true;
-  try{[links,clients,squares]=await Promise.all([all(client,'admin_client_links','client_id,source,external_id','external_id',q=>q.order('source').order('client_id')),all(client,'admin_client_records','id,company_name'),all(client,'square','id,userid,customerid,crmid')])}
+  try{[links,clients,squares]=await Promise.all([all(client,'admin_client_links','client_id,source,external_id','external_id',q=>q.order('source').order('client_id')),all(client,'admin_client_records','id,company_name,portal_user_id'),all(client,'square','id,userid,customerid,crmid')])}
   catch(e){linksAvailable=false;issues.set('payment-links','Verified payment links');console.warn('Action Center client linking unavailable:',e?.message)}
   canReview=true;return paymentRecords(payments,reviews,links,clients,squares,linksAvailable);
  }));
@@ -182,8 +183,8 @@ async function mutate(keys,restore){
  if(!selected.length||selected.length!==keys.length){message='Refresh the queue before reviewing these records.';render();return}
  if(!root.confirm((restore?'Undo review for ':'Mark reviewed: ')+selected.length+' payment attempt(s)? The original payment status will not change.'))return;
  busy=true;render();
- try{let count=0;for(let i=0;i<selected.length;i+=1000){const ids=selected.slice(i,i+1000).map(r=>r.id);const r=await client.rpc('sh_admin_review_payment_attempts',{p_ids:ids,p_restore:restore});if(r.error||r.data!==ids.length)throw Error(r.error?.message||'Review update was not confirmed');count+=r.data}selection.clear();detailKey='';$('ac-detail').hidden=true;busy=false;await load(count+' payment attempt(s) '+(restore?'returned to review.':'marked reviewed.'));}
- catch(e){busy=false;await load('Review update not fully confirmed: '+e.message+'. The displayed state has been refreshed.')}
+ try{let count=0;for(let i=0;i<selected.length;i+=1000){const ids=selected.slice(i,i+1000).map(r=>r.id);const r=await client.rpc('sh_admin_review_payment_attempts',{p_ids:ids,p_restore:restore});if(r.error||r.data!==ids.length)throw Error(r.error?.message||'Review update was not confirmed');count+=r.data}root.SHNotifyAlerts?.();selection.clear();detailKey='';$('ac-detail').hidden=true;busy=false;await load(count+' payment attempt(s) '+(restore?'returned to review.':'marked reviewed.'));}
+ catch(e){root.SHNotifyAlerts?.();busy=false;await load('Review update not fully confirmed: '+e.message+'. The displayed state has been refreshed.')}
  finally{busy=false;render()}
 }
 function change(){page=0;selection.clear();detailKey='';$('ac-detail').hidden=true;sync();render()}
