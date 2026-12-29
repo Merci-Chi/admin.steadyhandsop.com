@@ -18,9 +18,9 @@ function group(category,rows) {
  for(const [preset_key,en,es,bodyEn,bodyEs,cta] of rows){
   for(const [i,language] of ['en','es'].entries()){
    const subject=i?es:en,automated=category==='Auto replies',auth=category==='Authentication';
-   const salutation=auth?'':(automated?(i?'Hola,':'Hello,'):(i?'Hola, {{first_name}}:':'Hi {{first_name}},'))+'\n\n';
+   const salutation=auth?'':(i?'{{greeting}}, {{first_name}}:':'{{greeting}} {{first_name}},')+'\n\n';
    const body=salutation+(i?bodyEs:bodyEn)+(auth?'':i?'\n\nEl equipo de Steady Hands':'\n\nThe Steady Hands team');
-   templates.push({preset_key,language,name:subject,subject,category,body,button_label:ctas[cta]?.[i]||'',button_url:ctas[cta]?.[2]||''});
+   templates.push({preset_key,language,name:subject,subject,category,body,field_defaults:auth?{}:{greeting:i?'Hola':automated?'Hello':'Hi'},button_label:ctas[cta]?.[i]||'',button_url:ctas[cta]?.[2]||''});
   }
  }
 }

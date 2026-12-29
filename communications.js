@@ -16,7 +16,8 @@ const auth=t=>normal(t?.category)==='authentication';
 const marketing=t=>normal(t?.category)==='marketing';
 const restricted=t=>auth(t)||marketing(t);
 const library=rows=>Array.from(new Map([...presets.templates,...rows].map(x=>[key(x),x])).values());
-const tokens=t=>[...new Set([t.subject,t.body,t.button_label,t.button_url].flatMap(s=>[...String(s||'').matchAll(/\{\{\s*(\w{1,64})\s*\}\}/g)].map(m=>m[1])))];
+const defaultFooter=lang=>lang==='es'?'Steady Hands LLC\n¿Necesitas ayuda? support@steadyhandsop.com\nhttps://steadyhandsop.com':'Steady Hands LLC\nNeed help? Contact support@steadyhandsop.com\nhttps://steadyhandsop.com';
+const tokens=t=>[...new Set([t.subject,t.body,t.button_label,t.button_url,t.footer].flatMap(s=>[...String(s||'').matchAll(/\{\{\s*(\w{1,64})\s*\}\}/g)].map(m=>m[1])))];
 const fill=(v,vars={})=>String(v||'').replace(/\{\{\s*(\w+)\s*\}\}/g,(raw,k)=>Object.hasOwn(vars,k)&&vars[k]?vars[k]:raw);
 function secure(v){
  try{const u=new URL(v);return /^https:\/\//i.test(v)&&!u.username&&!u.password&&!/[\s"<>\\]/.test(v)}catch{return false}
@@ -29,14 +30,44 @@ function format(v){
   return esc(part).replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>').replace(/\*([^*\n]+)\*/g,'<em>$1</em>').replace(/\r?\n/g,'<br>');
  }).join('');
 }
-function preview(t,vars={},newsletter=marketing(t)){
- const url=fill(t.button_url,vars),btn=esc(fill(t.button_label,vars));
- const link=btn?(secure(url)?`<a class="sc-cta" target="_blank" rel="noopener noreferrer" href="${esc(url)}">${btn}</a>`:`<span class="sc-cta">${btn}</span><small>${esc(url||'Add a secure link')}</small>`):'';
- return `<div class="sc-paper"><article class="sc-letter" lang="${t.language==='es'?'es':'en'}"><img src="assets/wordmark.png" alt="Steady Hands Operations"><h3>${esc(fill(t.subject,vars))||'Your subject'}</h3>${format(fill(t.body,vars))}${link}${newsletter?`<small>${t.language==='es'?'Cancelar la suscripción':'Unsubscribe'} · Steady Hands Operations</small>`:''}</article></div>`;
+const greetingDefault=lang=>lang==='es'?'Hola':'Hi';
+const nameKeys=['first_name','full_name','name','recipient_name','client_name','customer_name','contact_name'];
+const nameFallback=lang=>lang==='es'?'amigo/a':'there';
+function editableTemplate(t={}){
+ const result={...t,field_defaults:{...t.field_defaults},footer:t.footer??defaultFooter(t.language)};
+ if(!auth(t)&&!tokens(result).includes('greeting')){
+  // Normalize only common opening salutations; retain custom text and punctuation elsewhere.
+  const match=String(t.body||'').match(/^(Hi|Hello|Good morning|Good afternoon|Good evening|Hola|Buenos días|Buenas tardes|Buenas noches)(,?\s+\{\{\s*(?:first_name|full_name)\s*\}\})/i);
+  if(match){result.field_defaults.greeting=match[1];result.body=t.body.replace(match[0],'{{greeting}}'+match[2]);}
+  else if(t.preset_key){const standalone=String(t.body||'').match(/^(Hi|Hello|Hola),\s*\n/i);if(standalone){result.field_defaults.greeting=standalone[1];result.body=t.body.replace(standalone[0],(t.language==='es'?'{{greeting}}, {{first_name}}:':'{{greeting}} {{first_name}},')+'\n');}}
+ }
+ return result;
 }
-function personVars(p,mailbox,extras={},lang='en'){
- const name=String(p.name||'').trim(), first=name&&!name.includes('@')?name.split(/\s+/)[0]:'';
- return {first_name:first||(lang==='es'?'':'there'),full_name:name,email:p.email,recipient_email:p.email,company_name:p.company||'',phone:p.phone||'',domain:p.domain||'',website_url:p.website||'',preview_url:p.preview_url||'',mailbox_email:mailbox,...extras};
+function completeVars(vars={},lang='en',defaults={}){
+ const values={...defaults};
+ for(const [k,v] of Object.entries(vars))if(String(v??'').trim())values[k]=v;
+ values.greeting=values.greeting||greetingDefault(lang);
+ for(const k of nameKeys)if(!String(values[k]||'').trim()||String(values[k]).includes('@'))values[k]=nameFallback(lang);
+ return values;
+}
+const forPreview=(v,vars)=>fill(v,vars).replace(/\{\{\s*(\w+)\s*\}\}/g,(_,k)=>'['+label(k)+' needed]');
+function footerHtml(v){
+ return String(v||'').split(/(https:\/\/[^\s<>]+|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,})/g).map(part=>{
+  if(secure(part))return '<a href="'+esc(part)+'" target="_blank" rel="noopener noreferrer">'+esc(part)+'</a>';
+  if(address(part))return '<a href="mailto:'+esc(part)+'">'+esc(part)+'</a>';
+  return format(part);
+ }).join('');
+}
+function preview(t,vars={},newsletter=marketing(t)){
+ t=editableTemplate(t);vars=completeVars(vars,t.language,t.field_defaults);
+ const url=fill(t.button_url,vars),btn=esc(forPreview(t.button_label,vars));
+ const link=btn?(secure(url)?`<a class="sc-cta" target="_blank" rel="noopener noreferrer" href="${esc(url)}">${btn}</a>`:`<span class="sc-cta">${btn}</span><small>${esc(forPreview(url,vars)||'Add a secure link')}</small>`):'';
+ const unsubscribe=newsletter?`<span class="sc-unsubscribe">${t.language==='es'?'Cancelar suscripción':'Unsubscribe'}</span>`:'';
+ return `<div class="sc-paper"><article class="sc-letter" lang="${t.language==='es'?'es':'en'}"><div class="sc-brand"><img class="sc-logo" src="assets/logo.png" alt=""><img src="assets/wordmark.png" alt="Steady Hands Operations"></div><h3>${esc(forPreview(t.subject,vars))||'Your subject'}</h3>${format(forPreview(t.body,vars))}${link}<footer class="sc-letter-footer">${footerHtml(forPreview(t.footer,vars))}${unsubscribe}</footer></article></div>`;
+}
+function personVars(p,mailbox,extras={},lang='en',defaults={}){
+ const name=String(p.name||'').trim(), valid=name&&!name.includes('@'),first=valid?name.split(/\s+/)[0]:'';
+ return completeVars({first_name:first,full_name:valid?name:'',name:valid?name:'',recipient_name:valid?name:'',client_name:valid?name:'',customer_name:valid?name:'',contact_name:valid?name:'',email:p.email,recipient_email:p.email,company_name:p.company||'',phone:p.phone||'',domain:p.domain||'',website_url:p.website||'',preview_url:p.preview_url||'',mailbox_email:mailbox,...extras},lang,defaults);
 }
 function dedup(list){
  const result=new Map();
@@ -45,7 +76,7 @@ function dedup(list){
 }
 function chunkSize(t,attachments,recipients){
  const size=s=>new TextEncoder().encode(JSON.stringify(s)).length;
- const perCopy=size(attachments)+2048+Math.max(...recipients.map(r=>size([t.subject,t.body,t.button_label,t.button_url].map(v=>fill(v,r.variables)))));
+ const perCopy=size(attachments)+2048+Math.max(...recipients.map(r=>size([t.subject,t.body,t.button_label,t.button_url,t.footer].map(v=>fill(v,r.variables)))));
  return Math.min(500,Math.max(1,Math.floor(24*1024*1024/perCopy)));
 }
 if(!window.document)return;
@@ -212,16 +243,18 @@ function showTemplate(t){
  icons();
 }
 function contentEditor(t){
+ t=editableTemplate(t);
  return input('Subject','subject',t.subject,'text','maxlength="500" required')+
  `<label class="sc-label">Message<textarea name="body" required maxlength="100000" rows="8">${esc(t.body)}</textarea></label>
  <div class="sc-line">${B('bold','bold','Bold','sc-small')}${B('italic','italic','Italic','sc-small')}${B('link','link','Link','sc-small')}
- <div class="sc-tiny"><select id="scMerge" aria-label="Insert field"><option value="">Insert field…</option>${opt([...new Set(['first_name','full_name','email','company_name','phone','domain','website_url','preview_url','mailbox_email',...presets.templates.filter(x=>!auth(x)).flatMap(tokens)])].map(v=>[v,label(v)]))}</select></div></div>
- <div class="sc-grid">${input('Button label (optional)','button_label',t.button_label,'text','maxlength="100"')}${input('Secure button URL','button_url',t.button_url,'text','placeholder="https://…" maxlength="2048"')}</div>`;
+ <div class="sc-tiny"><select id="scMerge" aria-label="Insert field"><option value="">Insert field…</option>${opt([...new Set(['greeting','first_name','full_name','email','company_name','phone','domain','website_url','preview_url','mailbox_email',...presets.templates.filter(x=>!auth(x)).flatMap(tokens)])].map(v=>[v,label(v)]))}</select></div></div>
+ <div class="sc-grid">${input('Button label (optional)','button_label',t.button_label,'text','maxlength="100"')}${input('Secure button URL','button_url',t.button_url,'text','placeholder="https://…" maxlength="2048"')}</div>
+ <label class="sc-label">Email footer<textarea name="footer" maxlength="4000" rows="3">${esc(t.footer)}</textarea></label>`;
 }
 function wireEditor(form,update){
  const body=form.elements.body;
  let last=body;
- form.addEventListener('focusin',e=>{if(['body','subject','button_label','button_url'].includes(e.target.name))last=e.target});
+ form.addEventListener('focusin',e=>{if(['body','subject','button_label','button_url','footer'].includes(e.target.name))last=e.target});
  function insert(field,start,end){
   const a=field.selectionStart,b=field.selectionEnd,text=field.value.slice(a,b);
   field.setRangeText(start+text+end,a,b,'end');field.focus();
@@ -234,30 +267,48 @@ function wireEditor(form,update){
  }
  form.addEventListener('input',update);update();
 }
+const identityFields=new Set(['email','recipient_email','mailbox_email']);
+const greetingOptions=['Hi','Hello','Good morning','Good afternoon','Good evening','Dear','Hola','Buenos días','Buenas tardes','Buenas noches'];
+function fieldBox(k,value='',attrs='',placeholder=''){
+ const hint=placeholder?' placeholder="'+esc(placeholder)+'"':'';
+ if(k==='greeting')return `<label class="sc-label">Greeting<input name="merge_${k}" value="${esc(value)}" maxlength="2000" list="scGreetingChoices" ${attrs}${hint}><datalist id="scGreetingChoices">${greetingOptions.map(s=>'<option value="'+esc(s)+'"></option>').join('')}</datalist><small>Choose a greeting or type your own.</small></label>`;
+ return `<label class="sc-label">${esc(label(k))}<textarea name="merge_${k}" rows="${/information|details|update|notes|reason|steps/.test(k)?3:1}" maxlength="2000" ${attrs}${hint}>${esc(value)}</textarea></label>`;
+}
+function defaultFields(t,defaults){
+ return tokens(t).filter(k=>!identityFields.has(k)).map(k=>fieldBox(k,defaults[k]??'',`data-default="${esc(k)}"`,k==='greeting'?greetingDefault(t.language):nameKeys.includes(k)?nameFallback(t.language):'Enter default or use recipient data')).join('');
+}
 function validateButton(v,allowFields=false){
  if(!!v.button_label!==!!v.button_url)throw Error('Add both a button label and a secure URL.');
  if(v.button_url&&(!allowFields||!tokens({body:v.button_url}).length)&&!secure(v.button_url))throw Error('Use a secure HTTPS button URL.');
 }
 function editTemplate(t={},duplicate=false){
+ t=editableTemplate(t);
+ const defaults={...t.field_defaults};
  const cat=t.category||(isNews?'Marketing':isWelcome?'Welcome letters':'General');
  const fixed=t.preset_key||restricted(t)||isNews||isWelcome;
  const f=modal(duplicate?'Duplicate template':t.id||t.preset_key?'Edit template':'New template',
  `<div class="sc-grid"><div class="sc-stack">
  ${input('Name','name',(duplicate?'Copy of ':'')+(t.name||''),'text','required maxlength="120"')}
  <div class="sc-grid">${fixed?input('Category','category',cat,'text','readonly'):select('Category','category',[...new Set(['General',...categories().map(([v])=>v),cat])].map(v=>[v,v]),cat)}
- ${t.preset_key&&!duplicate?input('Language','language',t.language,'text','readonly'):select('Language','language',langs,t.language||lang)}</div>${contentEditor(t)}</div>
+ ${t.preset_key&&!duplicate?input('Language','language',t.language,'text','readonly'):select('Language','language',langs,t.language||lang)}</div>${contentEditor(t)}<div class="sc-field-panel"><h3>Customizable fields</h3>${help('Save reusable defaults. Names from linked profiles take priority. Leave other fields blank to fill them for each message.')}<div id="scDefaultFields" class="sc-stack"></div></div></div>
  <div class="sc-stack"><h3>Preview</h3><div id="scRendered"></div>${help('Fields in double braces are filled for each recipient. Supabase supplies secure links and codes for authentication messages separately.')}</div></div>`,
  saveFoot('Save template'),async v=>{
   validateButton(v,true);
-  const saved=await call('save_template',{...v,id:duplicate?undefined:t.id,preset_key:duplicate?'':t.preset_key});
+  const saved=await call('save_template',{...v,field_defaults:Object.fromEntries(tokens(v).filter(k=>defaults[k]).map(k=>[k,defaults[k]])),id:duplicate?undefined:t.id,preset_key:duplicate?'':t.preset_key});
   selected=t.preset_key&&!duplicate?key(t):saved.id;lang=v.language;term='';category='';
   await done('Template saved.');
  },true);
- wireEditor(f,()=>{$('scRendered').innerHTML=preview(Object.fromEntries(new FormData(f)),{first_name:'Alex'})});
+ let signature='';
+ wireEditor(f,event=>{
+  const target=event?.target,k=target?.dataset?.default;if(k)defaults[k]=target.value;
+  const v=Object.fromEntries(new FormData(f)),next=tokens(v).join('|');
+  if(next!==signature){signature=next;$('scDefaultFields').innerHTML=defaultFields(v,defaults);}
+  $('scRendered').innerHTML=preview({...v,field_defaults:defaults},{first_name:'Alex'});
+ });
 }
 async function ensureId(t){
  if(t.id)return t.id;
- const {id}=await call('save_template',t);
+ const {id}=await call('save_template',editableTemplate(t));
  t.id=id;
  return id;
 }
@@ -308,7 +359,7 @@ function editJob(j){
   if(j.branded)validateButton(v,j.status!=='queued');
   await manageJob(j,'edit',{...v,due_at:iso(v.due_at)});
  });
- if(!j.branded)for(const n of ['button_label','button_url'])f.elements[n].parentElement.hidden=true;
+ if(!j.branded)for(const n of ['button_label','button_url','footer'])f.elements[n].parentElement.hidden=true;
  wireEditor(f,()=>{});
 }
 async function manageJob(j,operation,other={}){
@@ -425,15 +476,16 @@ const sources=[['all','All directory contacts'],['users','Users'],['leads','Lead
 const sourceLabels={auth_user:'User',crm:'Lead',client:'Client',square_customer:'Square customer',square_record:'Square record',subscriber:'Subscriber',manual:'Manual'};
 const subscriber=s=>({...s,source:'subscriber',id:s.email});
 const recipientKey=p=>personKey(p)+'|'+normal(p.email);
-const variableFields=['subject','body','button_label','button_url'];
+const variableFields=['subject','body','button_label','button_url','footer'];
 function compose(initial=null,records=[]){
  senderReady();
+ if(initial)initial=editableTemplate(initial);
  if(auth(initial))throw Error('Authentication messages are managed by the sign-in service.');
  const newsletterOnly=isNews||marketing(initial);
  const selection=window.SHSelection.create(),known=new Map();
  let newsletter=newsletterOnly,source=newsletter?'subscribers':'all',q='',skip=0,rows=[],fetchId=0;
- let draft={mailbox_email:mailboxes()[0][0],language:initial?.language||'en',template:initial?key(initial):'',...Object.fromEntries(variableFields.map(k=>[k,initial?.[k]||'']))};
- let recips=[],attachments=[],delivery='review',when='',personal={},general={},batchId=crypto.randomUUID(),previewIndex=0;
+ let draft={mailbox_email:mailboxes()[0][0],language:initial?.language||'en',template:initial?key(initial):'',...Object.fromEntries(variableFields.map(k=>[k,initial?.[k]??(k==='footer'?defaultFooter(initial?.language):k==='body'?'{{greeting}} {{first_name}},\n\n':'')]))};
+ let recips=[],attachments=[],delivery='review',when='',personal={},general={},defaults={...initial?.field_defaults},batchId=crypto.randomUUID(),previewIndex=0,fieldScope='auto';
  let missed=0,duplicates=0;
  for(const p of records){
   const email=addresses(p)[0];
@@ -555,7 +607,7 @@ function compose(initial=null,records=[]){
  }
 
 
- const fieldsFor=(p,v=draft)=>personVars(p,v.mailbox_email,{...general,...personal[p.email]},v.language);
+ const fieldsFor=(p,v=draft)=>personVars(p,v.mailbox_email,{...general,...personal[p.email]},v.language,defaults);
  const current=()=>recips[previewIndex];
  const previewSelect=()=>select('Preview recipient','preview',recips.map((p,i)=>[i,p.email]),previewIndex,'id="scWho"');
  const back=(action,text)=>B(action,'arrow-left',text);
@@ -565,6 +617,7 @@ function compose(initial=null,records=[]){
   const form=modal(newsletter?'Create newsletter':'Create message',summary()+
   `<div class="sc-grid"><div class="sc-stack">${mailboxOptions('From',draft.mailbox_email)}
   ${select('Template','template',[['','Write your own'],...choices.map(t=>[key(t),t.name+' · '+(t.language||'en').toUpperCase()])],draft.template)}
+   <div class="sc-field-panel"><h3>Customize message fields</h3>${help('Each placeholder has its own box. Names and linked details come from the selected profile.')}<div>${select('Apply changes to','field_scope',[['auto','Shared fields and linked profile details'],['personal','Only the preview recipient']],fieldScope,'id="scFieldScope"')}</div><div id="scCustomFields" class="sc-stack"></div></div>
   ${contentEditor(draft)}
   <label class="sc-label">Attachments<input type="file" multiple id="scFiles"></label>
   <div id="scAttached"></div>
@@ -583,16 +636,16 @@ function compose(initial=null,records=[]){
    for(const k of [...variableFields,'mailbox_email','template'])draft[k]=form.elements[k].value;
    previewIndex=Number($('scWho').value);
   }
-  let previous=draft.template;
+  let previous=draft.template,fieldSignature='';
   form.elements.template.onchange=e=>{
-   const t=template(e.target.value);
+   const chosenTemplate=template(e.target.value),t=chosenTemplate?editableTemplate(chosenTemplate):null;
    if(previous===e.target.value)return;
    if((form.elements.body.value||form.elements.subject.value)&&!confirm('Replace the current subject, message and button?')){
     e.target.value=previous;capture();return;
    }
    previous=e.target.value;
-   for(const k of variableFields)form.elements[k].value=t?.[k]||'';
-   draft.language=t?.language||'en';general={};personal={};
+   for(const k of variableFields)form.elements[k].value=t?.[k]??(k==='footer'?defaultFooter(t?.language):'');
+   draft.language=t?.language||'en';general={};personal={};defaults={...t?.field_defaults};fieldSignature='';
    update();
   };
   function attached(){
@@ -611,19 +664,42 @@ function compose(initial=null,records=[]){
    })));
    attached();
   });
-  function update(){capture();$('scRendered').innerHTML=preview(draft,fieldsFor(current()),newsletter)}
+  function update(event){
+   capture();
+   const el=event?.target,k=el?.dataset?.mergeField;
+   if(k){
+    if(el.dataset.scope==='shared'){if(el.value.trim())general[k]=el.value;else delete general[k]}
+    else {personal[current().email]??={};if(el.value.trim())personal[current().email][k]=el.value;else delete personal[current().email][k]}
+   }
+   fieldScope=$('scFieldScope').value;
+   const merge=tokens(draft),next=merge.join('|')+'|'+previewIndex+'|'+fieldScope;
+   if(next!==fieldSignature){
+    fieldSignature=next;
+    const vars=fieldsFor(current());
+    $('scCustomFields').innerHTML=merge.length?merge.map(k=>{
+     if(identityFields.has(k))return `<label class="sc-label">${esc(label(k))}<input readonly value="${esc(vars[k])}"><small>Linked to the selected address or sending mailbox.</small></label>`;
+     const profile=(nameKeys.includes(k)||['company_name','phone','domain','website_url','preview_url'].includes(k));
+     const scope=profile||fieldScope==='personal'?'personal':'shared';
+     const currentValue=scope==='personal'?vars[k]:(general[k]??defaults[k]??(k==='greeting'?vars[k]:''));
+     return fieldBox(k,currentValue,`data-merge-field="${esc(k)}" data-scope="${scope}"`,vars[k]||'Enter a value')+
+      help(scope==='personal'?'For '+current().email:'Applies to all recipients; individual overrides are available in Review.');
+    }).join(''):help('Insert a field to customize its value.');
+   }
+   $('scRendered').innerHTML=preview(draft,fieldsFor(current()),newsletter);
+  }
+  $('scWho').onchange=()=>update();
+  $('scFieldScope').onchange=()=>update();
   attached();wireEditor(form,update);
  }
- const sharedFields=new Set(['service_name','service_details','pricing_details','newsletter_update','offer_details','training_title','maintenance_window','available_dates','next_steps','provider','reason']);
  const missing=p=>tokens(draft).filter(k=>!String(fieldsFor(p)[k]||'').trim());
  const me=window.steadyHandsAdminSession.user.email;
  function review(){
-  const merge=tokens(draft),shared=merge.filter(k=>sharedFields.has(k));
+  const merge=tokens(draft),shared=merge.filter(k=>!identityFields.has(k)&&!(nameKeys.includes(k)||['company_name','phone','domain','website_url','preview_url'].includes(k)));
   const form=modal('Review private messages',summary()+
   `<div class="sc-grid"><div class="sc-stack"><div><h3>Delivery</h3>${help('From '+draft.mailbox_email)}${attachments.length?help('Files · '+attachments.map(a=>a.filename).join(', ')):''}</div>
   ${select('Action','delivery',[['review','Submit for approval'],['draft','Save drafts'],['now','Send now'],['later','Schedule delivery']],delivery)}
   <div id="scTime">${input('Send in local time · '+Intl.DateTimeFormat().resolvedOptions().timeZone,'when',when,'datetime-local')}</div>
-  ${shared.length?`<h3>Shared fields</h3>${shared.map(k=>input(label(k),'global_'+k,general[k],'text','maxlength="2000"')).join('')}`:''}
+  ${shared.length?`<h3>Shared fields</h3>${shared.map(k=>input(label(k),'global_'+k,general[k]??defaults[k]??(k==='greeting'?greetingDefault(draft.language):''),'text','maxlength="2000"')).join('')}`:''}
   <div id="scOutstanding"></div>
   ${previewSelect()}<div id="scPersonal" class="sc-stack"></div>
   </div><div class="sc-stack"><h3>Final preview</h3><div id="scRendered" class="sc-preview-scroll"></div>
@@ -644,8 +720,8 @@ function compose(initial=null,records=[]){
   function renderFields(){
    const p=current();
    const vars=fieldsFor(p);
-   const custom=merge.filter(k=>!shared.includes(k)&&!['email','recipient_email','mailbox_email'].includes(k));
-   $('scPersonal').innerHTML=custom.length?`<h3>For this recipient</h3>${custom.map((k,i)=>input(label(k),'recipient_'+i,vars[k]||'','text',`data-variable="${esc(k)}" maxlength="2000"`)).join('')}`:'';
+   const custom=merge.filter(k=>!identityFields.has(k));
+   $('scPersonal').innerHTML=custom.length?`<h3>For this recipient</h3>${custom.map((k,i)=>fieldBox(k,vars[k]||'',`data-variable="${esc(k)}"`)).join('')}`:'';
    draw();
   }
   function method(){
@@ -659,8 +735,8 @@ function compose(initial=null,records=[]){
   $('scWho').onchange=e=>{previewIndex=Number(e.target.value);renderFields()};
   form.addEventListener('input',e=>{
    const k=e.target.dataset.variable;
-   if(k){personal[current().email]={...personal[current().email],[k]:e.target.value};draw()}
-   if(e.target.name.startsWith('global_')){general[e.target.name.slice(7)]=e.target.value;draw()}
+   if(k){personal[current().email]??={};if(e.target.value.trim())personal[current().email][k]=e.target.value;else delete personal[current().email][k];draw()}
+   if(e.target.name.startsWith('global_')){const k=e.target.name.slice(7);if(e.target.value.trim())general[k]=e.target.value;else delete general[k];renderFields()}
   });
   method();renderFields();
  }

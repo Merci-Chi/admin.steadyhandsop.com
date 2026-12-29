@@ -163,26 +163,10 @@
       ['company-calendar.html','calendar-days','Company Calendar'],
       ['company-analytics.html','chart-no-axes-combined','Analytics']
     ]},
-    {id:'communications',label:'Communications',icon:'mails',items:[
-      ['email-center.html','mail','Email Center'],
-      ['email-automations.html','zap','Automations'],
-      ['newsletters.html','newspaper','Newsletters'],
-      ['welcome-letters.html','mail-open','Welcome Letters'],
-      ['email-settings.html','mail-cog','Mailboxes & Settings']
-    ]},
     {id:'requests',label:'Requests & Support',icon:'inbox',items:[
       ['requests.html','inbox','Client & Website Requests'],
       ['developer-requests.html','message-square','Developer Requests'],
       ['support-tickets.html','life-buoy','Support Tickets']
-    ]},
-    {id:'clients',label:'Clients',icon:'contact-round',items:[
-      ['clients.html','briefcase-business','All Clients'],
-      ['users.html','user-round-cog','Users & Access'],
-      ['client-directory.html','link-2','Unlinked Customers'],
-      ['client-websites.html','globe','Websites & Domains'],
-      ['client-integrations.html','plug','Integrations'],
-      ['bookings.html','calendar-days','Bookings'],
-      ['client-documents.html','folder-open','Client Documents']
     ]},
     {id:'team',label:'Team',icon:'users-round',items:[
       ['admin.html','users','Sales Associates'],
@@ -203,9 +187,21 @@
       ['call-management.html','phone-call','Call Management'],
       ['phones.html','phone-forwarded','Phone Numbers']
     ]},
-    {id:'development',label:'Development',icon:'code-2',items:[
-      ['develop.html','code-2','Development Workspace'],
-      ['preview-access.html','link-2','Preview Access']
+    {id:'clients',label:'Clients',icon:'contact-round',items:[
+      ['clients.html','briefcase-business','All Clients'],
+      ['users.html','user-round-cog','Users & Access'],
+      ['client-directory.html','link-2','Unlinked Customers'],
+      ['client-websites.html','globe','Websites & Domains'],
+      ['client-integrations.html','plug','Integrations'],
+      ['bookings.html','calendar-days','Bookings'],
+      ['client-documents.html','folder-open','Client Documents']
+    ]},
+    {id:'communications',label:'Communications',icon:'mails',items:[
+      ['email-center.html','mail','Email Center'],
+      ['email-automations.html','zap','Automations'],
+      ['newsletters.html','newspaper','Newsletters'],
+      ['welcome-letters.html','mail-open','Welcome Letters'],
+      ['email-settings.html','mail-cog','Mailboxes & Settings']
     ]},
     {id:'finance',label:'Finance',icon:'wallet',items:[
       ['finance-overview.html','chart-pie','Financial Overview'],
@@ -214,6 +210,10 @@
       ['finance-expenses.html','wallet','Expenses'],
       ['payouts.html','circle-dollar-sign','Payouts'],
       ['merchant-integrations.html','credit-card','Merchant Integrations']
+    ]},
+    {id:'development',label:'Development',icon:'code-2',items:[
+      ['develop.html','code-2','Development Workspace'],
+      ['preview-access.html','link-2','Preview Access']
     ]},
     {id:'settings',label:'System & Settings',icon:'settings',items:[
       ['merchant-integrations.html#email-integrations','mail','Email Integrations'],
@@ -238,7 +238,7 @@
     try {
       const saved = JSON.parse(window.sessionStorage?.getItem(navStateKey) || '{}');
       return {
-        expanded:Array.isArray(saved.expanded)?saved.expanded.filter(validGroup):['dashboard','communications',saved.open].filter(validGroup),
+        expanded:Array.isArray(saved.expanded)?saved.expanded.filter(validGroup):['dashboard',saved.open].filter(validGroup),
         open: validGroup(saved.open) ? saved.open : null,
         desktop: Number.isFinite(saved.desktop) ? Math.max(0,saved.desktop) : 0,
         mobile: Number.isFinite(saved.mobile) ? Math.max(0,saved.mobile) : 0,
@@ -247,7 +247,7 @@
     } catch { return {open:null,desktop:0,mobile:0,lastHref:null}; }
   }
   const navState = readNavState();
-  const expanded = new Set(navState.expanded || ['dashboard','communications']);
+  const expanded = new Set(navState.expanded || ['dashboard']);
   // A direct link opens the destination group. Normal sidebar clicks already
   // have the destination group open, so the rail stays exactly where it was.
   if (!navState.lastHref || navState.lastHref !== currentHref()) {
@@ -268,7 +268,7 @@
   }
   function sideNav() {
     return groups.map(group => `<details class="admin-nav-group" data-nav-group="${group.id}"${expanded.has(group.id)?' open':''}>
-      <summary><i data-lucide="${group.icon}" aria-hidden="true"></i><span>${group.label}</span><i class="admin-group-chevron" data-lucide="chevron-right" aria-hidden="true"></i></summary>
+      <summary><span>${group.label}</span><i class="admin-group-chevron" data-lucide="chevron-right" aria-hidden="true"></i></summary>
       <div class="admin-nav-children">${group.items.map(sideLink).join('')}</div>
     </details>`).join('');
   }
@@ -324,7 +324,13 @@
       if(active)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
     });
     const targetGroup=activeGroup();
-    if(targetGroup && currentHref()!==navState.lastHref) setGroup(targetGroup);
+    if(targetGroup && currentHref()!==navState.lastHref && !expanded.has(targetGroup)) {
+      const positions={desktop:navState.desktop,mobile:navState.mobile};
+      setGroup(targetGroup);
+      Object.assign(navState,positions);
+      document.querySelectorAll('.admin-desktop-links').forEach(el=>restoreScroll(el,'desktop'));
+      document.querySelectorAll('.admin-side-nav').forEach(el=>restoreScroll(el,'mobile'));
+    }
     navState.lastHref=currentHref();
     writeNavState();
   }

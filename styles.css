@@ -6726,17 +6726,17 @@ html[data-theme=dark] :is(.linked-directory .ops-btn.ops-red,.directory-no-email
 }
 
 /* Shared Steady Hands workspace. Keep the existing navy, blue and slate palette. */
-.admin-app-shell .admin-desktop-sidebar .admin-desktop-brand{padding:16px 15px 8px;display:block;background:none;border:0}
-.admin-app-shell .admin-desktop-brand .sh-wordmark{display:flex;align-items:center;justify-content:center;min-height:58px;padding:10px 14px;border-radius:10px;background:#fff!important;width:100%;box-shadow:0 2px 7px #07172c22}
+.admin-app-shell .admin-desktop-sidebar .admin-desktop-brand{padding:10px 12px 5px;display:block;background:none;border:0}
+.admin-app-shell .admin-desktop-brand .sh-wordmark{display:flex;align-items:center;justify-content:center;min-height:46px;padding:7px 12px;border-radius:10px;background:#fff!important;width:100%;box-shadow:0 2px 7px #07172c22}
 .admin-app-shell .admin-desktop-brand .sh-wordmark img{display:block;max-height:40px;width:100%;object-fit:contain}
-.admin-app-shell .admin-desktop-sidebar .admin-nav-profile{padding:10px 18px 14px}
+.admin-app-shell .admin-desktop-sidebar .admin-nav-profile{padding:8px 15px 10px}
 .admin-app-shell .admin-desktop-links,.admin-app-shell .admin-side-nav{overflow-anchor:none;scrollbar-gutter:stable;scrollbar-width:thin;padding:6px 10px 14px}
 body.admin-app-shell details.admin-nav-group>summary,body.admin-app-shell details.admin-nav-group[open]>summary{font-size:13px;border-radius:7px;min-height:38px;background:none;color:#f4f8ff}
 body.admin-app-shell details.admin-nav-group>summary:hover{background:#244d80}
-body.admin-app-shell .admin-nav-group:is([data-nav-group="dashboard"],[data-nav-group="communications"])>summary{font-size:10px;letter-spacing:1.6px;font-weight:800;color:#bdd5ef;text-transform:uppercase;padding:10px 8px 6px;min-height:34px}
-body.admin-app-shell .admin-nav-group:is([data-nav-group="dashboard"],[data-nav-group="communications"])>summary>:first-child{display:none}
-body.admin-app-shell .admin-nav-group:is([data-nav-group="dashboard"],[data-nav-group="communications"])>.admin-nav-children{margin:0 0 7px;border:none;padding:0}
-body.admin-app-shell .admin-nav-group .admin-nav-children a.admin-side-link{min-height:35px;padding:8px 9px;font-size:13px;gap:10px;color:#e0ebf7;border-radius:7px;font-weight:600}
+body.admin-app-shell details.admin-nav-group>summary,body.admin-app-shell details.admin-nav-group[open]>summary{font-size:11px;letter-spacing:1.25px;font-weight:800;color:#d5e6f9;text-transform:uppercase;padding:8px 9px 6px;min-height:30px;gap:5px}
+
+body.admin-app-shell .admin-nav-group>.admin-nav-children{margin:0 0 7px;border:none;padding:0}
+body.admin-app-shell .admin-nav-group .admin-nav-children a.admin-side-link{min-height:32px;padding:6px 9px;font-size:12.5px;gap:9px;color:#e0ebf7;border-radius:7px;font-weight:600}
 body.admin-app-shell .admin-nav-group .admin-nav-children a.admin-side-link:hover{color:#fff}
 html body.admin-app-shell .admin-nav-group .admin-nav-children a.admin-side-link.active[aria-current]{color:#102945!important;background:#cce5ff!important;font-weight:800}
 body.admin-app-shell .admin-nav-group .admin-nav-children a.admin-side-link.active svg{color:inherit!important}
@@ -6779,3 +6779,18 @@ body.admin-app-shell button:has(.sh-action-icon),body.admin-app-shell a:has(.sh-
 #dncRows tr:has(input:checked) td{background-color:rgba(38,122,220,.09)}
 :is(#dncRows [data-number],#dncPickPage){width:17px;height:17px;accent-color:#1767c8}
 #dncRows tr{-webkit-user-select:none;user-select:none}
+
+/* Compact consistent navigation and branded message personalization. */
+body.admin-app-shell details.admin-nav-group summary>span{flex:1;min-width:0}
+body.admin-app-shell .admin-nav-children{gap:1px}
+body.admin-app-shell .admin-nav-group>.admin-nav-children{margin-bottom:5px}
+.sh-communications .sc-field-panel{border:1px solid var(--line,#dce5ef);background:var(--bg,#f0f5fa);border-radius:10px;padding:15px;display:grid;gap:12px}
+.sh-communications .sc-field-panel h3{font-size:16px;margin:0}
+.sh-communications .sc-field-panel .sc-label small{font-weight:400;color:var(--muted,#536780)}
+.sh-communications .sc-brand{display:flex;align-items:center;justify-content:center;gap:10px;margin:0 auto 20px}
+.sh-communications .sc-brand img{margin:0;width:clamp(120px,65%,220px);height:auto}
+.sh-communications .sc-brand img.sc-logo{width:44px;max-width:20%}
+.sh-communications .sc-letter-footer{border-top:1px solid #dce5ef;margin-top:26px;padding-top:18px;text-align:center;font:12px/1.6 Arial,sans-serif;color:#49627c;overflow-wrap:anywhere}
+.sh-communications .sc-letter-footer .sc-unsubscribe{display:table;border:1px solid #b2c4da;border-radius:6px;color:#355b87;padding:9px 15px;margin:14px auto 0;font-weight:600}
+.sh-communications .sc-preview-scroll{overflow:visible;max-height:none}
+@media(max-width:699px){body.admin-app-shell details.admin-nav-group>summary,body.admin-app-shell details.admin-nav-group[open]>summary{min-height:40px}body.admin-app-shell .admin-nav-group .admin-nav-children a.admin-side-link{min-height:42px}}

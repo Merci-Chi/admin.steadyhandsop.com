@@ -138,3 +138,14 @@ test('A changed account cannot act in a stale communications tab',async()=>{
  assert.equal(app.calls.length,0);
 });
 
+
+test('Personalized preview supports greetings, missing name fallback, logo, footer, and newsletter-only unsubscribe',()=>{
+ const t={subject:'Hello {{first_name}}',body:'{{greeting}} {{first_name}}, {{requested_information}}',footer:'Contact support@steadyhandsop.com {{footer_note}}',field_defaults:{greeting:'Good afternoon',requested_information:'your logo',footer_note:'Thank you'}};
+ assert.ok(tokens(t).includes('footer_note'));
+ const vars=personVars({name:'mail@example.com',email:'mail@example.com'},'owner@example.com',{},'en',t.field_defaults);
+ const html=preview(t,vars,false);
+ assert.ok(html.includes('Good afternoon there, your logo')&&html.includes('mailto:support@steadyhandsop.com')&&html.includes('assets/logo.png')&&html.includes('Thank you'));
+ assert.ok(!html.includes('Unsubscribe')&&!html.includes('{{'));
+ assert.ok(preview(t,vars,true).includes('Unsubscribe'));
+ assert.ok(preview({...t,field_defaults:{}},{},false).includes('[Requested information needed]'));
+});

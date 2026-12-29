@@ -1,5 +1,5 @@
 (() => {
-  const BUILD_VERSION = '20261229-unified-v1';
+  const BUILD_VERSION = '20261229-compact-mail-v2';
   const VERSION_KEY = 'steadyhands-app-build';
 
   async function registerFreshWorker() {
