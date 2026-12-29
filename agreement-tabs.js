@@ -1,0 +1,2 @@
+(()=>{'use strict';const buttons=[...document.querySelectorAll('[data-agreement-tab]')];function show(){const q=location.hash==='#questionnaires';document.getElementById('agreementPanel').hidden=q;document.getElementById('questionnairesPanel').hidden=!q;for(const b of buttons)b.setAttribute('aria-selected',String(b.dataset.agreementTab===(q?'questionnaires':'agreements')));}
+buttons.forEach(b=>b.addEventListener('click',()=>{location.hash=b.dataset.agreementTab;show();}));window.addEventListener('hashchange',show);show();})();

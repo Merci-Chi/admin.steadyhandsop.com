@@ -10,13 +10,14 @@
   const pageMeta = {
     'index.html': { title:'Overview', active:'overview' },
     'admin.html': { title:'Sales Associates', active:'salespeople' },
-    'users.html': { title:'Users', active:'users' },
-    'status.html': { title:'Status', active:'salespeople' },
+    'users.html': { title:'Users & Access', active:'users' },
+    'status.html': { title:'Team Status', active:'salespeople' },
     'onboarding.html': { title:'Onboarding', active:'onboarding' },
     'agreement-actions.html': { title:'Agreement Actions', active:'agreement-actions' },
-    'other-actions.html': { title:'Other Actions', active:'other-actions' },
     'training.html': { title:'Training', active:'training' },
     'clients.html': { title:'Clients', active:'clients' },
+    'client-websites.html': { title:'Websites & Domains', active:'clients' },
+    'client-integrations.html': { title:'Client Integrations', active:'clients' },
     'secrets.html': { title:'Secrets', active:'more' },
     'merchant-integrations.html': { title:'Merchant Integrations', active:'clients' },
     'preview-access.html': { title:'Preview Access', active:'preview-access' },
@@ -109,19 +110,20 @@
     ]},
     {id:'clients',label:'Clients',icon:'contact-round',items:[
       ['clients.html','briefcase-business','All Clients'],
+      ['users.html','user-round-cog','Users & Access'],
+      ['client-websites.html','globe','Websites & Domains'],
+      ['client-integrations.html','plug','Integrations'],
       ['bookings.html','calendar-days','Bookings']
     ]},
     {id:'team',label:'Team',icon:'users-round',items:[
       ['admin.html','users','Sales Associates'],
-      ['users.html','user-round-cog','Users & Access'],
       ['status.html','activity','Team Status'],
       ['activity.html','chart-no-axes-combined','Performance'],
       ['work-hours.html','clock-3','Work Hours'],
       ['training.html','graduation-cap','Training'],
       ['skills.html','award','Skills'],
       ['onboarding.html','clipboard-check','Onboarding'],
-      ['agreement-actions.html','file-signature','Agreement Actions'],
-      ['other-actions.html','list-checks','Other Team Actions']
+      ['agreement-actions.html','file-signature','Agreement Actions']
     ]},
     {id:'sales',label:'Sales & CRM',icon:'chart-no-axes-combined',items:[
       ['leads.html','contact-round','All Leads'],

@@ -11,14 +11,15 @@ test('assigns through existing issuer and shows account-based confirmation',asyn
   return nodes.get(id);
  };
  const calls=[];
- const window={addEventListener(){},steadyHandsCRMClient:{rpc:async(name,args)=>{
+ const listeners={};const window={addEventListener(type,fn){listeners[type]=fn;},SalesAssociateData:{readAll:async()=>[{user_id:'assigned-user',role:'SALES',listed:true}]},steadyHandsCRMClient:{rpc:async(name,args)=>{
   calls.push({name,args});
   if(name==='sh_admin_issue_agreement_action_v2')return {data:{code:'internalReference123'}};
-  if(name==='sh_admin_agreement_actions')return {data:{users:[],actions:[{code:'internalReference123',email:'associate@example.com',document_key:'trial-hourly',status:'pending'}]}};
+  if(name==='sh_admin_agreement_actions')return {data:{users:[{id:'assigned-user',email:'associate@example.com'},{id:'other',email:'not-sales@example.com'}],actions:[{code:'internalReference123',email:'associate@example.com',document_key:'trial-hourly',status:'pending'}]}};
   return {error:{message:'Function not found'}};
  }}};
  const context={document:{getElementById:node},window};
  vm.runInNewContext(await readFile(new URL('../agreement-actions.js',import.meta.url),'utf8'),context);
+ await listeners['steadyhands:admin-ready']();await new Promise(r=>setImmediate(r));assert.doesNotMatch(node('aa-user').innerHTML,/not-sales/);calls.length=0;
  node('aa-user').value='assigned-user';node('aa-document').value='trial-hourly';
  node('aa-effective').value='2026-10-19';node('aa-location').value='Nevada';
  const button={disabled:false};

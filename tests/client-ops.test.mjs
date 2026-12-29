@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8');
+const settle=()=>new Promise(r=>setImmediate(r));
+function harness(tables,script){
+ const nodes=new Map(),events={},log=[];
+ function node(id){if(!nodes.has(id)){const n={id,innerHTML:'',textContent:'',value:['webFilter','ciProvider','ciStatus'].includes(id)?'all':'',hidden:false,disabled:false,listeners:{},classList:{toggle(){}},addEventListener(k,f){n.listeners[k]=f},setAttribute(){},querySelector:()=>({focus(){},disabled:false}),replaceChildren(){n.innerHTML=''},scrollIntoView(){}};nodes.set(id,n);}return nodes.get(id);}
+ const client={auth:{getUser:async()=>({data:{user:{id:'admin'}}})},from(table){
+  let rows=tables[table]||[],operation='',payload=null;
+  const q={select(){return q},order(){return q},or(){rows=rows.filter(r=>r.role==='SALES'||r.sales_enabled===true);return q},in(k,v){rows=rows.filter(r=>v.includes(r[k]));return q},eq(k,v){rows=rows.filter(r=>r[k]===v);return q},update(v){operation='update';payload=v;return q},insert(v){operation='insert';payload=v;return q},
+   async range(a,b){log.push(['read',table]);return {data:rows.slice(a,b+1)}},async maybeSingle(){return {data:rows[0]||null}},
+   async single(){return {data:run()[0]||null}},then(resolve){return Promise.resolve({data:run()}).then(resolve)}};
+   function run(){if(operation==='update'){log.push(['update',table,payload]);for(const r of rows)Object.assign(r,payload);return rows;}if(operation==='insert'){log.push(['insert',table,payload]);const r={id:'new',...payload};(tables[table]??=[]).push(r);return [r];}return rows;}
+   return q;
+ }};
+ const window={steadyHandsCRMClient:client,addEventListener(k,f){events[k]=f;}};
+ const ctx={document:{getElementById:node},window,Date,URL,URLSearchParams,FormData:class{constructor(f){this.f=f.fields;}get(k){return this.f[k]??null}has(k){return k in this.f;}},AbortSignal,fetch:async()=>({ok:true,json:async()=>({events:[{eventAction:'expiration',eventDate:'2028-01-01T00:00:00Z'}]})})};
+ vm.runInNewContext(read(script),ctx);
+ return {node,events,log,tables,async ready(){window.steadyHandsAdminSession={};await events['steadyhands:admin-ready']();await settle();}};
+}
+const action=(data={},attributes=[])=>({target:{closest:()=>({dataset:data,hasAttribute:k=>attributes.includes(k)})}});
+test('team status loads only listed sales staff and mutates the existing outreach_tasks queue',async()=>{
+ const h=harness({team_permissions:[{user_id:'a',role:'SALES',active:true,listed:true},{user_id:'b',role:'USER',active:true,listed:true},{user_id:'c',role:'SALES',active:false,listed:true}],callcenter_profiles:[{user_id:'a',display_name:'Ada',email:'ada@example.com'},{user_id:'b',display_name:'Non Sales'},{user_id:'c',display_name:'Disabled Sales'}],outreach_tasks:[{id:'t',assigned_to:'a',title:'Old open task',status:'open',priority:'high',due_at:'2020-01-01T00:00:00Z'}],callcenter_phone_assignments:[{user_id:'a',phone_number_id:'n'}],callcenter_phone_numbers:[{id:'n',phone_number:'+17025550123',active:true}],associate_calling_policies:[],outreach_associates:[],outreach_action_assignments:[],sh_individual_agreement_actions:[]},'status.js');
+ await h.ready();assert.match(h.node('statusBoard').innerHTML,/Ada/);assert.doesNotMatch(h.node('statusBoard').innerHTML,/Non Sales|Disabled Sales/);assert.match(h.node('statusBoard').innerHTML,/overdue/);assert.ok(!h.log.some(x=>x[1]==='associate_status_items'));
+ h.node('statusBoard').listeners.click(action({person:'a'}));assert.match(h.node('statusBoard').innerHTML,/Old open task/);
+ h.node('statusBoard').listeners.change({target:{dataset:{task:'t'},checked:true,hasAttribute:()=>false}});await settle();await settle();
+ assert.equal(h.tables.outreach_tasks[0].status,'done');assert.ok(h.tables.outreach_tasks[0].completed_at);assert.match(h.node('statusNotice').textContent,/Task completed/);
+ h.node('statusBoard').listeners.click(action({tab:'setup'}));await settle();assert.match(h.node('statusBoard').innerHTML,/\+17025550123/);
+});
+test('website inventory reflects actual expiration and client candidates, can save a new registry record',async()=>{
+ const h=harness({admin_client_websites:[{id:'w',company_name:'Example',site_url:'https://example.com/',domain_name:'example.com',domain_expires_on:'2020-01-01',health_status:'unknown'}],portal_website_projects:[{id:'p',display_name:'Portal project',status:'awaiting_payment'}],admin_client_records:[{id:'cl',company_name:'Untracked',site_url:'https://other.example.com/'}]},'client-websites.js');
+ await h.ready();assert.match(h.node('webList').innerHTML,/Example/);assert.match(h.node('webList').innerHTML,/Expired/);assert.match(h.node('webProjects').innerHTML,/Portal project/);assert.match(h.node('webCandidates').innerHTML,/Untracked/);
+ h.node('webAdd').onclick();assert.match(h.node('webEditor').innerHTML,/Add website/);
+ const form={id:'webForm',fields:{company_name:'Managed',site_url:'https://managed.example.com',domain_name:'example.com',domain_expires_on:'2028-01-01',auto_renew:'unknown',health_status:'up',record_check:'on'},querySelector:()=>({disabled:false})};
+ h.node('webEditor').listeners.submit({target:form,preventDefault(){}});await settle();await settle();
+ assert.equal(h.tables.admin_client_websites[1].company_name,'Managed');assert.equal(h.tables.admin_client_websites[1].expiry_source,'manual');assert.ok(h.tables.admin_client_websites[1].health_checked_at);assert.match(h.node('webNotice').textContent,/Website saved/);
+});
+test('client integration metadata distinguishes connected, pending and disconnected events',async()=>{
+ const h=harness({portal_integration_acceptances:[{id:'1',user_id:'a',project_id:'p',provider:'google',choice:'workspace',connected_at:'2026-12-01',accepted_at:'2026-11-30'},{id:'2',provider:'google',choice:'gmail',accepted_at:'2026-11-30'},{id:'3',provider:'square',choice:'square',connected_at:'2026-11-30',disconnected_at:'2026-12-02'}],portal_website_projects:[{id:'p',display_name:'Website'}],admin_client_records:[]},'client-integrations.js');await h.ready();
+ assert.match(h.node('ciList').innerHTML,/Connected \(recorded\)/);assert.match(h.node('ciList').innerHTML,/Awaiting connection/);assert.match(h.node('ciList').innerHTML,/Disconnected/);assert.match(h.node('ciList').innerHTML,/Website/);
+ h.node('ciStatus').value='pending';h.node('ciStatus').onchange();assert.match(h.node('ciList').innerHTML,/Gmail/);assert.doesNotMatch(h.node('ciList').innerHTML,/Google Workspace/);
+});
+test('legacy Other Actions link resolves to merged questionnaires, with query intact',()=>{
+ const window={};vm.runInNewContext(read('workspace-routes.js'),{window,location:{href:'https://admin.steadyhandsop.com/workspace.html'},URL});
+ assert.equal(window.SteadyHandsRoutes.normalize('other-actions.html?user=abc'),'agreement-actions.html?user=abc#questionnaires');
+ assert.equal(window.SteadyHandsRoutes.normalize('client-websites.html'),'client-websites.html');
+ assert.equal(window.SteadyHandsRoutes.normalize('client-integrations.html'),'client-integrations.html');
+});

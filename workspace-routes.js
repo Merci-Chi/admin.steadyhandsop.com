@@ -3,7 +3,7 @@
   'use strict';
   const pages = new Set([
     'index.html','admin.html','users.html','status.html','onboarding.html','agreement-actions.html',
-    'other-actions.html','training.html','clients.html','secrets.html','merchant-integrations.html',
+    'client-websites.html','client-integrations.html','training.html','clients.html','secrets.html','merchant-integrations.html',
     'preview-access.html','leads.html','requests.html','developer-requests.html','support-tickets.html',
     'bookings.html','develop.html','activity.html','work-hours.html','call-management.html','skills.html',
     'earnings.html','company-analytics.html','deals.html','pipeline.html','payouts.html','phones.html',
@@ -17,6 +17,7 @@
       const url = new URL(value,base);
       if(url.origin!==base.origin || !url.pathname.startsWith(base.pathname))return null;
       const name=url.pathname.slice(base.pathname.length)||'index.html';
+      if(name==='other-actions.html'){url.searchParams.delete('standalone');return 'agreement-actions.html'+url.search+'#questionnaires';}
       if(name==='email-integrations.html')return 'merchant-integrations.html#email-integrations';
       if(!pages.has(name))return null;
       url.searchParams.delete('standalone');

@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const $=id=>document.getElementById(id), d=()=>window.SalesAssociateData;
-  let users=[],associates=[],assignments=[],preferences=[],history=[],ready=false,busy=false;
+  let users=[],associates=[],assignments=[],preferences=[],history=[],eligible=new Set(),ready=false,busy=false;
   const initialUser=new URLSearchParams(location.search).get('user');
   const basisName=value=>value==='hourly'?'Hourly wage':value==='commission'?'Commission + bonus':value;
   const time=minutes=>{const h=Math.floor(minutes/60);return `${h%12||12}:${String(minutes%60).padStart(2,'0')} ${h<12?'AM':'PM'}`;};
@@ -44,7 +44,7 @@
       const currentResponse=response&&assignment&&assignment.status==='assigned'&&Date.parse(response.updated_at)<Date.parse(assignment.assigned_at);
       const status=statusLabel(assignment)||(response?'Submitted':'Start date changed');
       const changedRows=changes.map(x=>d().section('Start-date change',{'Previous date':x.previous_start_date,'New date':x.new_start_date,'Changed at':x.changed_at,'Changed by':d().userLabel(users.find(u=>u.user_id===x.changed_by)||{user_id:x.changed_by})})).join('');
-      return `<details class="sa-result"><summary><span><strong>${esc(d().userLabel(user))}</strong>${associate?.current_basis?`<small>${esc(basisName(associate.current_basis))}${associate.start_date?' · Starts '+esc(dateLabel(associate.start_date)):''}</small>`:''}</span><span class="sa-badge">${esc(status)}${assignment?.assigned_at?' · Assigned '+esc(new Date(assignment.assigned_at).toLocaleString('en-US')):''}${assignment?.completed_at?' · Completed '+esc(new Date(assignment.completed_at).toLocaleString('en-US')):''}</span></summary><div class="sa-result-body">${d().section('Assignment',{Status:status,'Assigned at':assignment?.assigned_at,'Completed at':assignment?.completed_at})}${d().section('Current agreement',{'Agreement':basisName(associate?.current_basis),'Scheduled start date':dateLabel(associate?.start_date)})}${currentResponse?'<p class="sa-save-warning">The response below was submitted before the current assignment. A new response is still pending.</p>':''}${d().section(currentResponse?'Previous response':'Questionnaire response',responseFields(response))}${changedRows}<a href="admin.html?user=${encodeURIComponent(userId)}">Overview</a><a href="onboarding.html?user=${encodeURIComponent(userId)}">Onboarding</a><a href="agreement-actions.html?user=${encodeURIComponent(userId)}">Agreement Actions</a>${assignment?.status==='assigned'?`<button type="button" data-cancel="${esc(assignment.id)}">Cancel assignment</button>`:''}</div></details>`;
+      return `<details class="sa-result"><summary><span><strong>${esc(d().userLabel(user))}</strong>${associate?.current_basis?`<small>${esc(basisName(associate.current_basis))}${associate.start_date?' · Starts '+esc(dateLabel(associate.start_date)):''}</small>`:''}</span><span class="sa-badge">${esc(status)}${assignment?.assigned_at?' · Assigned '+esc(new Date(assignment.assigned_at).toLocaleString('en-US')):''}${assignment?.completed_at?' · Completed '+esc(new Date(assignment.completed_at).toLocaleString('en-US')):''}</span></summary><div class="sa-result-body">${d().section('Assignment',{Status:status,'Assigned at':assignment?.assigned_at,'Completed at':assignment?.completed_at})}${d().section('Current agreement',{'Agreement':basisName(associate?.current_basis),'Scheduled start date':dateLabel(associate?.start_date)})}${currentResponse?'<p class="sa-save-warning">The response below was submitted before the current assignment. A new response is still pending.</p>':''}${d().section(currentResponse?'Previous response':'Questionnaire response',responseFields(response))}${changedRows}<a href="admin.html?user=${encodeURIComponent(userId)}">Overview</a><a href="onboarding.html?user=${encodeURIComponent(userId)}">Onboarding</a><a href="agreement-actions.html?user=${encodeURIComponent(userId)}#agreements">Agreements</a>${assignment?.status==='assigned'?`<button type="button" data-cancel="${esc(assignment.id)}">Cancel assignment</button>`:''}</div></details>`;
     }).join('')||'<p class="sa-empty">No matching outcomes.</p>';
   }
   const dateLabel=value=>value?new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:'long',month:'long',day:'numeric',year:'numeric'}).format(new Date(value+'T12:00:00Z')):'';
@@ -75,11 +75,12 @@
       ]);
       const [profiles,permissions,associateRows,assignmentRows,responseRows,changeRows,directory]=result;
       users=d().mergeUsers(profiles,permissions,directory.error?[]:directory.data?.users||[]);
+      eligible=new Set(permissions.filter(p=>(String(p.role).toUpperCase()==='SALES'||p.sales_enabled===true)&&p.listed!==false).map(p=>String(p.user_id)));
       associates=associateRows;assignments=assignmentRows;preferences=responseRows;history=changeRows;
       for(const a of associates)if(!users.some(u=>u.user_id===a.user_id))users.push({user_id:a.user_id});
       const previous=$('oa-user').value||initialUser;
-      $('oa-user').innerHTML='<option value="">Choose an associate</option>'+users.map(u=>`<option value="${d().esc(u.user_id)}">${d().esc(d().userLabel(u))}</option>`).join('');
-      $('oa-user').disabled=false;$('oa-user').value=users.some(u=>u.user_id===previous)?previous:'';
+      $('oa-user').innerHTML='<option value="">Choose an associate</option>'+users.filter(u=>eligible.has(String(u.user_id))).map(u=>`<option value="${d().esc(u.user_id)}">${d().esc(d().userLabel(u))}</option>`).join('');
+      $('oa-user').disabled=false;$('oa-user').value=eligible.has(String(previous))?previous:'';
       selectUser();
       if(initialUser&&!$('oa-search').dataset.initialized){const u=users.find(x=>x.user_id===initialUser);$('oa-search').value=u?.email||u?.display_name||'';$('oa-search').dataset.initialized='true';}
       ready=true;render();
@@ -96,7 +97,7 @@
   $('oa-search').addEventListener('input',()=>{if(ready)render();});$('oa-filter').addEventListener('change',()=>{if(ready)render();});$('oa-refresh').addEventListener('click',load);
   $('oa-form').addEventListener('submit',async event=>{
     event.preventDefault();if(!ready||busy||!$('oa-form').reportValidity())return;
-    const userId=$('oa-user').value,basis=$('oa-basis').value.replace('_no_start',''),chooseDate=$('oa-basis').value.endsWith('_no_start'),date=chooseDate?'':$('oa-date').value;
+    const userId=$('oa-user').value;if(!eligible.has(String(userId))){$('oa-message').textContent='Choose a listed sales associate.';return;}const basis=$('oa-basis').value.replace('_no_start',''),chooseDate=$('oa-basis').value.endsWith('_no_start'),date=chooseDate?'':$('oa-date').value;
     if(date&&![1,2,3,4,5].includes(new Date(date+'T12:00:00Z').getUTCDay())){$('oa-message').textContent='Choose a Monday–Friday start date.';return;}
     busy=true;$('oa-assign').disabled=true;$('oa-refresh').disabled=true;$('oa-message').textContent='Assigning…';
     try{

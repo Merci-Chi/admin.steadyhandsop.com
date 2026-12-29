@@ -1,81 +1,55 @@
-(() => {
-  'use strict';
-  const $=id=>document.getElementById(id),d=window.SalesAssociateData,esc=d.esc;
-  let users=[],items=[],history=[],selected=null,busy=false,ready=false,opener=null;
-  const date=value=>value?new Date(value).toLocaleString():'';
-  const ownItems=id=>items.filter(x=>x.user_id===id);
-  function progress(id){const rows=ownItems(id);return rows.length?`${rows.filter(x=>x.completed).length} of ${rows.length} complete`:'No checklist items yet';}
-  function renderList(){
-    const q=$('status-search').value.trim().toLowerCase();
-    const rows=users.filter(u=>[u.display_name,u.email,u.user_id].some(v=>String(v||'').toLowerCase().includes(q)));
-    $('status-notice').textContent=`${rows.length} of ${users.length} associates`;
-    $('status-list').innerHTML=rows.map(u=>`<div class="status-card"><button type="button" class="status-person" data-open="${esc(u.user_id)}"><strong>${esc(u.display_name||u.email||u.user_id)}</strong>${u.email&&u.display_name?`<small>${esc(u.email)}</small>`:''}</button><span class="status-count">${esc(progress(u.user_id))}</span><button type="button" class="status-plus" data-add="${esc(u.user_id)}" aria-label="Add checklist item for ${esc(d.userLabel(u))}">+</button></div>`).join('')||'<p class="sa-empty">No matching associates.</p>';
-  }
-  function renderDialog(){
-    if(!selected)return;
-    const rows=ownItems(selected.user_id).sort((a,b)=>Number(a.completed)-Number(b.completed)||a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id));
-    $('status-name').textContent=d.userLabel(selected);
-    $('status-progress').textContent=progress(selected.user_id);
-    $('status-items').innerHTML=rows.map(x=>`<label class="status-item ${x.completed?'is-complete':''}"><input type="checkbox" data-item="${esc(x.id)}" ${x.completed?'checked':''} ${busy?'disabled':''}><span><span class="status-item-title">${esc(x.title)}</span>${x.completed_at?`<small>Completed ${esc(date(x.completed_at))}</small>`:''}</span></label>`).join('')||'<p class="sa-empty">Add the first next step above.</p>';
-    const events=history.filter(x=>x.user_id===selected.user_id).sort((a,b)=>b.changed_at.localeCompare(a.changed_at)||b.id.localeCompare(a.id));
-    $('status-history').innerHTML=events.map(x=>`<div class="status-event"><strong>${esc(({added:'Added',completed:'Completed',reopened:'Reopened'})[x.action]||x.action)}</strong> · ${esc(x.title)}<small>${esc(date(x.changed_at))}</small></div>`).join('')||'<p class="sa-empty">No history yet.</p>';
-  }
-  async function load(force=false){
-    if(busy&&!force)return;
-    ready=false;$('status-refresh').disabled=true;$('status-notice').textContent='Loading associates…';
-    const c=window.steadyHandsCRMClient;
-    try{
-      const [profiles,permissions,allItems,allHistory]=await Promise.all([
-        d.readAll(c,'callcenter_profiles'),d.readAll(c,'team_permissions'),
-        d.readAll(c,'associate_status_items','*','id'),d.readAll(c,'associate_status_history','*','id')
-      ]);
-      const allowed=permissions.filter(p=>(String(p.role).toUpperCase()==='SALES'||p.sales_enabled===true)&&p.listed!==false);
-      const profileMap=new Map(profiles.map(p=>[p.user_id,p]));
-      users=allowed.map(p=>({...profileMap.get(p.user_id),user_id:p.user_id})).sort((a,b)=>d.userLabel(a).localeCompare(d.userLabel(b)));
-      items=allItems;history=allHistory;ready=true;renderList();
-      if(selected){selected=users.find(u=>u.user_id===selected.user_id)||null;if(selected)renderDialog();else $('status-dialog').close();}
-    }catch(error){$('status-list').innerHTML='';$('status-notice').textContent='Could not load status: '+(error.message||String(error))+'. If setup is pending, run sql/associate-status.sql and refresh.';}
-    finally{$('status-refresh').disabled=false;}
-  }
-  function open(id,add,button){
-    if(!ready||busy)return;
-    selected=users.find(u=>u.user_id===id);if(!selected)return;
-    opener=button;$('status-title').value='';$('status-message').textContent='';$('status-history-panel').open=false;
-    renderDialog();$('status-dialog').showModal();if(add)$('status-title').focus();
-  }
-  function setBusy(value){
-    busy=value;$('status-refresh').disabled=value;
-    $('status-dialog').querySelectorAll('input,button').forEach(el=>{el.disabled=value;});
-  }
-  async function mutate(name,args){
-    setBusy(true);$('status-message').textContent='Saving…';
-    try{
-      const {data,error}=await window.steadyHandsCRMClient.rpc(name,args);
-      if(error)throw error;if(!data?.id)throw new Error('The database did not confirm the save.');
-      // Reload authoritative history after every mutation; do not invent timestamps.
-      await load(true);
-      if(!ready)throw new Error('The save was confirmed, but status could not be refreshed. Close this popup and refresh before continuing.');
-      $('status-message').textContent='Saved.';return true;
-    }catch(error){$('status-message').textContent=(error.message||String(error))+' Refresh before retrying if the outcome is uncertain.';return false;}
-    finally{setBusy(false);renderDialog();if(!ready)$('status-dialog').querySelectorAll('#status-add input,#status-add button,[data-item]').forEach(el=>{el.disabled=true;});}
-  }
-  $('status-list').addEventListener('click',event=>{const button=event.target.closest('[data-open],[data-add]');if(button)open(button.dataset.open||button.dataset.add,Boolean(button.dataset.add),button);});
-  $('status-search').addEventListener('input',()=>{if(ready)renderList();});
-  $('status-refresh').addEventListener('click',()=>load());
-  $('status-close').addEventListener('click',()=>{if(!busy)$('status-dialog').close();});
-  $('status-dialog').addEventListener('cancel',event=>{if(busy)event.preventDefault();});
-  $('status-dialog').addEventListener('close',()=>{selected=null;if(opener?.isConnected)opener.focus();else $('status-search').focus();});
-  $('status-add').addEventListener('submit',async event=>{
-    event.preventDefault();if(!ready||busy||!selected)return;
-    const title=$('status-title').value.trim();if(!title){$('status-message').textContent='Enter a checklist item.';$('status-title').focus();return;}
-    if(await mutate('associate_status_add',{p_user_id:selected.user_id,p_title:title})){$('status-title').value='';$('status-title').focus();}
-  });
-  $('status-items').addEventListener('change',async event=>{
-    const input=event.target.closest('[data-item]');if(!input)return;
-    const item=items.find(x=>x.id===input.dataset.item);if(!ready||busy||!item){renderDialog();return;}
-    const id=item.id;
-    await mutate('associate_status_set_completed',{p_item_id:id,p_completed:input.checked,p_expected_completed:item.completed});
-    $('status-items').querySelector(`[data-item="${id}"]`)?.focus();
-  });
-  if(window.steadyHandsAdminSession)load();else window.addEventListener('steadyhands:admin-ready',load,{once:true});
+/* Team-wide workspace over the real Outreach task queue; legacy checklists remain untouched. */
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id),c=()=>window.steadyHandsCRMClient;
+const e=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+const icon=n=>'<i data-lucide="'+n+'" aria-hidden="true"></i>';
+const badge=(v,k='')=>'<span class="ops-badge '+k+'">'+e(v)+'</span>';
+const btn=(v,attr='',kind='',ico='')=>'<button type="button" class="ops-btn '+kind+'" '+attr+'>'+(ico?icon(ico):'')+e(v)+'</button>';
+const option=(items,current)=>items.map(([v,t])=>'<option value="'+e(v)+'" '+(v===current?'selected':'')+'>'+e(t)+'</option>').join('');
+const state={people:[],selected:null,filter:'all',account:'active',query:'',tab:'tasks',showDone:false,form:false,busy:false,ready:false,setup:null,setupError:'',generation:0};
+const actual=v=>v===true;
+const isSales=p=>(String(p.role).toUpperCase()==='SALES'||p.sales_enabled===true)&&p.listed!==false;
+const disabled=p=>p.permission.active===false||!!p.disabled_at;
+const name=p=>p.display_name||p.email||'Sales associate';
+const open=p=>p.tasks.filter(t=>t.status==='open');
+const late=t=>t.status==='open'&&t.due_at&&new Date(t.due_at).getTime()<Date.now();
+const overdue=p=>open(p).filter(late);
+const done=t=>['done','completed'].includes(t.status);
+const due=d=>d?new Date(d).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'No deadline';
+const next=p=>open(p).filter(t=>t.due_at).sort((a,b)=>Date.parse(a.due_at)-Date.parse(b.due_at))[0];
+const person=p=>'<span class="ops-person"><span class="ops-avatar">'+e(name(p).trim().split(/\s+/).map(x=>x[0]).slice(0,2).join('').toUpperCase())+'</span><span><strong>'+e(name(p))+'</strong><small>'+e(p.email||'')+'</small></span></span>';
+const notify=(v='',error=false)=>{const n=$('statusNotice');n.textContent=v;n.classList.toggle('ops-error',error);};
+const selected=()=>state.people.find(p=>p.user_id===state.selected);
+const matching=()=>state.people.filter(p=>(state.account==='all'||disabled(p)===(state.account==='disabled'))&&(!state.query||[name(p),p.email].some(v=>String(v||'').toLowerCase().includes(state.query.toLowerCase())))&&(state.filter==='all'||state.filter==='open'&&open(p).length||state.filter==='overdue'&&overdue(p).length||state.filter==='phone'&&!p.assignment||state.filter==='clear'&&!open(p).length)).sort((a,b)=>Number(disabled(a))-Number(disabled(b))||overdue(b).length-overdue(a).length||open(b).length-open(a).length||name(a).localeCompare(name(b)));
+async function read(table,fields,apply=x=>x,order='user_id'){let out=[];for(let offset=0;;){const r=await apply(c().from(table).select(fields)).order(order,{ascending:true}).range(offset,offset+499);if(r.error)throw r.error;if(!r.data?.length)break;out.push(...r.data);offset+=r.data.length;}return out;}
+async function members(table,fields,key,ids,order=key){const result=[];for(let k=0;k<ids.length;k+=100)result.push(...await read(table,fields,q=>q.in(key,ids.slice(k,k+100)),order));return result;}
+async function single(q){const r=await q;if(r.error)throw r.error;return r.data;}
+function metrics(){const a=state.people.filter(p=>!disabled(p)),m=(label,n,sub,filter,ico)=>'<button type="button" class="ops-metric" data-metric="'+filter+'" aria-pressed="'+(state.filter===filter&&state.account==='active')+'"><span>'+e(label)+icon(ico)+'</span><strong>'+n+'</strong><small>'+e(sub)+'</small></button>';
+$('statusMetrics').innerHTML=state.ready?m('Active associates',a.length,'View active team','all','users')+m('Open tasks',a.reduce((n,p)=>n+open(p).length,0),'Awaiting completion','open','list-checks')+m('Past due',a.reduce((n,p)=>n+overdue(p).length,0),'Needs follow-up','overdue','clock')+m('No calling number',a.filter(p=>!p.assignment).length,'Check assignments','phone','phone-off'):'';}
+const tools=()=>'<div class="ops-tools"><label class="ops-search">'+icon('search')+'<input data-search type="search" placeholder="Search associates…" aria-label="Search sales associates" value="'+e(state.query)+'"></label><select data-account aria-label="Account status">'+option([['active','Active associates'],['all','All associates'],['disabled','Disabled associates']],state.account)+'</select><select data-filter aria-label="Work status">'+option([['all','All work statuses'],['open','Open tasks'],['overdue','Past due'],['phone','No calling number'],['clear','No open tasks']],state.filter)+'</select>'+btn('Refresh','data-refresh '+(state.busy?'disabled':''),'','refresh-cw')+'</div>';
+const phoneBadge=p=>p.assignment?(p.number?.phone_number?badge(p.number.active===false?'Inactive number':'Assigned',p.number.active===false?'warn':'good'):badge('Assignment unavailable','warn')):badge('Not assigned','warn');
+const table=rows=>'<div class="ops-table-scroll"><table class="ops-table"><thead><tr><th>Associate</th><th>Open tasks</th><th>Past due</th><th>Next due</th><th>Calling number</th><th>Manage</th></tr></thead><tbody>'+rows.map(p=>'<tr><td>'+person(p)+(disabled(p)?badge('Disabled'):'')+'</td><td><strong>'+open(p).length+'</strong></td><td>'+(overdue(p).length?badge(overdue(p).length+' overdue','bad'):'0')+'</td><td class="'+(next(p)&&late(next(p))?'ops-red':'')+'">'+e(next(p)?due(next(p).due_at):'—')+'</td><td>'+phoneBadge(p)+'</td><td>'+btn('Review','data-person="'+e(p.user_id)+'"','','chevron-right')+'</td></tr>').join('')+'</tbody></table>'+(!rows.length?'<p class="ops-empty">No matching associates.</p>':'')+'</div>';
+function taskPanel(p){const list=p.tasks.filter(t=>!done(t)||state.showDone).sort((a,b)=>Number(done(a))-Number(done(b))||String(a.due_at||'9999').localeCompare(String(b.due_at||'9999')));
+return '<section class="ops-section"><div class="ops-section-head"><div><h3>Assigned tasks</h3><small class="ops-muted">'+open(p).length+' open · '+p.tasks.filter(done).length+' completed</small></div>'+btn('Assign task','data-add '+(state.busy||disabled(p)?'disabled':''),'primary','plus')+'</div>'+list.map(t=>'<div class="ops-task '+(done(t)?'done':'')+'"><input type="checkbox" data-task="'+e(t.id)+'" aria-label="'+e((done(t)?'Reopen ':'Complete ')+t.title)+'" '+(done(t)?'checked ':'')+(state.busy?'disabled':'')+'><div class="ops-task-main"><strong>'+e(t.title)+'</strong><div class="ops-task-meta">'+badge(done(t)?'Completed':late(t)?'Past due':t.status,done(t)?'good':late(t)?'bad':'blue')+badge(t.priority||'normal',t.priority==='high'?'warn':'')+'<span class="ops-muted">'+e(done(t)?'Completed '+due(t.completed_at):'Due '+due(t.due_at))+'</span></div>'+(t.notes?'<p class="ops-muted">'+e(t.notes)+'</p>':'')+'</div></div>').join('')+(!list.length?'<p class="ops-empty">'+(p.tasks.length?'No open tasks.':'No tasks assigned.')+'</p>':'')+'<label class="ops-check"><input type="checkbox" data-completed '+(state.showDone?'checked':'')+'> Show completed tasks</label></section>';}
+const form=p=>'<section class="ops-section"><div class="ops-section-head"><h3>Assign task to '+e(name(p))+'</h3></div><form class="ops-form" data-form><label class="full">Task title<input name="title" required maxlength="150"></label><label>Due date and time<input type="datetime-local" name="due"></label><label>Priority<select name="priority">'+option([['normal','Normal'],['high','High'],['low','Low']],'normal')+'</select></label><label class="full">Instructions<textarea name="notes" rows="3" maxlength="4000"></textarea></label><div class="ops-actions full"><button class="ops-btn primary" type="submit" '+(state.busy?'disabled':'')+'>Assign task</button>'+btn('Cancel','data-cancel '+(state.busy?'disabled':''))+'</div></form></section>';
+const row=(k,v)=>'<div class="ops-row"><span>'+e(k)+'</span>'+v+'</div>';
+function setupPanel(p){const s=state.setup;let h='<section class="ops-section"><h3>Account setup</h3>'+row('Account access',badge(disabled(p)?'Disabled':'Active',disabled(p)?'':'good'))+row('Assigned calling number',p.number?.phone_number?'<strong>'+e(p.number.phone_number)+'</strong>':phoneBadge(p));if(!s)return h+'<p class="ops-muted">'+e(state.setupError||'Loading agreement and calling records…')+'</p></section>';return h+row('Calling access',badge(s.policy?.mode==='restricted'?'Blocked':s.policy?.mode==='delayed'?'Allowed · delay':'Allowed',s.policy?.mode==='restricted'?'warn':'good'))+row('Work agreement','<strong>'+e(s.agreement?.current_basis||'Not assigned')+'</strong>')+row('Agreement signature',badge(s.signatures.some(a=>a.signed_at||['signed','acknowledged','completed'].includes(a.status))?'Signed / acknowledged':'No signed record',s.signatures.some(a=>a.signed_at||['signed','acknowledged','completed'].includes(a.status))?'good':''))+row('Questionnaire',badge(!s.questionnaires.length?'Not assigned':s.questionnaires.some(a=>a.status==='assigned')?'Awaiting response':s.questionnaires.some(a=>a.status==='completed')?'Submitted':'No submitted record'))+'</section><a class="ops-btn" href="admin.html?user='+encodeURIComponent(p.user_id)+'">Open associate profile '+icon('chevron-right')+'</a>';}
+function render(restore=false){metrics();const b=$('statusBoard'),p=selected(),rows=matching();if(!state.ready)return;
+if(!p){b.innerHTML='<section class="ops-panel"><header class="ops-panel-head"><div><h2>Associate work queue</h2><p class="ops-muted">Past-due tasks first</p></div></header>'+tools()+table(rows)+'<footer class="ops-footer">'+rows.length+' of '+state.people.length+' sales associates</footer></section>';}
+else{const list=rows.some(r=>r.user_id===p.user_id)?rows:[p,...rows];b.innerHTML=btn('All associates','data-back','','arrow-left')+'<div class="ops-split"><section class="ops-panel"><header class="ops-panel-head"><h2>Associates</h2></header>'+tools()+'<div class="ops-list">'+list.map(a=>'<button class="ops-list-person" type="button" data-person="'+e(a.user_id)+'" aria-pressed="'+(a.user_id===p.user_id)+'">'+person(a)+badge(open(a).length+' open',overdue(a).length?'bad':'')+'</button>').join('')+'</div></section><section class="ops-panel ops-detail"><div class="ops-detail-head">'+person(p)+badge(disabled(p)?'Disabled':'Active',disabled(p)?'':'good')+'</div><nav class="ops-tabs" role="tablist" aria-label="Associate details"><button role="tab" type="button" data-tab="tasks" aria-selected="'+(state.tab==='tasks')+'">Tasks</button><button role="tab" type="button" data-tab="setup" aria-selected="'+(state.tab==='setup')+'">Setup</button></nav>'+(state.tab==='tasks'?taskPanel(p)+(state.form?form(p):''):setupPanel(p))+'</section></div>';}
+b.setAttribute('aria-busy',String(state.busy));window.lucide?.createIcons();if(restore){const input=b.querySelector('[data-search]');input?.focus();}}
+async function load({preserve=false}={}){if(state.busy&&!preserve)return;const gen=++state.generation;state.ready=false;notify('Loading sales associates…');$('statusBoard').setAttribute('aria-busy','true');
+try{const perms=(await read('team_permissions','user_id,role,active,listed,sales_enabled',q=>q.or('role.eq.SALES,sales_enabled.eq.true'))).filter(isSales),ids=perms.map(p=>p.user_id),byPerm=new Map(perms.map(p=>[p.user_id,p]));const [profiles,tasks,assignments]=await Promise.all([members('callcenter_profiles','user_id,display_name,email,disabled_at','user_id',ids),members('outreach_tasks','id,assigned_to,title,notes,status,priority,due_at,completed_at,created_at','assigned_to',ids,'id'),members('callcenter_phone_assignments','user_id,phone_number_id','user_id',ids)]);const numberIds=[...new Set(assignments.map(a=>a.phone_number_id))];const numbers=await members('callcenter_phone_numbers','id,phone_number,active','id',numberIds);if(gen!==state.generation)return;state.people=profiles.map(p=>{const assignment=assignments.find(a=>a.user_id===p.user_id);return {...p,permission:byPerm.get(p.user_id),tasks:tasks.filter(t=>t.assigned_to===p.user_id),assignment,number:numbers.find(n=>n.id===assignment?.phone_number_id)};});if(!selected())state.selected=null;state.ready=true;render();notify();if(state.tab==='setup'&&selected())loadSetup(selected());}
+catch(err){if(gen!==state.generation)return;state.ready=false;$('statusMetrics').innerHTML='';$('statusBoard').innerHTML='<section class="ops-panel ops-detail"><p>Could not load the work queue.</p>'+btn('Try again','data-refresh','','refresh-cw')+'</section>';notify(err.message||String(err),true);}finally{$('statusBoard').setAttribute('aria-busy','false');}}
+async function loadSetup(p){const request=++state.generation;state.setup=null;state.setupError='';render();const id=p.user_id;
+try{const [policy,agreement,questions,signatures]=await Promise.all([single(c().from('associate_calling_policies').select('mode').eq('user_id',id).maybeSingle()),single(c().from('outreach_associates').select('current_basis').eq('user_id',id).maybeSingle()),read('outreach_action_assignments','status',q=>q.eq('user_id',id),'id'),read('sh_individual_agreement_actions','status,signed_at',q=>q.eq('user_id',id),'code')]);if(request!==state.generation||state.selected!==id||state.tab!=='setup')return;state.setup={policy,agreement,questionnaires:questions,signatures};render();}
+catch(err){if(request===state.generation&&state.selected===id){state.setupError='Setup details unavailable: '+(err.message||String(err));render();}}}
+async function mutation(work,msg){if(state.busy)return;state.busy=true;notify('Saving…');try{await work();state.form=false;await load({preserve:true});if(state.ready)notify(msg);else notify('Save confirmed, but reload failed. Refresh before retrying.',true);}catch(err){notify('Not confirmed: '+(err.message||String(err)),true);}finally{state.busy=false;if(state.ready)render();}}
+$('statusMetrics').addEventListener('click',ev=>{const b=ev.target.closest('[data-metric]');if(!b||state.busy)return;state.account='active';state.filter=b.dataset.metric;state.selected=null;render();});
+$('statusBoard').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||state.busy)return;if(b.hasAttribute('data-refresh')){load();return;}if(!state.ready)return;if(b.dataset.person){state.selected=b.dataset.person;state.tab='tasks';state.form=false;state.showDone=false;state.setup=null;++state.generation;render();}else if(b.hasAttribute('data-back')){state.selected=null;++state.generation;render();}else if(b.dataset.tab){state.tab=b.dataset.tab;state.form=false;++state.generation;if(state.tab==='setup')loadSetup(selected());else render();}else if(b.hasAttribute('data-add')&&!disabled(selected())){state.form=true;render();$('statusBoard').querySelector('[name="title"]')?.focus();}else if(b.hasAttribute('data-cancel')){state.form=false;render();}});
+$('statusBoard').addEventListener('input',ev=>{if(ev.target.hasAttribute('data-search')&&state.ready){state.query=ev.target.value;render(true);}});
+$('statusBoard').addEventListener('change',ev=>{const el=ev.target;if(!state.ready||state.busy)return;if(el.hasAttribute('data-account')){state.account=el.value;render();}else if(el.hasAttribute('data-filter')){state.filter=el.value;render();}else if(el.hasAttribute('data-completed')){state.showDone=el.checked;render();}else if(el.dataset.task){const p=selected(),t=p?.tasks.find(x=>String(x.id)===el.dataset.task);if(!t)return;const status=el.checked?'done':'open';el.disabled=true;mutation(async()=>{const data=await single(c().from('outreach_tasks').update({status,completed_at:status==='done'?new Date().toISOString():null,updated_at:new Date().toISOString()}).eq('id',t.id).eq('assigned_to',p.user_id).eq('status',t.status).select('id,status'));if(data?.length!==1||data[0].status!==status)throw Error('The task changed or access was denied. Refresh before trying again.');},status==='done'?'Task completed.':'Task reopened.');}});
+$('statusBoard').addEventListener('submit',ev=>{const f=ev.target;if(!f.hasAttribute('data-form'))return;ev.preventDefault();const p=selected();if(!p||disabled(p)||state.busy)return;const fields=new FormData(f),title=String(fields.get('title')||'').trim(),date=String(fields.get('due')||'');if(!title){notify('Enter a task title.',true);return;}f.querySelector('[type=submit]').disabled=true;mutation(async()=>{const user=await c().auth.getUser();if(user.error||!user.data?.user)throw Error('Administrator session required.');const data=await single(c().from('outreach_tasks').insert({assigned_to:p.user_id,created_by:user.data.user.id,title,notes:String(fields.get('notes')||'').trim(),due_at:date?new Date(date).toISOString():null,priority:fields.get('priority'),status:'open'}).select('id').single());if(!data?.id)throw Error('Assignment was not confirmed.');},'Task assigned.');});
+if(window.steadyHandsAdminSession)load();else window.addEventListener('steadyhands:admin-ready',load,{once:true});
 })();
