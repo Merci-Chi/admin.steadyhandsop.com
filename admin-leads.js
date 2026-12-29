@@ -184,6 +184,13 @@ function waitForSearchRetry(signal,ms){return new Promise(resolve=>{
  if(signal.aborted)finish();
 })}
 async function scanSearch(seq,signal){
+ // Scope each page on the server when available. Use the same eligibility
+ // checks and cache for visible rows, total counts and multi-page actions.
+ const area=state.areaCode;
+ const byArea=!!area && typeof client().rpc==='function';
+ const scanSource=(count=false)=>byArea
+   ?client().rpc('admin_crm_by_area_code',{p_area_code:area},count?{head:true,count:'exact'}:{}).select(count?'id':fields)
+   :client().from('crm').select(count?'id':fields,count?{head:true,count:'exact'}:undefined);
  const key=searchKey(),term=searchTerm();
  if(searchCache?.key===key){showSearchPage(searchCache.scan.matches,true);renderSearchProgress(searchCache.scan);return;}
  const scan={scanned:0,total:null,matches:[],done:false,retrying:false};
@@ -192,13 +199,13 @@ async function scanSearch(seq,signal){
  // This optional denominator never blocks results or invents an estimated total.
  void (async()=>{
   try{
-   const result=await query(client().from('crm').select('id',{head:true,count:'exact'}),{skipSearch:true,noSort:true}).abortSignal(countController.signal);
+   const result=await query(scanSource(true),{skipSearch:true,noSort:true}).abortSignal(countController.signal);
    if(signal.aborted||seq!==state.seq||scan.done||result.error||!Number.isFinite(result.count))return;
    scan.total=result.count;renderSearchProgress(scan);
   }catch(error){console.warn('Search total unavailable:',error)}
  })();
  while(!signal.aborted&&seq===state.seq){
-  let q=query(undefined,{skipSearch:true,noSort:true}).order('id',{ascending:true});
+  let q=query(scanSource(),{skipSearch:true,noSort:true}).order('id',{ascending:true});
   if(cursor!==null)q=q.gt('id',cursor);
   const result=await q.limit(batchSize).abortSignal(signal);
   if(signal.aborted||seq!==state.seq)return;
@@ -245,24 +252,6 @@ async function searchRows(seq,signal){
  finally{fast.abort();scan.abort();signal.removeEventListener('abort',cancel);}
  void lookup;
 }
-async function loadIndexedAreaRows(seq,signal){
- const base=client().rpc('admin_crm_by_area_code',{p_area_code:state.areaCode}).select(fields,{count:'exact'});
- const start=(state.page-1)*state.size,rows=[];
- let count=null;
- for(let offset=start;offset<start+state.size;offset+=500){
-  const last=Math.min(offset+499,start+state.size-1);
-  const result=await query(base,{noSort:false}).range(offset,last).abortSignal(signal);
-  if(result.error)throw result.error;
-  if(seq!==state.seq||signal.aborted)return;
-  if(count===null)count=result.count;
-  rows.push(...(result.data||[]));
-  if((result.data||[]).length<last-offset+1)break;
- }
- state.rows=rows;state.total=Number.isFinite(count)?count:rows.length;
- state.totalKnown=Number.isFinite(count);state.countPending=false;state.hasMore=state.totalKnown?start+rows.length<state.total:rows.length===state.size;
- $('alSearchProgress').hidden=true;
- renderSummary();renderRows();renderPage();renderPills();
-}
 async function loadRows(reuseSearch=false){
  if(reuseSearch!==true)searchCache=null;
  const seq=++state.seq;
@@ -276,8 +265,7 @@ async function loadRows(reuseSearch=false){
    el.innerHTML='<tr><td colspan="11" class="al-empty">Enter a 3-digit area code (e.g. 970), or clear the area code field.</td></tr>';
    $('alPageStatus').textContent='Enter a valid area code to search.';renderSummary();return;
   }
-  if(state.areaCode){await loadIndexedAreaRows(seq,rowsController.signal);return;}
-  if(searchTerm()){await searchRows(seq,rowsController.signal);return;}
+  if(state.areaCode||searchTerm()){await searchRows(seq,rowsController.signal);return;}
   $('alSearchProgress').hidden=true;
   // One extra row gives reliable Next-page navigation without waiting for COUNT(*).
   const result=await loadPageRows(rowsController.signal);

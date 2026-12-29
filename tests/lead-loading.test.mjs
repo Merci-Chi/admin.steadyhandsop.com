@@ -29,7 +29,7 @@ function setup({indexed=()=>({error:{message:'Indexed lookup unavailable'}}),row
   then(resolve,reject){return Promise.resolve(table==='callcenter_profiles'?{data:[]}:req.options?.head?(req.filters.length?count(req):total(req)):req.options?.count==='exact'?indexed(req):rows(req)).then(resolve,reject);}
  };return q;}};
  const window={steadyHandsCRMClient:client};vm.runInNewContext(source,{window,document:{getElementById:node},AbortController,console:{error(){},warn(){}},setTimeout,clearTimeout,alert(){}});
- return {api:window.api,node,requests};
+ return {api:window.api,node,requests,client};
 }
 test('text and area code scans exclude DNC dispositions from rows, totals, and bulk selection',async()=>{
  for(const filter of ['active','archived','all'])for(const search of [{query:'grandma'},{areaCode:'970'}]){
@@ -255,4 +255,21 @@ test('incomplete or invalid area codes prompt for three digits without querying 
   assert.match(s.node('adminLeadList').innerHTML,/Enter a 3-digit area code/);
   assert.equal(s.api.state.countPending,false);
  }
+});
+
+test('indexed area-code pages and bulk actions share the DNC-safe scope',async()=>{
+ const calls=[];
+ const s=setup({rows:()=>({data:dispositionRows()}),count:()=>({count:9})});
+ s.client.rpc=(name,args,options)=>{
+  calls.push([name,args.p_area_code]);
+  const q=s.client.from('crm');
+  const select=q.select;
+  q.select=fields=>select(fields,options);
+  return q;
+ };
+ s.api.state.areaCode='970';await s.api.loadRows();
+ assert.deepEqual(calls,[['admin_crm_by_area_code','970'],['admin_crm_by_area_code','970']]);
+ s.api.state.allMatching=true;
+ assert.deepEqual(Array.from(await s.api.targetIds()).sort(),['false','missing','null']);
+ assert.equal(s.api.state.total,3);
 });
