@@ -41,7 +41,10 @@ function phoneAreaCode(value){
  return /^[2-9]\d{9}$/.test(digits)?digits.slice(0,3):'';
 }
 function matchesSearch(row,term){
- return !isDoNotCall(row)&&(!state.areaCode||[row.phone,row.altphone].some(phone=>phoneAreaCode(phone)===state.areaCode))
+ // An explicit Do not call stage lookup is an inspection list. Keep the
+ // legacy stage visible there only. The hard block is never relaxed.
+ const dncReview=state.areaCode&&!term&&state.stage==='donotcall'&&row.stage==='donotcall'&&row.do_not_call!==true;
+ return (!isDoNotCall(row)||dncReview)&&(!state.areaCode||[row.phone,row.altphone].some(phone=>phoneAreaCode(phone)===state.areaCode))
   &&(!term||searchColumns.some(column=>String(row[column]??'').toLowerCase().includes(term)));
 }
 function query(base=client().from('crm').select(fields),opts={}){
