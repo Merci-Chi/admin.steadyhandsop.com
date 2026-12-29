@@ -76,7 +76,7 @@ async function refresh(){
 }
 function schedule(){clearTimeout(timer);timer=setTimeout(refresh,800)}
 function start(){if(active)return;active=true;refresh();setInterval(refresh,45000);doc.addEventListener('visibilitychange',()=>{if(!doc.hidden)schedule()});root.addEventListener('focus',schedule);root.addEventListener('steadyhands:route-changed',schedule);root.addEventListener('steadyhands:alerts-changed',schedule)}
-root.SHAdminAlerts={set,refresh:schedule,snapshot:()=>Object.fromEntries(known)};
+root.SHAdminAlerts={set,unavailable:path=>{stale.add(path);render()},refresh:schedule,snapshot:()=>Object.fromEntries(known)};
 root.addEventListener('steadyhands:admin-ready',start);
 if(root.steadyHandsAdminSession)start();
 })(typeof window==='undefined'?globalThis:window);

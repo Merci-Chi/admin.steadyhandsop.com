@@ -65,18 +65,18 @@
 
   // Contextual shortcuts always open the existing recipient-review composer; never send on click.
   const contextPresets={
-    'clients.html':[['welcome','Welcome client'],['info','Request information'],['update','Project update'],['portal-invite','Portal invitation']],
+    'clients.html':[['welcome','Welcome client'],['info','Request information'],['update','Project update'],['portal-invite','Portal invitation'],['client-checkin','Client check-in'],['google-review','Send Google review request']],
     'leads.html':[['intro','Introduction'],['after-call','Follow-up'],['proposal','Send proposal'],['pricing','Pricing options']],
     'pipeline.html':[['after-call','Follow-up'],['proposal','Send proposal']],
     'deals.html':[['estimate','Send estimate'],['after-call','Follow-up']],
     'follow-ups.html':[['after-call','Follow-up'],['consult','Schedule consultation']],
     'requests.html':[['request','Request received'],['info','Request information'],['approved','Approve request'],['declined','Decline request']],
     'developer-requests.html':[['request','Request received'],['update','Project update'],['revision-done','Revisions ready']],
-    'support-tickets.html':[['ticket','Acknowledge request'],['ticket-info','Request details'],['ticket-update','Update'],['resolved','Resolved']],
+    'support-tickets.html':[['ticket','Acknowledge request'],['ticket-info','Request details'],['ticket-update','Update'],['resolved','Resolved'],['after-service-checkin','Post-service check-in'],['google-review','Send Google review request']],
     'bookings.html':[['confirmation','Confirm appointment'],['presentation','Appointment reminder'],['updated','Reschedule'],['cancelled','Cancellation']],
     'finance-payments.html':[['payment','Send payment link'],['invoice','Send invoice'],['payment-reminder','Payment reminder'],['paid','Payment received']],
     'finance-subscriptions.html':[['subscription','Subscription activated'],['subscription-failed','Subscription issue'],['subscription-renew','Renewal']],
-    'client-websites.html':[['preview','Website preview'],['update','Project update'],['hosting','Hosting renewal'],['ssl','Certificate renewal'],['domain-expired','Domain expired'],['maintenance','Maintenance notice']],
+    'client-websites.html':[['preview','Website preview'],['update','Project update'],['hosting','Hosting renewal'],['ssl','Certificate renewal'],['domain-expired','Domain expired'],['maintenance','Maintenance notice'],['website-checkin','Website check-in'],['google-review','Send Google review request']],
     'develop.html':[['preview','Website preview'],['update','Project update'],['revision-done','Revisions ready']],
     'admin.html':[['team-welcome','Welcome associate'],['training-reminder','Training reminder'],['team-sign','Agreement invitation']],
     'onboarding.html':[['onboard','Complete onboarding'],['training','New training']],
@@ -525,10 +525,10 @@
     if(!workspace)mountEmailShortcut(document.querySelector('.topbar .topbar-row'));
     syncVaultNav();
     const installBooking=()=>{if(!document.getElementById('bookingAlertScript')){
-      const script=document.createElement('script');script.id='bookingAlertScript';script.src='admin-booking-alerts.js?v=20261229-library-alerts-v3';document.body.appendChild(script);
+      const script=document.createElement('script');script.id='bookingAlertScript';script.src='admin-booking-alerts.js?v=20261229-review-sync-v4';document.body.appendChild(script);
     }};
     if(!document.getElementById('adminAlertScript')){
-      const script=document.createElement('script');script.id='adminAlertScript';script.src='admin-alerts.js?v=20261229-library-alerts-v3';script.onload=installBooking;script.onerror=installBooking;document.body.appendChild(script);
+      const script=document.createElement('script');script.id='adminAlertScript';script.src='admin-alerts.js?v=20261229-review-sync-v4';script.onload=installBooking;script.onerror=installBooking;document.body.appendChild(script);
     }else installBooking();
 
     // The separate admin app never originates outbound calls.

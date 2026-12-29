@@ -5,7 +5,7 @@ import vm from 'node:vm';
 const source=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
 const sandbox={window:{},URL,TextEncoder};
 vm.runInNewContext(source('communications-presets.js'),sandbox);
-vm.runInNewContext(source('communications.js').replace('if(!window.document)return;','if(!window.document){window.core={tokens,library,preview,secure,chunkSize,dedup,addresses,personVars,fill,families,metadata,ranked};return;}'),sandbox);
+vm.runInNewContext(source('communications.js').replace('if(!window.document)return;','if(!window.document){window.core={tokens,library,preview,secure,chunkSize,dedup,addresses,personVars,fill,families,metadata,ranked,organization,mergeOrganization,emojiChoices};return;}'),sandbox);
 const {templates,rules}=sandbox.window.SHCommunicationsPresets;
 const {tokens,library,preview,secure,chunkSize,dedup,addresses,personVars,fill}=sandbox.window.core;
 test('Bilingual catalog has an English and Spanish counterpart for every preset',()=>{
@@ -95,7 +95,7 @@ function workspace({page='email-center',search='',initial=[],sessionId='admin'}=
     'resolve-recipients':{items:people,missing:[]},
     subscribers:{items:[{name:'Alex',email:'member@example.org',status:'subscribed'}],total:1},
     queue_batch:{queued:body.recipients?.length,skipped:0},
-    save_template:{id:'template-id'},save_rule:{ok:true}
+    save_template:{id:'template-id'},save_rule:{ok:true},library_preferences:{preferences:{},revision:0},save_library_preferences:{preferences:body.preferences,revision:body.revision+1}
    };
    return {data:results[body.action]};
   }
@@ -166,4 +166,35 @@ test('Category-first library does not select automatically and preview opens onl
  await app.handle('previewTab','fields');assert.match(app.nodes.scPreview.innerHTML,/Greeting/);
  await app.handle('closePreview');assert.equal(app.nodes.scPreview.hidden,true);assert.equal(app.nodes.scPreview.innerHTML,'');
  await app.handle('favorite','preset:ticket');await app.handle('libraryMode','favorites');assert.match(app.nodes.scLibrary.innerHTML,/Support request received/);
+});
+
+test('Check-ins & reviews offers bilingual Google review with exact link, optional emoji and QR',()=>{
+ const t=templates.find(x=>x.preset_key==='google-review'&&x.language==='en');
+ assert.equal(t.category,'Check-ins & reviews');
+ assert.equal(t.button_url,'https://g.page/r/CYNTfdjhAocZEBM/review');
+ assert.equal(t.field_defaults.emoji,'😁');
+ assert.ok(templates.filter(x=>x.category==='Check-ins & reviews').length>=14);
+ for(const x of ['😁','✅','😄','😊','🔥','💸','🩵','💙','💯'])assert.ok(sandbox.window.core.emojiChoices.includes(x));
+ const html=preview(t,{first_name:'Alex'});
+ assert.ok(html.includes(t.button_url)&&html.includes('google-review-qr.png')&&html.includes('😁')&&!html.includes('Unsubscribe'));
+ const blank=preview(t,{first_name:'Alex',emoji:''});
+ assert.ok(!blank.includes('😁')&&!blank.includes('{{emoji}}')&&!blank.includes('[Emoji needed]'));
+ assert.equal(fill('Thanks {{emoji}}',{emoji:'None'}),'Thanks ');
+ assert.ok(preview(t,{emoji:'🔥'}).includes('🔥'));
+ assert.ok(!preview({...t,button_url:'https://example.com'},{emoji:'🔥'}).includes('google-review-qr.png'));
+});
+test('Independent template organization changes merge across devices; explicit deletion wins',()=>{
+ const {organization,mergeOrganization}=sandbox.window.core;
+ const base=organization({favorites:['preset:welcome'],folders:['Personal'],tags:{'preset:welcome':['new']}});
+ const local=organization({...base,favorites:[],tags:{'preset:welcome':['client']}});
+ const remote=organization({...base,favorites:['preset:welcome','preset:google-review'],folders:['Personal','Check-ins']});
+ const merged=mergeOrganization(base,local,remote);
+ assert.deepEqual(Array.from(merged.favorites),['preset:google-review']);
+ assert.deepEqual(Array.from(merged.folders),['Personal','Check-ins']);
+ assert.deepEqual(Array.from(merged.tags['preset:welcome']),['client']);
+});
+test('Check-ins template is discoverable by category and includes its QR preview',async()=>{
+ const app=workspace();await app.refresh();
+ await app.handle('folder','Check-ins & reviews');assert.match(app.nodes.scLibrary.innerHTML,/Send Google review request/);
+ await app.handle('pick','google-review:en');assert.match(app.nodes.scPreview.innerHTML,/google-review-qr.png/);
 });

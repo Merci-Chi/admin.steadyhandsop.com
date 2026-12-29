@@ -57,6 +57,7 @@ async function check(){
     knownIds=ids;lastCheck=Date.now();
   }catch(error){
     console.warn('Booking badge unavailable:',error);
+    window.SHAdminAlerts?.unavailable('bookings.html');
     // Do not clear the previous count on a temporary network or RLS failure.
   }finally{fetching=false;}
 }

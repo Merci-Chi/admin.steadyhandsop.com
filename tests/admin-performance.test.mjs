@@ -64,7 +64,7 @@ test('follow-up cards show assigned associate rather than Unknown user even with
  assert.doesNotMatch(html,/Unknown user/);
  s.api.state.followups=[{id:'orphan',company:'Orphan lead',callback_owner_id:'former-123'}];
  s.api.render();
- assert.match(s.node('performanceFollowups').innerHTML,/Associate \\(former-1\\)/);
+ assert.match(s.node('performanceFollowups').innerHTML,/Associate \(former-1\)/);
  assert.doesNotMatch(s.node('performanceFollowups').innerHTML,/Unknown user/);
  s.api.state.followups=[{id:'unassigned',company:'Unassigned lead',callback_owner_id:null}];
  s.api.render();

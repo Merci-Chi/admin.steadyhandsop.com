@@ -18,7 +18,11 @@ const restricted=t=>auth(t)||marketing(t);
 const library=rows=>Array.from(new Map([...presets.templates,...rows].map(x=>[key(x),x])).values());
 const defaultFooter=lang=>lang==='es'?'Steady Hands LLC\n¿Necesitas ayuda? support@steadyhandsop.com\nhttps://steadyhandsop.com':'Steady Hands LLC\nNeed help? Contact support@steadyhandsop.com\nhttps://steadyhandsop.com';
 const tokens=t=>[...new Set([t.subject,t.body,t.button_label,t.button_url,t.footer].flatMap(s=>[...String(s||'').matchAll(/\{\{\s*(\w{1,64})\s*\}\}/g)].map(m=>m[1])))];
-const fill=(v,vars={})=>String(v||'').replace(/\{\{\s*(\w+)\s*\}\}/g,(raw,k)=>Object.hasOwn(vars,k)&&vars[k]?vars[k]:raw);
+const emojiChoices=['😁','✅','😄','😊','🔥','💸','🩵','💙','💯','👋','🙂','🙌','🎉','✨','👍','🙏','💼','📅','⭐','❤️','🚀','🤝','🎁','💡','📌','📣','🎊','🥳','😎','💪','✉️'];
+const optionalField=k=>k==='emoji';
+const emojiValue=v=>String(v??'').trim().toLowerCase()==='none'?'':String(v??'').trim().slice(0,64);
+const reviewURL='https://g.page/r/CYNTfdjhAocZEBM/review';
+const fill=(v,vars={})=>String(v||'').replace(/\{\{\s*(\w+)\s*\}\}/g,(raw,k)=>optionalField(k)?emojiValue(vars[k]):Object.hasOwn(vars,k)&&vars[k]?vars[k]:raw);
 function secure(v){
  try{const u=new URL(v);return /^https:\/\//i.test(v)&&!u.username&&!u.password&&!/[\s"<>\\]/.test(v)}catch{return false}
 }
@@ -45,7 +49,8 @@ function editableTemplate(t={}){
 }
 function completeVars(vars={},lang='en',defaults={}){
  const values={...defaults};
- for(const [k,v] of Object.entries(vars))if(String(v??'').trim())values[k]=v;
+ for(const [k,v] of Object.entries(vars))if(optionalField(k)||String(v??'').trim())values[k]=optionalField(k)?emojiValue(v):v;
+ values.emoji=emojiValue(values.emoji);
  values.greeting=values.greeting||greetingDefault(lang);
  for(const k of nameKeys)if(!String(values[k]||'').trim()||String(values[k]).includes('@'))values[k]=nameFallback(lang);
  return values;
@@ -62,8 +67,9 @@ function preview(t,vars={},newsletter=marketing(t)){
  t=editableTemplate(t);vars=completeVars(vars,t.language,t.field_defaults);
  const url=fill(t.button_url,vars),btn=esc(forPreview(t.button_label,vars));
  const link=btn?(secure(url)?`<a class="sc-cta" target="_blank" rel="noopener noreferrer" href="${esc(url)}">${btn}</a>`:`<span class="sc-cta">${btn}</span><small>${esc(forPreview(url,vars)||'Add a secure link')}</small>`):'';
+ const reviewQR=url===reviewURL&&btn?`<div class="sc-review-code"><a href="${reviewURL}" target="_blank" rel="noopener noreferrer"><img src="assets/google-review-qr.png" alt="${t.language==='es'?'Código QR para dejar una reseña en Google':'Scan to leave a Google review'}" width="132" height="132"></a><small>${t.language==='es'?'Escanea para dejar una reseña':'Scan to leave a review'}</small></div>`:'';
  const unsubscribe=newsletter?`<span class="sc-unsubscribe">${t.language==='es'?'Cancelar suscripción':'Unsubscribe'}</span>`:'';
- return `<div class="sc-paper"><article class="sc-letter" lang="${t.language==='es'?'es':'en'}"><div class="sc-brand"><img class="sc-logo" src="assets/logo.png" alt=""><img src="assets/wordmark.png" alt="Steady Hands Operations"></div><h3>${esc(forPreview(t.subject,vars))||'Your subject'}</h3>${format(forPreview(t.body,vars))}${link}<footer class="sc-letter-footer">${footerHtml(forPreview(t.footer,vars))}${unsubscribe}</footer></article></div>`;
+ return `<div class="sc-paper"><article class="sc-letter" lang="${t.language==='es'?'es':'en'}"><div class="sc-brand"><img class="sc-logo" src="assets/logo.png" alt=""><img src="assets/wordmark.png" alt="Steady Hands Operations"></div><h3>${esc(forPreview(t.subject,vars))||'Your subject'}</h3>${format(forPreview(t.body,vars))}${link}${reviewQR}<footer class="sc-letter-footer">${footerHtml(forPreview(t.footer,vars))}${unsubscribe}</footer></article></div>`;
 }
 function personVars(p,mailbox,extras={},lang='en',defaults={}){
  const name=String(p.name||'').trim(), valid=name&&!name.includes('@'),first=valid?name.split(/\s+/)[0]:'';
@@ -87,6 +93,7 @@ const catalogGroups={
  'Payments & billing':['Payments & billing','credit-card'],
  'Domains, hosting & email':['Domains, hosting & email','globe'],
  'Appointments & services':['Appointments & services','calendar-days'],
+ 'Check-ins & reviews':['Check-ins & reviews','message-circle-heart'],
  'Support':['Support & requests','life-buoy'],
  'Sales associates & team':['Team & training','users'],
  'Marketing':['Newsletters & promotions','newspaper'],
@@ -108,6 +115,8 @@ const taskGroups=[
  ['Domains, hosting & email','Email & integrations','mail-setup:Mailbox ready|mail-invite:Mailbox invitation|integration:Authorize integration|disconnected:Integration disconnected'],
  ['Appointments & services','Bookings','booking:Booking request received|confirmation:Confirm appointment|change-request:Rescheduling request|updated:Appointment updated|cancellation-request:Cancellation request|cancelled:Appointment cancelled|missed:Missed appointment'],
  ['Appointments & services','Reminders & completion','reminder-30:30-day reminder|reminder-14:14-day reminder|checkin:Project kickoff|presentation:Consultation tomorrow|appointment-1:One-hour reminder|checkout:Project handoff tomorrow|expired:Service ending|thanks:Thank customer|review:Request customer feedback'],
+ ['Check-ins & reviews','Client check-ins','client-checkin:General check-in|project-checkin:Project check-in|website-checkin:Website check-in|after-service-checkin:Post-service check-in|monthly-checkin:Monthly check-in|reconnect-checkin:Reconnect with client'],
+ ['Check-ins & reviews','Reviews & appreciation','google-review:Send Google review request'],
  ['Support','Receive & investigate','ticket:Support request received|assigned:Ticket under review|ticket-info:Request ticket information|ticket-update:Ticket progress update'],
  ['Support','Resolve & follow up','resolved:Ticket resolved|closed:Ticket closed|reopened:Ticket reopened|survey:Support feedback'],
  ['Sales associates & team','Recruitment & onboarding','application:Application received|accepted:Application approved|not-selected:Application declined|interview:Interview invitation|team-welcome:Welcome associate|onboard:Complete onboarding|team-sign:Send work agreement'],
@@ -126,6 +135,35 @@ function metadata(t){
  return {name:(t.id&&original&&t.name!==original.name?t.name:m?.name)||t.name||t.subject,section:m?.section||'Other templates',category:catalogGroups[t.category]?.[0]||t.category,icon:catalogGroups[t.category]?.[1]||'mail'};
 }
 const defaultPrefs=()=>({favorites:[],recent:[],folders:[],placements:{},tags:{},order:[],views:{}});
+const familyId=k=>/^(preset|custom):[a-zA-Z0-9_-]{1,100}$/.test(k);
+const uniqueList=(a,max,valid)=>Array.isArray(a)?[...new Set(a.filter(x=>typeof x==='string'&&valid(x)))].slice(0,max):[];
+function organization(v={}){
+ const placements=Object.create(null),tags=Object.create(null);
+ for(const [k,x] of Object.entries(v.placements||{}).slice(0,600))if(familyId(k)&&typeof x==='string'&&x.length<=65)placements[k]=x;
+ for(const [k,x] of Object.entries(v.tags||{}).slice(0,600))if(familyId(k))tags[k]=uniqueList(x,8,t=>t.length>0&&t.length<=32);
+ return {favorites:uniqueList(v.favorites,600,familyId),recent:uniqueList(v.recent,30,familyId),folders:uniqueList(v.folders,100,x=>!!x&&x.length<=65),placements,tags,order:uniqueList(v.order,600,familyId)};
+}
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// Three-way merge: changes on this device win for the edited entry, while independent changes on other devices are retained.
+function mergeOrganization(base,local,remote){
+ base=organization(base);local=organization(local);remote=organization(remote);
+ const merged={...remote};
+ for(const k of ['favorites','folders']){
+  const removed=new Set(base[k].filter(x=>!local[k].includes(x)));
+  merged[k]=[...new Set([...remote[k].filter(x=>!removed.has(x)),...local[k].filter(x=>!base[k].includes(x))])];
+ }
+ for(const k of ['placements','tags']){
+  const next={...remote[k]};
+  for(const id of new Set([...Object.keys(base[k]),...Object.keys(local[k])]))if(!same(local[k][id],base[k][id])){
+   if(Object.hasOwn(local[k],id))next[id]=local[k][id];else delete next[id];
+  }
+  merged[k]=next;
+ }
+ if(!same(base.recent,local.recent))merged.recent=[...new Set([...local.recent,...remote.recent])].slice(0,30);
+ if(!same(base.order,local.order))merged.order=[...new Set([...local.order,...remote.order.filter(id=>!base.order.includes(id))])];
+ return organization(merged);
+}
+
 function families(rows,language='en',archive=false){
  const map=new Map();
  for(const t of rows){if(Boolean(t.archived)!==archive)continue;const k=familyKey(t);if(!map.has(k))map.set(k,[]);map.get(k).push(t)}
@@ -164,6 +202,7 @@ const statusTabs=[['attention','bell','Needs attention'],['all','list','All mess
 const sections=isNews?[['subscribers','users','Subscribers'],['templates','files','Templates'],...statusTabs]:isWelcome?[]:isRules?[['saved','workflow','My rules'],['incoming','reply','Auto replies'],['events','zap','Business events'],['attention','bell','Needs attention'],['all','history','History']]:isSettings?[]:[['templates','files','Templates'],...statusTabs];
 const mailboxes=()=>state.mailboxes.filter(m=>m.active).map(m=>[m.email,(m.display_name?m.display_name+' · ':'')+m.email]);
 let tab=sections.find(x=>x[0]===params.get('tab'))?.[0]||sections[0]?.[0]||'templates';
+let prefRevision=0,prefBase=organization(),syncReady=false,syncing=false,syncError=false,pulling=false;
 let prefs=defaultPrefs(),prefsLoaded=false,libraryMode='all',previewTab='preview',libraryPage=0,dragged='';
 let state={templates:[],rules:[],jobs:[],mailboxes:[]},templates=[],selected='',lang=params.get('lang')==='es'?'es':'en',category='',term='',offset=0,query='',period='all',from='',to='',subscriberStatus='all',subscribers=[],busy=false,request=0,submit=null,localClick=null,dirty=false,pendingDeepLink=true;
 const subSelection=window.SHSelection.create();
@@ -241,14 +280,14 @@ async function refresh(message=''){
  state=result;templates=library(state.templates);
  if(!prefsLoaded){
   prefsLoaded=true;
-  try{const stored=JSON.parse(window.localStorage?.getItem('sh.template.library.v1:'+window.steadyHandsAdminSession.user.id)||'{}');prefs={...defaultPrefs(),...stored};
+  try{const stored=JSON.parse(window.localStorage?.getItem('sh.template.library.v1:'+window.steadyHandsAdminSession.user.id)||'{}');prefs={...defaultPrefs(),...stored,...organization(stored)};const sync=JSON.parse(window.localStorage?.getItem(prefSyncKey())||'{}');prefBase=organization(sync.base);prefRevision=Number(sync.revision)||0;
    const v=prefs.views[page]||{};category=v.category||'';libraryMode=v.mode||'all';if(!params.has('lang'))lang=v.lang==='es'?'es':'en';term=String(v.term||'').slice(0,100);
   }catch{prefs=defaultPrefs()}
  }
  shell();
  if(isSettings)settings();
  else if(isRules&&!['all','attention'].includes(tab))rules();
- else if(tab==='templates')libraryView();
+ else if(tab==='templates'){libraryView();if(!syncReady&&!syncing)void pullPrefs();}
  else if(tab==='subscribers'){
   const data=await call('subscribers',{status:subscriberStatus,query,offset,limit:100});
   if(n!==request)return;
@@ -269,12 +308,51 @@ async function refresh(message=''){
 }
 
 
-const categoryIcons={'Clients & onboarding':'briefcase-business','Sales & consultations':'handshake','Website development':'code-xml','Payments & billing':'credit-card','Domains, hosting & email':'globe','Appointments & services':'calendar-days','Support':'life-buoy','Sales associates & team':'users','Marketing':'megaphone','Auto replies':'reply','Authentication':'shield-check','Welcome letters':'mail-open'};
+const categoryIcons={'Clients & onboarding':'briefcase-business','Sales & consultations':'handshake','Website development':'code-xml','Payments & billing':'credit-card','Domains, hosting & email':'globe','Appointments & services':'calendar-days','Check-ins & reviews':'message-circle-heart','Support':'life-buoy','Sales associates & team':'users','Marketing':'megaphone','Auto replies':'reply','Authentication':'shield-check','Welcome letters':'mail-open'};
 const available=t=>(!isWelcome||t.category==='Welcome letters')&&(!isNews||marketing(t));
 const categories=()=>[...new Set(templates.filter(available).map(t=>t.category))].sort().map(x=>[x,x]);
+const prefKey=()=> 'sh.template.library.v1:'+window.steadyHandsAdminSession.user.id;
+const prefSyncKey=()=>prefKey()+':sync';
+function persistPrefs(){
+ try{window.localStorage?.setItem(prefKey(),JSON.stringify(prefs));window.localStorage?.setItem(prefSyncKey(),JSON.stringify({base:prefBase,revision:prefRevision}))}catch{}
+}
+function syncIndicator(){
+ const el=$('scSyncStatus');if(!el)return;
+ el.innerHTML=syncError?B('syncLibrary','cloud-off','Sync unavailable · retry','sc-small'):syncing||!syncReady?badge('Syncing…'):badge('Synced across devices','sc-good');
+ icons();
+}
+async function pullPrefs(){
+ if(pulling||syncing)return;pulling=true;
+ try{
+  const saved=await call('library_preferences');
+  if(!Number.isSafeInteger(saved.revision)||saved.revision<0)throw Error('Library sync unavailable');
+  const remote=organization(saved.preferences);
+  const next=mergeOrganization(prefBase,organization(prefs),remote);
+  prefs={...prefs,...next};prefBase=remote;prefRevision=saved.revision;syncReady=true;syncError=false;persistPrefs();
+  if($('scLibrary')&&tab==='templates')listTemplates();
+  await flushPrefs();
+ }catch{syncError=true;syncIndicator()}finally{pulling=false}
+}
+async function flushPrefs(){
+ if(!syncReady||syncing||same(organization(prefs),prefBase))return;
+ syncing=true;syncError=false;syncIndicator();
+ try{
+  for(let attempt=0;attempt<5;attempt++){
+   const sent=organization(prefs);if(same(sent,prefBase))break;
+   const saved=await call('save_library_preferences',{preferences:sent,revision:prefRevision});
+   if(!Number.isSafeInteger(saved.revision)||saved.revision<0)throw Error('Library sync unavailable');
+   const remote=organization(saved.preferences);
+   prefs={...prefs,...mergeOrganization(saved.conflict?prefBase:sent,organization(prefs),remote)};
+   prefBase=remote;prefRevision=saved.revision;persistPrefs();
+  }
+  syncError=!same(organization(prefs),prefBase);
+ }catch{syncError=true}
+ finally{syncing=false;syncIndicator();if($('scLibrary')&&tab==='templates')listTemplates()}
+}
 function storePrefs(){
  prefs.views[page]={category,mode:libraryMode,lang,term};
- try{window.localStorage?.setItem('sh.template.library.v1:'+window.steadyHandsAdminSession.user.id,JSON.stringify(prefs))}catch{}
+ persistPrefs();
+ if(syncReady)void flushPrefs();
 }
 const collectionName=t=>prefs.placements[familyKey(t)]||t.category;
 const folderName=k=>catalogGroups[k]?.[0]||k;
@@ -285,7 +363,7 @@ function libraryView(){
  ${head(isWelcome?'Service letters':'Template library',B('newTemplate','plus','New template','sc-primary'))}
  <div class="sc-pad sc-stack">${search('scSearch','Search by task, subject, keyword or tag',term)}
  <div class="sc-library-controls"><div class="sc-library-filters" id="scLibraryFilters"></div><label class="sc-label sc-language-label">Preferred language<select aria-label="Preferred language" id="scLang">${opt(langs,lang)}</select></label></div>
- <div id="scLibraryPath"></div><div id="scTotal" class="sc-count"></div><div id="scLibrary"></div></div>
+ <div class="sc-pair"><div id="scLibraryPath"></div><div id="scSyncStatus"></div></div><div id="scTotal" class="sc-count"></div><div id="scLibrary"></div></div>
  </section><section id="scPreview" class="sc-panel sc-template-drawer" hidden></section></div>`;
  $('scSearch').oninput=e=>{term=e.target.value;libraryPage=0;hideTemplate();storePrefs();listTemplates()};
  $('scLang').onchange=e=>{lang=e.target.value;libraryPage=0;hideTemplate();storePrefs();listTemplates()};
@@ -315,6 +393,7 @@ function libraryRow(f){
 function listTemplates(){
  const all=libraryFamilies(),folders=availableFolders(all);
  $('scLibraryFilters').innerHTML=[['all','folders','Categories'],['favorites','star','Favorites'],['recent','history','Recently used'],['custom','file-pen','My templates'],['archived','archive','Archived']].map(([v,i,l])=>B('libraryMode',i,l,'sc-small'+(libraryMode===v?' sc-current':''),v)).join('');
+ syncIndicator();
  $('scLibraryPath').innerHTML=(category?B('folder','chevron-left','All categories','sc-small','')+' <strong>'+esc(folderName(category))+'</strong>':'')+' '+B('createFolder','folder-plus','New folder','sc-small');
  const list=$('scLibrary'),home=libraryMode==='all'&&!category&&!term.trim();
  let current=all.filter(f=>(!category||collectionName(f.t)===category)&&(libraryMode!=='favorites'||prefs.favorites.includes(f.id))&&(libraryMode!=='recent'||prefs.recent.includes(f.id))&&(libraryMode!=='custom'||!f.t.preset_key)).map(f=>({...f,rank:ranked(f,term,prefs.tags[f.id]||[])})).filter(f=>f.rank>=0);
@@ -344,7 +423,7 @@ function showTemplate(t,record=true){
  const original=presets.templates.find(x=>key(x)===selected),rules=state.rules.filter(r=>t.id&&r.template_id===t.id||t.preset_key&&r.preset_key===t.preset_key);
  const tabButton=(v,l,i)=>B('previewTab',i,l,'sc-small'+(v===previewTab?' sc-current':''),v);
  const editable=!auth(t)&&!t.archived;
- const body=previewTab==='content'?`<div class="sc-template-details"><strong>Subject</strong><p>${esc(t.subject)}</p><strong>Message</strong><p class="sc-pre">${esc(t.body)}</p><strong>Action button</strong><p>${esc(t.button_label||'None')} · ${esc(t.button_url||'')}</p><strong>Footer</strong><p class="sc-pre">${esc(t.footer??defaultFooter(t.language))}</p></div>${editable?B('editTemplate','pencil','Edit content','sc-primary'):''}`:previewTab==='fields'?`<div class="sc-template-details">${tokens(t).map(k=>`<div class="sc-row"><div class="sc-grow"><strong>${esc(label(k))}</strong><small>${esc(t.field_defaults?.[k]|| (identityFields.has(k)?'Linked address':nameKeys.includes(k)?'Linked name / fallback':'Fill when composing'))}</small></div></div>`).join('')||help('No customizable fields.')}</div>${editable?B('editFields','pencil','Edit field defaults','sc-primary'):''}`:previewTab==='automations'?`<div class="sc-stack">${rules.map(r=>row('workflow',r.name,r.enabled?'Enabled':'Disabled',A('email-automations.html','external-link','Manage','sc-small'))).join('')||help('No saved automation is using this language version.')}${A('email-automations.html','zap','Open Automations')}</div>`:previewTab==='organize'?`<div class="sc-stack">${select('Folder','organizeFolder',[...new Set([t.category,...availableFolders(libraryFamilies())])].map(k=>[k,folderName(k)]),collectionName(t),'id="scOrganizeFolder"')}${input('Tags (comma separated)','organizeTags',(prefs.tags[familyKey(t)]||[]).join(', '),'text','id="scOrganizeTags" maxlength="240"')}${B('saveOrganize','save','Save organization','sc-primary')}${help('Folder, tags, favorites and order are saved for this admin in this browser.')}</div>`:`<div class="sc-preview-scroll">${preview(t,sample)}</div>`;
+ const body=previewTab==='content'?`<div class="sc-template-details"><strong>Subject</strong><p>${esc(t.subject)}</p><strong>Message</strong><p class="sc-pre">${esc(t.body)}</p><strong>Action button</strong><p>${esc(t.button_label||'None')} · ${esc(t.button_url||'')}</p><strong>Footer</strong><p class="sc-pre">${esc(t.footer??defaultFooter(t.language))}</p></div>${editable?B('editTemplate','pencil','Edit content','sc-primary'):''}`:previewTab==='fields'?`<div class="sc-template-details">${tokens(t).map(k=>`<div class="sc-row"><div class="sc-grow"><strong>${esc(label(k))}</strong><small>${esc(t.field_defaults?.[k]|| (identityFields.has(k)?'Linked address':nameKeys.includes(k)?'Linked name / fallback':'Fill when composing'))}</small></div></div>`).join('')||help('No customizable fields.')}</div>${editable?B('editFields','pencil','Edit field defaults','sc-primary'):''}`:previewTab==='automations'?`<div class="sc-stack">${rules.map(r=>row('workflow',r.name,r.enabled?'Enabled':'Disabled',A('email-automations.html','external-link','Manage','sc-small'))).join('')||help('No saved automation is using this language version.')}${A('email-automations.html','zap','Open Automations')}</div>`:previewTab==='organize'?`<div class="sc-stack">${select('Folder','organizeFolder',[...new Set([t.category,...availableFolders(libraryFamilies())])].map(k=>[k,folderName(k)]),collectionName(t),'id="scOrganizeFolder"')}${input('Tags (comma separated)','organizeTags',(prefs.tags[familyKey(t)]||[]).join(', '),'text','id="scOrganizeTags" maxlength="240"')}${B('saveOrganize','save','Save organization','sc-primary')}${help('Folders, tags, favorites, and order sync to your signed-in admin account.')}</div>`:`<div class="sc-preview-scroll">${preview(t,sample)}</div>`;
  $('scPreview').innerHTML=head(m.name,B('closePreview','x','Close','sc-small'))+`
  <div class="sc-pad sc-stack"><div class="sc-pair">${badge(folderName(t.category))}<small>Sample data</small></div>
  <div class="sc-pair">${select('Language','previewLanguage',family.variants.map(v=>[key(v),v.language==='es'?'Español':'English']),selected,'id="scPreviewLang"')}${B('favorite','star',prefs.favorites.includes(family.id)?'Unfavorite':'Favorite','sc-small',family.id)}</div>
@@ -355,16 +434,28 @@ function showTemplate(t,record=true){
  for(const row of $('scLibrary').querySelectorAll('[data-family]')){if(row.dataset.family===family.id)row.setAttribute('data-selected','true');else row.removeAttribute('data-selected')}
  icons();
 }
-function contentEditor(t){
+function contentEditor(t,optionalToken=true){
  t=editableTemplate(t);
  return input('Subject','subject',t.subject,'text','maxlength="500" required')+
  `<label class="sc-label">Message<textarea name="body" required maxlength="100000" rows="8">${esc(t.body)}</textarea></label>
  <div class="sc-line">${B('bold','bold','Bold','sc-small')}${B('italic','italic','Italic','sc-small')}${B('link','link','Link','sc-small')}
- <div class="sc-tiny"><select id="scMerge" aria-label="Insert field"><option value="">Insert field…</option>${opt([...new Set(['greeting','first_name','full_name','email','company_name','phone','domain','website_url','preview_url','mailbox_email',...presets.templates.filter(x=>!auth(x)).flatMap(tokens)])].map(v=>[v,label(v)]))}</select></div></div>
+ <label class="sc-tiny"><select id="scEmojiInsert" aria-label="Insert emoji"><option value="">Insert emoji…</option>${optionalToken?'<option value="{{emoji}}">Optional emoji field</option>':''}${opt(emojiChoices.map(v=>[v,v]))}</select></label>
+ <div class="sc-tiny"><select id="scMerge" aria-label="Insert field"><option value="">Insert field…</option>${opt([...new Set(['greeting','emoji','first_name','full_name','email','company_name','phone','domain','website_url','preview_url','mailbox_email',...presets.templates.filter(x=>!auth(x)).flatMap(tokens)])].map(v=>[v,v==='emoji'?'Emoji (optional)':label(v)]))}</select></div></div>
  <div class="sc-grid">${input('Button label (optional)','button_label',t.button_label,'text','maxlength="100"')}${input('Secure button URL','button_url',t.button_url,'text','placeholder="https://…" maxlength="2048"')}</div>
  <label class="sc-label">Email footer<textarea name="footer" maxlength="4000" rows="3">${esc(t.footer)}</textarea></label>`;
 }
+function wireEmojiChoices(form){
+ form.addEventListener('change',e=>{
+  const pick=e.target.closest?.('[data-emoji-picker]');if(!pick)return;
+  const field=pick.parentElement.querySelector('[data-emoji-value]');if(!field)return;
+  const custom=pick.value==='__custom';field.hidden=!custom;
+  field.value=custom?'':pick.value;
+  field.dispatchEvent(new Event('input',{bubbles:true}));
+  if(custom)field.focus();
+ });
+}
 function wireEditor(form,update){
+ wireEmojiChoices(form);
  const body=form.elements.body;
  let last=body;
  form.addEventListener('focusin',e=>{if(['body','subject','button_label','button_url','footer'].includes(e.target.name))last=e.target});
@@ -374,6 +465,7 @@ function wireEditor(form,update){
   if(!text)field.setSelectionRange(a+start.length,a+start.length);
   field.dispatchEvent(new Event('input',{bubbles:true}));
  }
+ if($('scEmojiInsert'))$('scEmojiInsert').onchange=e=>{if(e.target.value)insert(['button_url'].includes(last.name)?body:last,e.target.value,'');e.target.value=''};
  $('scMerge').onchange=e=>{if(e.target.value)insert(last,'{{'+e.target.value+'}}','');e.target.value=''};
  for(const [op,a,b] of [['bold','**','**'],['italic','*','*'],['link','[','](https://)']]){
   form.querySelector('[data-sc="'+op+'"]').onclick=e=>{e.stopPropagation();insert(body,a,b)};
@@ -384,6 +476,10 @@ const identityFields=new Set(['email','recipient_email','mailbox_email']);
 const greetingOptions=['Hi','Hello','Good morning','Good afternoon','Good evening','Dear','Hola','Buenos días','Buenas tardes','Buenas noches'];
 function fieldBox(k,value='',attrs='',placeholder=''){
  const hint=placeholder?' placeholder="'+esc(placeholder)+'"':'';
+ if(k==='emoji'){
+  const chosen=emojiValue(value),custom=!!chosen&&!emojiChoices.includes(chosen);
+  return `<div class="sc-label">Emoji (optional)<select aria-label="Choose emoji" data-emoji-picker>${opt([['','None'],...emojiChoices.map(v=>[v,v]),['__custom','Custom emoji…']],custom?'__custom':chosen)}</select><input name="merge_${k}" aria-label="Custom emoji" maxlength="64" value="${esc(chosen)}" data-emoji-value ${attrs} ${custom?'':'hidden'}><small>Pick an emoji, choose None, or paste your own.</small></div>`;
+ }
  if(k==='greeting')return `<label class="sc-label">Greeting<input name="merge_${k}" value="${esc(value)}" maxlength="2000" list="scGreetingChoices" ${attrs}${hint}><datalist id="scGreetingChoices">${greetingOptions.map(s=>'<option value="'+esc(s)+'"></option>').join('')}</datalist><small>Choose a greeting or type your own.</small></label>`;
  return `<label class="sc-label">${esc(label(k))}<textarea name="merge_${k}" rows="${/information|details|update|notes|reason|steps/.test(k)?3:1}" maxlength="2000" ${attrs}${hint}>${esc(value)}</textarea></label>`;
 }
@@ -408,13 +504,13 @@ function editTemplate(t={},duplicate=false,focusFields=false){
  <div class="sc-stack"><h3>Preview</h3><div id="scRendered"></div>${help('Fields in double braces are filled for each recipient. Supabase supplies secure links and codes for authentication messages separately.')}</div></div>`,
  saveFoot('Save template'),async v=>{
   validateButton(v,true);
-  const saved=await call('save_template',{...v,field_defaults:Object.fromEntries(tokens(v).filter(k=>defaults[k]).map(k=>[k,defaults[k]])),id:duplicate?undefined:t.id,preset_key:duplicate?'':t.preset_key});
+  const saved=await call('save_template',{...v,field_defaults:Object.fromEntries(tokens(v).filter(k=>optionalField(k)||defaults[k]).map(k=>[k,optionalField(k)?emojiValue(defaults[k]):defaults[k]])),id:duplicate?undefined:t.id,preset_key:duplicate?'':t.preset_key});
   selected=t.preset_key&&!duplicate?key(t):saved.id;lang=v.language;term='';category='';libraryMode='all';storePrefs();
   await done('Template saved.');
  },true);
  let signature='';
  wireEditor(f,event=>{
-  const target=event?.target,k=target?.dataset?.default;if(k)defaults[k]=target.value;
+  const target=event?.target,k=target?.dataset?.default;if(k)defaults[k]=optionalField(k)?emojiValue(target.value):target.value;
   const v=Object.fromEntries(new FormData(f)),next=tokens(v).join('|');
   if(next!==signature){signature=next;$('scDefaultFields').innerHTML=defaultFields(v,defaults);}
   $('scRendered').innerHTML=preview({...v,field_defaults:defaults},{first_name:'Alex'});
@@ -471,7 +567,7 @@ function inspect(j){
 }
 function editJob(j){
  const f=modal('Edit message',input('To','recipient',j.recipient,'email',j.auto_reply||j.newsletter?'readonly':'required')+
- contentEditor(j)+input('Due in your local time','due_at',local(j.due_at),'datetime-local','required'),saveFoot(),async v=>{
+ contentEditor(j,false)+input('Due in your local time','due_at',local(j.due_at),'datetime-local','required'),saveFoot(),async v=>{
   if(j.branded)validateButton(v,j.status!=='queued');
   await manageJob(j,'edit',{...v,due_at:iso(v.due_at)});
  });
@@ -784,8 +880,8 @@ function compose(initial=null,records=[]){
    capture();
    const el=event?.target,k=el?.dataset?.mergeField;
    if(k){
-    if(el.dataset.scope==='shared'){if(el.value.trim())general[k]=el.value;else delete general[k]}
-    else {personal[current().email]??={};if(el.value.trim())personal[current().email][k]=el.value;else delete personal[current().email][k]}
+    if(el.dataset.scope==='shared'){if(optionalField(k)||el.value.trim())general[k]=optionalField(k)?emojiValue(el.value):el.value;else delete general[k]}
+    else {personal[current().email]??={};if(optionalField(k)||el.value.trim())personal[current().email][k]=optionalField(k)?emojiValue(el.value):el.value;else delete personal[current().email][k]}
    }
    fieldScope=$('scFieldScope').value;
    const merge=tokens(draft),next=merge.join('|')+'|'+previewIndex+'|'+fieldScope;
@@ -807,10 +903,10 @@ function compose(initial=null,records=[]){
   $('scFieldScope').onchange=()=>update();
   attached();wireEditor(form,update);
  }
- const missing=p=>tokens(draft).filter(k=>!String(fieldsFor(p)[k]||'').trim());
+ const missing=p=>tokens(draft).filter(k=>!optionalField(k)&&!String(fieldsFor(p)[k]||'').trim());
  const me=window.steadyHandsAdminSession.user.email;
  function review(){
-  const merge=tokens(draft),shared=merge.filter(k=>!identityFields.has(k)&&!(nameKeys.includes(k)||['company_name','phone','domain','website_url','preview_url'].includes(k)));
+  const merge=tokens(draft),shared=merge.filter(k=>!optionalField(k)&&!identityFields.has(k)&&!(nameKeys.includes(k)||['company_name','phone','domain','website_url','preview_url'].includes(k)));
   const form=modal('Review private messages',summary()+
   `<div class="sc-grid"><div class="sc-stack"><div><h3>Delivery</h3>${help('From '+draft.mailbox_email)}${attachments.length?help('Files · '+attachments.map(a=>a.filename).join(', ')):''}</div>
   ${select('Action','delivery',[['review','Submit for approval'],['draft','Save drafts'],['now','Send now'],['later','Schedule delivery']],delivery)}
@@ -851,10 +947,10 @@ function compose(initial=null,records=[]){
   $('scWho').onchange=e=>{previewIndex=Number(e.target.value);renderFields()};
   form.addEventListener('input',e=>{
    const k=e.target.dataset.variable;
-   if(k){personal[current().email]??={};if(e.target.value.trim())personal[current().email][k]=e.target.value;else delete personal[current().email][k];draw()}
+   if(k){personal[current().email]??={};if(optionalField(k)||e.target.value.trim())personal[current().email][k]=optionalField(k)?emojiValue(e.target.value):e.target.value;else delete personal[current().email][k];draw()}
    if(e.target.name.startsWith('global_')){const k=e.target.name.slice(7);if(e.target.value.trim())general[k]=e.target.value;else delete general[k];renderFields()}
   });
-  method();renderFields();
+  wireEmojiChoices(form);method();renderFields();
  }
  async function deliver(test){
   const audience=test?[current()]:recips;
@@ -865,7 +961,7 @@ function compose(initial=null,records=[]){
    const vars=fieldsFor(p);
    if(status!=='draft'&&missing(p).length)throw Error('Fill in '+missing(p).map(label).join(', ')+' for '+p.email+'.');
    validateButton({button_label:fill(draft.button_label,vars),button_url:fill(draft.button_url,vars)},status==='draft');
-   const variables=Object.fromEntries(tokens(draft).filter(k=>Object.hasOwn(vars,k)&&vars[k]).map(k=>[k,vars[k]]));
+   const variables=Object.fromEntries(tokens(draft).filter(k=>optionalField(k)||Object.hasOwn(vars,k)&&vars[k]).map(k=>[k,vars[k]]));
    return test?{email:me,source:'test',variables}:{email:p.email,source:p.source,id:p.id,variables};
   });
   const operation={now:'Queue immediate delivery',later:'Schedule delivery for '+stamp(due_at),draft:'Save drafts',review:'Submit for approval'}[delivery];
@@ -914,6 +1010,7 @@ async function handle(a,id){
   case 'folder':category=id;term='';libraryPage=0;hideTemplate();storePrefs();return libraryView();
   case 'favorite':prefs.favorites=prefs.favorites.includes(id)?prefs.favorites.filter(x=>x!==id):[id,...prefs.favorites];storePrefs();return listTemplates();
   case 'templatePage':libraryPage+=Number(id);hideTemplate();return listTemplates();
+  case 'syncLibrary':return pullPrefs();
   case 'createFolder':{
    const name=String(prompt('Folder name')||'').trim().slice(0,65);
    if(!name||availableFolders(libraryFamilies()).some(k=>normal(folderName(k))===normal(name)))return;

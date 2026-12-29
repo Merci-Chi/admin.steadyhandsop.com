@@ -36,7 +36,7 @@ test('client recipients use primary and secondary choices once, block suppressed
 });
 test('directory and clients load shared range selection and give provider connections a stable mount',()=>{
  for(const file of ['client-directory.html','clients.html','users.html']){
-   const html=load(file);assert.match(html,/bulk-selection\.js\?v=20261229-library-alerts-v3/);assert.match(html,/styles\.css\?v=20261229-library-alerts-v3/);
+   const html=load(file);assert.match(html,/bulk-selection\.js\?v=20261229-review-sync-v4/);assert.match(html,/styles\.css\?v=20261229-review-sync-v4/);
  }
  assert.match(load('clients.html'),/client-provider-links\.js/);
  for(const file of ['admin-clients.js','client-directory.js']){
