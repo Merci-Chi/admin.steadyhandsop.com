@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#102945">
+  <meta name="apple-mobile-web-app-title" content="Steady Hands Admin">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="images/icon-192.png">
+  <title>Support Tickets • Steady Hands Admin</title>
+  <link rel="stylesheet" href="styles.css?v=20261009-dark-text-popup-v8">
+  <link rel="stylesheet" href="support-tickets.css?v=20261228">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="theme.js?v=20261005-account-theme"></script>
+</head>
+<body class="page-support-tickets">
+<div class="app">
+  <header class="topbar"><div class="topbar-row"><div><span class="admin-kicker">STEADY HANDS ADMIN</span><h1>Support Tickets</h1></div></div></header>
+  <main class="content support-content">
+    <div class="support-overview">
+      <button class="support-stat active" type="button" data-status="all"><span>All tickets</span><strong id="count-all">—</strong></button>
+      <button class="support-stat" type="button" data-status="open"><span>Open</span><strong id="count-open">—</strong></button>
+      <button class="support-stat" type="button" data-status="in_progress"><span>In progress</span><strong id="count-in_progress">—</strong></button>
+      <button class="support-stat" type="button" data-status="resolved"><span>Resolved</span><strong id="count-resolved">—</strong></button>
+    </div>
+    <form id="support-search-form" class="support-toolbar">
+      <label class="support-search"><i data-lucide="search"></i><input id="support-search" type="search" placeholder="Search support code" aria-label="Search by support code" autocomplete="off" maxlength="80"></label>
+      <button class="support-button primary" type="submit">Search</button>
+      <button class="support-button" id="support-refresh" type="button"><i data-lucide="refresh-cw"></i> Refresh</button>
+    </form>
+    <p id="support-feedback" class="support-feedback" role="status" aria-live="polite">Loading tickets…</p>
+    <div class="support-layout">
+      <section class="support-list" id="support-list" aria-label="Support tickets"></section>
+      <section id="support-detail" class="support-detail" hidden aria-label="Ticket details">
+        <div class="support-detail-head"><span id="detail-code" class="support-code"></span><button id="detail-close" class="support-button" type="button">Close</button></div>
+        <h2 id="detail-title"></h2>
+        <p id="detail-explain" class="support-muted"></p>
+        <dl id="detail-fields" class="support-fields"></dl>
+        <form id="support-edit">
+          <label>Status<select id="edit-status"><option value="open">Open</option><option value="in_progress">In progress</option><option value="resolved">Resolved</option></select></label>
+          <label>Priority<select id="edit-priority"><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option></select></label>
+          <label>Internal notes<textarea id="edit-note" rows="5" maxlength="4000" placeholder="Add investigation notes or the resolution"></textarea></label>
+          <button id="support-save" class="support-button primary" type="submit">Save changes</button>
+          <p id="support-save-result" class="support-feedback" role="status"></p>
+        </form>
+      </section>
+    </div>
+    <div class="support-pagination"><button class="support-button" id="support-prev" type="button" disabled>Previous</button><span id="support-page"></span><button class="support-button" id="support-next" type="button" disabled>Next</button></div>
+  </main>
+  <nav class="bottom-nav"></nav>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="auth-guard.js?v=20261005-admin-only"></script>
+<script src="admin-shell.js?v=20261228-support"></script>
+<script src="support-tickets.js?v=20261228"></script>
+</body>
+</html>

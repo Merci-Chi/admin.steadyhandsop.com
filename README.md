@@ -94,3 +94,7 @@ user's assigned, active, ready number, rejects disabled/pending/unassigned numbe
 and that a real test call displays that number. The calling Edge Functions and
 Twilio account configuration are outside this repository; local tests do not
 verify those integrations or the live database schema.
+
+### Support tickets
+
+`support-tickets.html` reads the private `sh_email_support_tickets` table in the shared Steady Hands project. The email backend creates one ticket per server reference; active administrators can search codes and change status, priority and notes. Normal users cannot read or update the records. The email repository owns the database migration. Never store message text, subjects, attachments, secrets or raw provider replies here.
