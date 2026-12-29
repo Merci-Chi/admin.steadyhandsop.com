@@ -1,5 +1,5 @@
 (() => {
-  const BUILD_VERSION = '20261005-admin-batch9';
+  const BUILD_VERSION = '20261228-admin-nav-v1';
   const VERSION_KEY = 'steadyhands-app-build';
 
   async function registerFreshWorker() {
@@ -25,66 +25,10 @@
     } catch {}
   }
 
-  function injectStyles() {
-    if (document.querySelector('#appUpdateStyles')) return;
-    const style = document.createElement('style');
-    style.id = 'appUpdateStyles';
-    style.textContent = `
-      .app-update-popup{
-        position:fixed;
-        left:50%;
-        bottom:calc(88px + env(safe-area-inset-bottom));
-        transform:translateX(-50%);
-        z-index:5000;
-        display:flex;
-        align-items:center;
-        gap:10px;
-        width:min(390px,calc(100% - 28px));
-        padding:10px 11px 10px 13px;
-        border:1px solid rgba(26,71,113,.12);
-        border-radius:16px;
-        background:#102945;
-        color:#fff;
-        box-shadow:0 14px 34px rgba(7,24,42,.28);
-      }
-      .app-update-popup-copy{
-        flex:1;
-        min-width:0;
-      }
-      .app-update-popup-copy strong{
-        display:block;
-        font-size:12px;
-        line-height:1.2;
-        margin-bottom:2px;
-      }
-      .app-update-popup-copy span{
-        display:block;
-        font-size:10px;
-        line-height:1.3;
-        color:#c7d6e5;
-      }
-      .app-update-popup button{
-        border:0;
-        border-radius:10px;
-        background:#1688ff;
-        color:#fff;
-        min-height:36px;
-        padding:0 13px;
-        font:inherit;
-        font-size:11px;
-        font-weight:900;
-        cursor:pointer;
-        white-space:nowrap;
-      }
-      .app-update-popup button:disabled{opacity:.65;cursor:default}
-    `;
-    document.head.appendChild(style);
-  }
 
   function showUpdatePopup(registration) {
     if (document.querySelector('#appUpdatePopup')) return;
 
-    injectStyles();
 
     const popup = document.createElement('div');
     popup.id = 'appUpdatePopup';

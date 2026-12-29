@@ -1,5 +1,7 @@
 (() => {
   const page = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+  // The login agreement iframe is public and must never mount the admin shell.
+  if (page === 'terms.html' && location.search?.includes('embedded=1')) return;
 
   const pageMeta = {
     'index.html': { title:'Overview', active:'overview' },
@@ -33,9 +35,11 @@
     'login-activity.html': { title:'Login Activity', active:'more' },
     'audit.html': { title:'Audit Log', active:'more' },
     'system.html': { title:'System', active:'more' },
-    'account.html': { title:'More', active:'more' },
+    'account.html': { title:'My Account', active:'more' },
     'call.html': { title:'Call Details', active:'salespeople' },
-    'terms.html': { title:'Terms', active:'more' }
+    'terms.html': { title:'Terms & Conditions', active:'more' },
+    'salesperson-progress.html': { title:'Salesperson Progress', active:'salespeople' },
+    'tasks.html': { title:'Assigned Tasks', active:'salespeople' }
   };
 
   function nav(active) {
@@ -62,69 +66,187 @@
     `).join('');
   }
 
-  const sideItems = [
-    ['index.html','layout-dashboard','Overview'],
-    ['company-analytics.html','chart-no-axes-combined','Analytics'],
-    ['requests.html','inbox','Requests'],
-    ['developer-requests.html','message-square','Developer Requests'],
-    ['support-tickets.html','life-buoy','Support Tickets'],
-    ['bookings.html','calendar-days','Bookings'],
-    ['develop.html','code-2','DEVELOP'],
-    ['leads.html','contact-round','All Leads'],
-    ['users.html','users','Users'],
-    ['training.html','graduation-cap','Training'],
-    ['call-management.html','phone-call','Call Management'],
-    ['clients.html','briefcase-business','Clients'],
-    ['merchant-integrations.html','credit-card','Merchant Integrations'],
-    ['preview-access.html','link-2','Preview Access'],
-    ['skills.html','chart-no-axes-column-increasing','Skills'],
-    ['deals.html','handshake','Deals'],
-    ['pipeline.html','workflow','Sales Pipeline'],
-    ['payouts.html','circle-dollar-sign','Payouts'],
-    ['login-activity.html','log-in','Login Activity'],
-    ['audit.html','scroll-text','Audit Log'],
-    ['system.html','activity','System'],
-    ['terms.html','file-text','Terms & Conditions']
+  // One source of truth for the approved desktop and mobile navigation.
+  const groups = [
+    {id:'dashboard',label:'Dashboard',icon:'layout-dashboard',items:[
+      ['index.html','layout-dashboard','Overview'],
+      ['company-analytics.html','chart-no-axes-combined','Analytics']
+    ]},
+    {id:'requests',label:'Requests & Support',icon:'inbox',items:[
+      ['requests.html','inbox','Client & Website Requests'],
+      ['developer-requests.html','message-square','Developer Requests'],
+      ['support-tickets.html','life-buoy','Support Tickets']
+    ]},
+    {id:'clients',label:'Clients',icon:'contact-round',items:[
+      ['clients.html','briefcase-business','All Clients'],
+      ['bookings.html','calendar-days','Bookings']
+    ]},
+    {id:'team',label:'Team',icon:'users-round',items:[
+      ['admin.html','users','Sales Associates'],
+      ['users.html','user-round-cog','Users & Access'],
+      ['status.html','activity','Team Status'],
+      ['activity.html','chart-no-axes-combined','Performance'],
+      ['work-hours.html','clock-3','Work Hours'],
+      ['training.html','graduation-cap','Training'],
+      ['skills.html','award','Skills'],
+      ['onboarding.html','clipboard-check','Onboarding'],
+      ['agreement-actions.html','file-signature','Agreement Actions'],
+      ['other-actions.html','list-checks','Other Team Actions']
+    ]},
+    {id:'sales',label:'Sales & CRM',icon:'chart-no-axes-combined',items:[
+      ['leads.html','contact-round','All Leads'],
+      ['pipeline.html','workflow','Sales Pipeline'],
+      ['deals.html','handshake','Deals'],
+      ['call-management.html','phone-call','Call Management'],
+      ['phones.html','phone-forwarded','Phone Numbers']
+    ]},
+    {id:'development',label:'Development',icon:'code-2',items:[
+      ['develop.html','code-2','Development Workspace'],
+      ['preview-access.html','link-2','Preview Access']
+    ]},
+    {id:'finance',label:'Finance',icon:'wallet',items:[
+      ['payouts.html','circle-dollar-sign','Payouts'],
+      ['merchant-integrations.html','credit-card','Merchant Integrations']
+    ]},
+    {id:'settings',label:'System & Settings',icon:'settings',items:[
+      ['merchant-integrations.html#email-integrations','mail','Email Integrations'],
+      ['login-activity.html','log-in','Login Activity'],
+      ['audit.html','scroll-text','Audit Log'],
+      ['system.html','activity','System'],
+      ['terms.html','file-text','Terms & Conditions']
+    ]}
   ];
-
-  const associateItems = [
-    ['admin.html','users','Overview'],
-    ['status.html','list-checks','Status'],
-    ['activity.html','chart-no-axes-combined','Performance'],
-    ['work-hours.html','clock-3','Work Hours'],
-    ['phones.html','phone-forwarded','Phone Numbers'],
-    ['onboarding.html','clipboard-check','Onboarding'],
-    ['agreement-actions.html','file-signature','Agreement Actions'],
-    ['other-actions.html','list-checks','Other Actions']
-  ];
-  function associateNav(){
-    const active=associateItems.some(([href])=>href===page)||page==='call.html';
-    return `<details class="admin-associates-group" ${active?'open':''}><summary><i data-lucide="users"></i><span>Sales Associates</span></summary><div>${associateItems.map(([href,icon,label])=>`<a class="admin-side-link ${page===href?'active':''}" href="${href}" ${page===href?'aria-current="page"':''}><i data-lucide="${icon}"></i><span>${label}</span></a>`).join('')}</div></details>`;
+  const navStateKey = 'steadyhands-admin-navigation-v2';
+  const validGroup = id => groups.some(group => group.id === id);
+  const currentHref = () => page === 'merchant-integrations.html' && location.hash === '#email-integrations'
+    ? 'merchant-integrations.html#email-integrations' : page;
+  function activeGroup() {
+    if (['call.html','salesperson-progress.html','tasks.html'].includes(page)) return 'team';
+    if (page === 'earnings.html') return 'finance';
+    if (page === 'secrets.html') return 'settings';
+    return groups.find(group => group.items.some(([href]) => href === currentHref()))?.id || null;
+  }
+  function readNavState() {
+    try {
+      const saved = JSON.parse(window.sessionStorage?.getItem(navStateKey) || '{}');
+      return {
+        open: validGroup(saved.open) ? saved.open : null,
+        desktop: Number.isFinite(saved.desktop) ? Math.max(0,saved.desktop) : 0,
+        mobile: Number.isFinite(saved.mobile) ? Math.max(0,saved.mobile) : 0,
+        lastHref: typeof saved.lastHref === 'string' ? saved.lastHref : null
+      };
+    } catch { return {open:null,desktop:0,mobile:0,lastHref:null}; }
+  }
+  const navState = readNavState();
+  // A direct link opens the destination group. Normal sidebar clicks already
+  // have the destination group open, so the rail stays exactly where it was.
+  if (!navState.lastHref || navState.lastHref !== currentHref()) {
+    const targetGroup = activeGroup();
+    if (targetGroup) navState.open = targetGroup;
+  }
+  navState.lastHref = currentHref();
+  const initialScroll = {desktop:navState.desktop,mobile:navState.mobile};
+  const interacted = {desktop:false,mobile:false};
+  function writeNavState() {
+    try { window.sessionStorage?.setItem(navStateKey,JSON.stringify(navState)); } catch {}
+  }
+  function sideLink([href,icon,label]) {
+    const selected = currentHref() === href;
+    return `<a class="admin-side-link ${selected?'active':''}" href="${href}"${selected?' aria-current="page"':''}><i data-lucide="${icon}" aria-hidden="true"></i><span>${label}</span></a>`;
   }
   function sideNav() {
-    return associateNav()+sideItems.map(([href,icon,label]) => `
-      <a class="admin-side-link ${page === href ? 'active' : ''}" href="${href}" ${page===href?'aria-current="page"':''}>
-        <i data-lucide="${icon}"></i><span>${label}</span>
-      </a>
-    `).join('');
+    return groups.map(group => `<details class="admin-nav-group" data-nav-group="${group.id}"${navState.open===group.id?' open':''}>
+      <summary><i data-lucide="${group.icon}" aria-hidden="true"></i><span>${group.label}</span><i class="admin-group-chevron" data-lucide="chevron-right" aria-hidden="true"></i></summary>
+      <div class="admin-nav-children">${group.items.map(sideLink).join('')}</div>
+    </details>`).join('');
   }
-
-  function syncVaultNav() {
-    const owner = window.steadyHandsAdminSession?.user?.email?.toLowerCase() === 'kiara@steadyhandsop.com';
-    document.querySelectorAll('.admin-side-nav, .admin-desktop-links').forEach(nav => {
-      const existing = nav.querySelector('a[href="secrets.html"]');
-      if (!owner) { existing?.remove(); return; }
-      if (existing) return;
-      const link = document.createElement('a');
-      link.className = 'admin-side-link' + (page === 'secrets.html' ? ' active' : '');
-      link.href = 'secrets.html';
-      if (page === 'secrets.html') link.setAttribute('aria-current','page');
-      link.innerHTML = '<i data-lucide="lock-keyhole"></i><span>Secrets</span>';
-      nav.appendChild(link);
+  const profile = () => '<div class="admin-nav-profile"><span class="admin-nav-avatar" aria-hidden="true"><i data-lucide="user-round"></i></span><div><strong data-nav-name>Administrator</strong><small data-nav-role>Admin workspace</small></div></div>';
+  const accountFooter = () => '<div class="admin-nav-footer">'+sideLink(['account.html','circle-user-round','My Account'])+'</div>';
+  function isVisible(el) { return !!el?.getClientRects?.().length; }
+  function saveScroll(el, kind) {
+    if (!isVisible(el)) return;
+    navState[kind] = Math.max(0,el.scrollTop || 0);
+    writeNavState();
+  }
+  function restoreScroll(el,kind) {
+    if (!isVisible(el)) return;
+    el.scrollTop = navState[kind];
+  }
+  function setGroup(id) {
+    navState.open = validGroup(id) ? id : null;
+    document.querySelectorAll('.admin-nav-group').forEach(details => {
+      details.open = details.dataset.navGroup === navState.open;
     });
-    window.lucide?.createIcons();
+    writeNavState();
   }
-  window.addEventListener('steadyhands:admin-ready', syncVaultNav);
+  function bindNav(el,kind) {
+    if (!el) return;
+    // The summary's native keyboard activation also emits click. Prevent its
+    // default toggle so only one group is open, on both copies of the rail.
+    ['pointerdown','wheel','touchstart','keydown'].forEach(type=>el.addEventListener(type,()=>{interacted[kind]=true;},{passive:true}));
+    el.addEventListener('click',event => {
+      interacted[kind]=true;
+      const summary=event.target.closest('summary');
+      if(summary && el.contains(summary)) {
+        event.preventDefault();
+        const id=summary.closest('[data-nav-group]')?.dataset.navGroup;
+        setGroup(navState.open===id?null:id);
+        saveScroll(el,kind);
+        return;
+      }
+      if(event.target.closest('a[href]')) saveScroll(el,kind);
+    });
+    el.addEventListener('scroll',()=>saveScroll(el,kind),{passive:true});
+    // A pagehide save also covers keyboard navigation and the browser Back button.
+    window.addEventListener('pagehide',()=>saveScroll(el,kind));
+    restoreScroll(el,kind);
+  }
+  function updateActiveLinks() {
+    document.querySelectorAll('.admin-side-link').forEach(link => {
+      const active=link.getAttribute('href')===currentHref();
+      link.classList.toggle('active',active);
+      if(active)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
+    });
+    const targetGroup=activeGroup();
+    if(targetGroup && currentHref()!==navState.lastHref) setGroup(targetGroup);
+    navState.lastHref=currentHref();
+    writeNavState();
+  }
+  window.addEventListener('hashchange', updateActiveLinks);
+  window.addEventListener('pageshow',event=>{
+    if(!event.persisted)return;
+    const saved=readNavState();
+    navState.desktop=saved.desktop;navState.mobile=saved.mobile;
+    navState.lastHref=currentHref();
+    setGroup(activeGroup()||saved.open);
+    document.querySelectorAll('.admin-desktop-links').forEach(el=>restoreScroll(el,'desktop'));
+    document.querySelectorAll('.admin-side-nav').forEach(el=>restoreScroll(el,'mobile'));
+    updateActiveLinks();
+  });
+  function syncVaultNav() {
+    const user=window.steadyHandsAdminSession?.user;
+    const owner=user?.email?.toLowerCase()==='kiara@steadyhandsop.com';
+    document.querySelectorAll('[data-nav-group="settings"] .admin-nav-children').forEach(container => {
+      const existing=container.querySelector('a[href="secrets.html"]');
+      if(!owner) { existing?.remove(); return; }
+      if(existing) return;
+      container.insertAdjacentHTML('beforeend',sideLink(['secrets.html','lock-keyhole','Secrets']));
+    });
+    if(user){
+      document.querySelectorAll('[data-nav-name]').forEach(el=>{
+        el.textContent=owner?'Kiara Williams':(user.user_metadata?.full_name||user.user_metadata?.name||user.email||'Administrator');
+      });
+      document.querySelectorAll('[data-nav-role]').forEach(el=>{el.textContent=owner?'Owner':'Administrator';});
+    }
+    window.lucide?.createIcons();
+    // Owner-only link may extend the scroll height after auth resolves.
+    if(owner && !interacted.desktop) {
+      navState.desktop=initialScroll.desktop;
+      document.querySelectorAll('.admin-desktop-links').forEach(el=>restoreScroll(el,'desktop'));
+      writeNavState();
+    }
+  }
+  window.addEventListener('steadyhands:admin-ready',syncVaultNav);
 
   function developmentAlerts(){
     const client=window.steadyHandsCRMClient;
@@ -133,7 +255,7 @@
       if(error)return;
       document.querySelectorAll('a[href="develop.html"]').forEach(a=>{
         let badge=a.querySelector('.develop-alert-count');
-        if(!badge){badge=document.createElement('b');badge.className='develop-alert-count';badge.style.cssText='background:#dc2626;color:white;border-radius:99px;padding:2px 7px;margin-left:6px;font-size:12px';a.appendChild(badge);}
+        if(!badge){badge=document.createElement('b');badge.className='develop-alert-count';a.appendChild(badge);}
         badge.textContent=count>0?String(count):'';
         badge.hidden=!count;
       });
@@ -164,18 +286,21 @@
           <div><span>STEADY HANDS</span><strong>Admin Menu</strong></div>
           <button type="button" class="admin-side-close" aria-label="Close menu"><i data-lucide="x"></i></button>
         </div>
-        <nav class="admin-side-nav">${sideNav()}</nav>
+        ${profile()}<nav class="admin-side-nav" aria-label="Admin sections">${sideNav()}</nav>${accountFooter()}
       </aside>
     `;
     document.body.appendChild(overlay);
 
     const closeButton = overlay.querySelector('.admin-side-close');
+    const mobileNav = overlay.querySelector('.admin-side-nav');
+    bindNav(mobileNav,'mobile');
     const setOpen = open => {
+      if(!open) saveScroll(mobileNav,'mobile');
       overlay.hidden = !open;
       document.body.classList.toggle('admin-side-menu-open', open);
       button.setAttribute('aria-expanded', String(open));
       button.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
-      if (open) requestAnimationFrame(() => closeButton?.focus());
+      if (open) { restoreScroll(mobileNav,'mobile'); requestAnimationFrame(() => closeButton?.focus({preventScroll:true})); }
       else button.focus({preventScroll:true});
     };
 
@@ -184,18 +309,18 @@
     overlay.addEventListener('click', event => {
       if (event.target === overlay) setOpen(false);
     });
-    overlay.querySelectorAll('a').forEach(link => link.addEventListener('click', () => {
-      document.body.classList.remove('admin-side-menu-open');
-    }));
+    overlay.addEventListener('click', event => {
+      if (event.target.closest('a[href]')) {
+        saveScroll(mobileNav,'mobile');
+        document.body.classList.remove('admin-side-menu-open');
+      }
+    });
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape' && !overlay.hidden) setOpen(false);
     });
   }
 
   function applyAdminShell() {
-    if(!document.getElementById('associatePagesStyles')){
-      const style=document.createElement('link');style.id='associatePagesStyles';style.rel='stylesheet';style.href='associate-pages.css?v=20261018';document.head.appendChild(style);
-    }
     const meta = pageMeta[page] || { title:'Admin', active:'more' };
 
     document.querySelectorAll('meta[name="apple-mobile-web-app-title"]').forEach(el => {
@@ -211,24 +336,31 @@
       el.innerHTML = nav(meta.active);
     });
 
+    // Terms also opens as public content inside the sign-in agreement iframe;
+    // only the standalone admin view receives the application layout.
+    if(page==='terms.html'){
+      const terms=document.querySelector('.terms-page');
+      document.documentElement.classList.add('admin-terms-shell');
+      terms?.classList.add('app');
+      terms?.querySelector('.terms-wrap')?.classList.add('content');
+      terms?.querySelector('.terms-top')?.classList.add('topbar');
+      terms?.querySelector('.terms-top-inner')?.classList.add('topbar-row');
+    }
     document.body.classList.add('admin-app-shell');
     // Desktop rail is a separate fixed scroll region from the main .app.
     if (!document.querySelector('.admin-desktop-sidebar')) {
       const rail = document.createElement('aside');
       rail.className = 'admin-desktop-sidebar';
       rail.setAttribute('aria-label', 'Admin pages');
-      rail.innerHTML = '<div class="admin-desktop-brand"><small>STEADY HANDS</small><strong>Admin Menu</strong></div><nav class="admin-desktop-links">' + sideNav() + '</nav>';
+      rail.innerHTML = '<div class="admin-desktop-brand"><small>STEADY HANDS</small><strong>Admin</strong></div>'+profile()+'<nav class="admin-desktop-links" aria-label="Admin sections">'+sideNav()+'</nav>'+accountFooter();
       document.body.insertBefore(rail, document.body.firstChild);
+      bindNav(rail.querySelector('.admin-desktop-links'),'desktop');
+      rail.querySelector('.admin-nav-footer')?.addEventListener('click',()=>saveScroll(rail.querySelector('.admin-desktop-links'),'desktop'));
     }
     installMobileSideMenu();
     syncVaultNav();
     developmentAlerts();
 
-    if(!document.getElementById('bookingAlertStyles')){
-      const style=document.createElement('style');style.id='bookingAlertStyles';
-      style.textContent='.sh-booking-alert-badge{display:inline-flex;align-items:center;justify-content:center;margin-left:7px;min-width:19px;height:19px;padding:0 5px;border-radius:99px;background:#df253b;color:#fff;font-size:11px;line-height:19px;font-weight:850;box-shadow:0 0 0 2px #e0203033}.sh-booking-alert-badge[hidden]{display:none!important}.sh-booking-global-toast[hidden]{display:none!important}.sh-booking-global-toast{position:fixed;right:20px;bottom:calc(90px + env(safe-area-inset-bottom));z-index:7000;max-width:min(360px,calc(100vw - 35px));padding:15px 18px;background:#123b61;border:1px solid #67bf99;border-radius:14px;color:white;box-shadow:0 12px 35px #06182b66;font-size:13px;font-weight:750}';
-      document.head.appendChild(style);
-    }
     if(!document.getElementById('bookingAlertScript')){
       const script=document.createElement('script');script.id='bookingAlertScript';script.src='admin-booking-alerts.js?v=20261110';
       document.body.appendChild(script);
@@ -240,6 +372,7 @@
     });
 
     window.lucide?.createIcons();
+    writeNavState();
   }
 
   if (document.readyState === 'loading') {

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-admin-page="phones">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover" />
@@ -11,43 +11,11 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" sizes="192x192" href="images/icon-192.png" />
   <title>Phone Numbers • Steady Hands Admin</title>
-  <link rel="stylesheet" href="styles.css?v=20261019-admin-voicemail" />
-  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <link rel="stylesheet" href="styles.css?v=20261228-admin-nav-v1">
+<script src="https://unpkg.com/lucide@latest"></script>
   <script src="theme.js?v=20261005-account-theme"></script>
-<style>
-/* Compact phone directory: only number, name and assigned associate by default. */
-.page-admin-phones .admin-phone-list{display:grid;gap:8px}
-.page-admin-phones .admin-phone-card{padding:12px 14px!important;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 14px}
-.page-admin-phones .admin-phone-card-head{margin:0!important;min-width:0;gap:10px}
-.page-admin-phones .admin-phone-card-icon{display:none!important}
-.page-admin-phones .admin-phone-card-copy{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 12px;min-width:0}
-.page-admin-phones .admin-phone-card-copy strong{font-size:14px}
-.page-admin-phones .admin-phone-card-copy span,.page-admin-phones .admin-phone-card-copy small{font-size:12px;opacity:.86}
-.page-admin-phones .admin-phone-active[hidden],.page-admin-phones .admin-phone-more[hidden]{display:none!important}
-.page-admin-phones .admin-phone-compact-actions{display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:flex-end}
-.page-admin-phones .admin-phone-compact-actions button{padding:7px 9px;border-radius:8px;border:1px solid #54718e;background:#18334f;color:#edf5ff;font-size:12px;cursor:pointer}
-.page-admin-phones .admin-phone-compact-actions button[data-phone-delete]{color:#ffc7c7;border-color:#8e5260}
-.page-admin-phones .admin-phone-compact-actions button:disabled{opacity:.4;cursor:default}
-.page-admin-phones .admin-phone-more{grid-column:1/-1;padding-top:12px;border-top:1px solid #36506d}
-.page-admin-phones .admin-phone-rename{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px;margin:10px 0}
-.page-admin-phones .admin-phone-rename label{display:grid;gap:5px;flex:1;min-width:160px}
-.page-admin-phones .admin-phone-rename input{padding:9px;border-radius:8px;min-width:0}
-.page-admin-phones .admin-phone-rename button{padding:10px;border-radius:8px;cursor:pointer}
-@media(max-width:650px){.page-admin-phones .admin-phone-card{grid-template-columns:1fr}.page-admin-phones .admin-phone-compact-actions{justify-content:flex-start}}
 
-/* Phone directory readability: reserve full-width lines for number and assignee. */
-.page-admin-phones .admin-phone-card{grid-template-columns:minmax(0,1fr)!important;align-items:stretch!important;gap:12px!important;padding:16px 18px!important}
-.page-admin-phones .admin-phone-card-head{display:block!important;width:100%;min-width:0!important}
-.page-admin-phones .admin-phone-card-copy{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:5px!important;align-items:start!important;width:100%;min-width:0!important}
-.page-admin-phones .admin-phone-card-copy strong{display:block;font-size:17px!important;font-weight:800;line-height:1.3;white-space:normal;overflow-wrap:normal;word-break:normal}
-.page-admin-phones .admin-phone-card-copy span{display:block;font-size:12px!important;line-height:1.4;overflow-wrap:anywhere}
-.page-admin-phones .admin-phone-card-copy small{display:block;font-size:14px!important;font-weight:700;line-height:1.4;color:#d9e7f7;overflow-wrap:anywhere}
-.page-admin-phones .admin-phone-card-copy small::before{content:'Assigned: ';font-size:12px;font-weight:500;color:#9eb4ce}
-.page-admin-phones .admin-phone-card-copy small:empty::before{content:''}
-.page-admin-phones .admin-phone-compact-actions{justify-content:flex-end!important;gap:8px!important;width:100%}
-.page-admin-phones .admin-phone-compact-actions button{flex:0 0 auto;white-space:nowrap}
-@media(max-width:480px){.page-admin-phones .admin-phone-card{padding:14px!important}.page-admin-phones .admin-phone-compact-actions{justify-content:flex-start!important}}
-</style>
 </head>
 <body class="page-admin-phones">
 <div class="app">
@@ -83,11 +51,7 @@
       </form>
     </section>
   </div>
-  <style>
-    #callingPoliciesOverlay[hidden],#policyDelayFields[hidden]{display:none!important}
-    #callingPoliciesOverlay label{display:grid;gap:7px;font-weight:700}
-    #callingPoliciesOverlay select,#callingPoliciesOverlay input{min-width:0;width:100%;box-sizing:border-box;padding:11px;border:1px solid #6385a4;border-radius:9px;background:#1c3552;color:#fff}
-  </style>
+  
   <main class="content admin-settings-content" id="adminSettingsContent">
     <section class="admin-access-denied">
       <div class="admin-access-icon"><i data-lucide="loader-circle"></i></div>
@@ -101,7 +65,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="auth-guard.js?v=20261005-admin-only"></script>
-<script src="admin-shell.js?v=20261019-performance"></script>
+<script src="admin-shell.js?v=20261228-admin-nav-v1"></script>
 <script src="admin-settings.js?v=20261019-admin-voicemail"></script>
 <script src="admin-calling-policies.js?v=20261020-all-outreach-v2"></script>
 <script>

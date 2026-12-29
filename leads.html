@@ -1,12 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-admin-page="leads">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#102945"><meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" sizes="192x192" href="images/icon-192.png">
 <title>All Leads • Steady Hands Admin</title>
-<link rel="stylesheet" href="styles.css?v=20261009-dark-text-popup-v8">
-<link rel="stylesheet" href="admin-leads-v2.css?v=20261022-stage-filter"><link rel="stylesheet" href="admin-area-code-picker.css?v=20261021">
+
+
+<link rel="stylesheet" href="styles.css?v=20261228-admin-nav-v1">
 <script src="https://unpkg.com/lucide@latest"></script><script src="theme.js?v=20261005-account-theme"></script>
 </head>
 <body class="page-admin-leads"><div class="app">
@@ -30,5 +31,5 @@
 <div class="al-modal-wrap" id="alModalWrap" hidden><section class="al-modal" role="dialog" aria-modal="true" aria-labelledby="alModalTitle"><header><div><h2 id="alModalTitle">Filters</h2><p id="alModalHint"></p></div><button type="button" id="alModalClose" aria-label="Close popup"><i data-lucide="x"></i></button></header><div id="alModalBody"></div><footer id="alModalFooter"></footer></section></div>
 <div class="admin-lead-drawer-overlay" id="adminLeadDrawerOverlay" hidden><aside class="admin-lead-drawer" id="adminLeadDrawer"></aside></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="auth-guard.js?v=20261005-admin-only"></script><script src="admin-shell.js?v=20261019-performance"></script>
+<script src="auth-guard.js?v=20261005-admin-only"></script><script src="admin-shell.js?v=20261228-admin-nav-v1"></script>
 <script src="admin-leads.js?v=20261022-call-status-column"></script><script src="admin-area-code-picker.js?v=20261021-clock-fix-2"></script></body></html>

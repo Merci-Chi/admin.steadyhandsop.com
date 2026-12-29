@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-admin-page="index">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover" />
@@ -11,8 +11,9 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" sizes="192x192" href="images/icon-192.png" />
   <title>Overview • Steady Hands Admin</title>
-  <link rel="stylesheet" href="styles.css?v=20261009-dark-text-popup-v8" />
-  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <link rel="stylesheet" href="styles.css?v=20261228-admin-nav-v1">
+<script src="https://unpkg.com/lucide@latest"></script>
   <script src="theme.js?v=20261005-account-theme"></script>
 </head>
 <body class="page-admin-overview">
@@ -54,12 +55,7 @@
       <div class="admin-metric-card admin-loading-card"><span></span><b></b><small></small></div><div class="admin-metric-card admin-loading-card"><span></span><b></b><small></small></div><div class="admin-metric-card admin-loading-card"><span></span><b></b><small></small></div><div class="admin-metric-card admin-loading-card"><span></span><b></b><small></small></div><div class="admin-metric-card admin-loading-card"><span></span><b></b><small></small></div><div class="admin-metric-card admin-loading-card"><span></span><b></b><small></small></div>
     </section>
 
-    <style>
-#adminCallingPolicies form label{display:grid;gap:7px;font-weight:700}
-#adminCallingPolicies form :is(select,input){padding:12px;border-radius:10px;border:1px solid var(--line,#43516b);background:var(--card,#fff);color:var(--text,#15263d);min-width:0}
-#adminCallingPolicies button[type=submit]{padding:12px;border:0;border-radius:10px;background:#1878dc;color:#fff;font-weight:800;cursor:pointer}
-#adminCallingPolicies #policyDelayFields[hidden]{display:none!important}
-</style>
+    
 <section class="admin-dashboard-section" id="adminCallingPolicies">
       <div class="admin-dashboard-head"><div><span class="admin-kicker">CALLING</span><h2>Calling Controls</h2></div></div>
       <p>Configure each associate's outbound calling access and preparation time. Delays are disclosed to associates.</p>
@@ -104,7 +100,7 @@
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="auth-guard.js?v=20261013-rest-auth-fix4"></script>
-<script src="admin-shell.js?v=20261228-support"></script>
+<script src="admin-shell.js?v=20261228-admin-nav-v1"></script>
 <script src="admin-dashboard.js?v=20261005-batch2"></script>
 <script src="admin-calling-policies.js?v=20261020-all-outreach-v2"></script>
 </body>

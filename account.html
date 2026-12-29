@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-admin-page="account">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover" />
@@ -7,14 +7,15 @@
   <meta name="apple-mobile-web-app-title" content="Steady Hands Admin" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" sizes="192x192" href="images/icon-192.png" />
-  <title>More • Steady Hands Admin</title>
-  <link rel="stylesheet" href="styles.css?v=20261009-dark-text-popup-v8" />
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <title>My Account • Steady Hands Admin</title>
+  
+  <link rel="stylesheet" href="styles.css?v=20261228-admin-nav-v1">
+<script src="https://unpkg.com/lucide@latest"></script>
   <script src="theme.js?v=20261005-account-theme"></script>
 </head>
 <body class="page-admin-more">
 <div class="app">
-  <header class="topbar"><div class="topbar-row"><div><span class="admin-kicker">STEADY HANDS ADMIN</span><h1>More</h1></div></div></header>
+  <header class="topbar"><div class="topbar-row"><div><span class="admin-kicker">STEADY HANDS ADMIN</span><h1>My Account</h1></div></div></header>
   <main class="content admin-more-content">
     <section class="admin-more-grid">
       <a href="requests.html"><i data-lucide="inbox"></i><span><strong>Requests</strong><small>Website requests from Make Your Site</small></span><i data-lucide="chevron-right"></i></a>
@@ -37,6 +38,6 @@
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="auth-guard.js?v=20261005-admin-only"></script>
-<script src="admin-shell.js?v=20261228-support"></script>
+<script src="admin-shell.js?v=20261228-admin-nav-v1"></script>
 </body>
 </html>
