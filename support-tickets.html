@@ -1,61 +1,21 @@
-<!doctype html>
-<html lang="en" data-admin-page="support-tickets">
-<head>
-<script src="workspace-routes.js?v=20261229-preview-feedback-v7"></script>
+<!doctype html><html lang="en" data-admin-page="support-tickets"><head>
+<script src="workspace-routes.js?v=20261229-support-workspace-v8"></script>
 <script src="admin-entry.js?v=20261228-workspace-v1"></script>
-
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#102945">
-  <meta name="apple-mobile-web-app-title" content="Steady Hands Admin">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="apple-touch-icon" href="images/icon-192.png">
-  <title>Support Tickets • Steady Hands Admin</title>
-  
-  
-  <link rel="stylesheet" href="styles.css?v=20261229-preview-feedback-v7">
-<script src="https://unpkg.com/lucide@latest"></script>
-  <script src="theme.js?v=20261228-workspace-v1"></script>
-</head>
-<body class="page-support-tickets">
-<div class="app">
-  <header class="topbar"><div class="topbar-row"><div><span class="admin-kicker">STEADY HANDS ADMIN</span><h1>Support Tickets</h1></div></div></header>
-  <main class="content support-content">
-    <div class="support-overview">
-      <button class="support-stat active" type="button" data-status="all"><span>All tickets</span><strong id="count-all">—</strong></button>
-      <button class="support-stat" type="button" data-status="open"><span>Open</span><strong id="count-open">—</strong></button>
-      <button class="support-stat" type="button" data-status="in_progress"><span>In progress</span><strong id="count-in_progress">—</strong></button>
-      <button class="support-stat" type="button" data-status="resolved"><span>Resolved</span><strong id="count-resolved">—</strong></button>
-    </div>
-    <form id="support-search-form" class="support-toolbar">
-      <label class="support-search"><i data-lucide="search"></i><input id="support-search" type="search" placeholder="Search support code" aria-label="Search by support code" autocomplete="off" maxlength="80"></label>
-      <button class="support-button primary" type="submit">Search</button>
-      <button class="support-button" id="support-refresh" type="button"><i data-lucide="refresh-cw"></i> Refresh</button>
-    </form>
-    <p id="support-feedback" class="support-feedback" role="status" aria-live="polite">Loading tickets…</p>
-    <div class="support-layout">
-      <section class="support-list" id="support-list" aria-label="Support tickets"></section>
-      <section id="support-detail" class="support-detail" hidden aria-label="Ticket details">
-        <div class="support-detail-head"><span id="detail-code" class="support-code"></span><button id="detail-close" class="support-button" type="button">Close</button></div>
-        <h2 id="detail-title"></h2>
-        <p id="detail-explain" class="support-muted"></p>
-        <dl id="detail-fields" class="support-fields"></dl>
-        <form id="support-edit">
-          <label>Status<select id="edit-status"><option value="open">Open</option><option value="in_progress">In progress</option><option value="resolved">Resolved</option></select></label>
-          <label>Priority<select id="edit-priority"><option value="low">Low</option><option value="normal">Normal</option><option value="high">High</option></select></label>
-          <label>Internal notes<textarea id="edit-note" rows="5" maxlength="4000" placeholder="Add investigation notes or the resolution"></textarea></label>
-          <button id="support-save" class="support-button primary" type="submit">Save changes</button>
-          <p id="support-save-result" class="support-feedback" role="status"></p>
-        </form>
-      </section>
-    </div>
-    <div class="support-pagination"><button class="support-button" id="support-prev" type="button" disabled>Previous</button><span id="support-page"></span><button class="support-button" id="support-next" type="button" disabled>Next</button></div>
-  </main>
-  <nav class="bottom-nav"></nav>
-</div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="auth-guard.js?v=20261228-workspace-v1"></script>
-<script src="admin-shell.js?v=20261229-preview-feedback-v7"></script>
-<script src="support-tickets.js?v=20261228"></script>
-</body>
-</html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102945"><title>Support Tickets • Steady Hands Admin</title>
+<link rel="stylesheet" href="styles.css?v=20261229-support-workspace-v8"><script src="https://unpkg.com/lucide@latest"></script><script src="theme.js?v=20261228-workspace-v1"></script>
+</head><body><div class="app">
+<header class="topbar"><div class="topbar-row"><div><h1>Support Tickets</h1><p>Reported issues and technical errors across Steady Hands.</p></div><div class="task-header-actions"><a class="task-btn" href="action-center.html"><i data-lucide="list-checks"></i> Action Center</a><button type="button" class="task-btn" id="st-refresh"><i data-lucide="refresh-cw"></i> Refresh</button></div></div></header>
+<main class="content ops-content task-workspace support-ticket-workspace">
+ <div class="task-metrics" id="st-summary"></div>
+ <section class="task-panel">
+  <nav class="task-tabs" aria-label="Ticket status"><button type="button" data-st-tab="all"><i data-lucide="list"></i> All tickets <span>—</span></button><button type="button" data-st-tab="open"><i data-lucide="inbox"></i> Open <span>—</span></button><button type="button" data-st-tab="in_progress"><i data-lucide="clock"></i> In progress <span>—</span></button><button type="button" data-st-tab="resolved"><i data-lucide="check-circle-2"></i> Resolved <span>—</span></button><button type="button" data-st-tab="trash"><i data-lucide="trash-2"></i> Trash <span>—</span></button></nav>
+  <div class="task-filters"><label class="task-search">Search tickets<input id="st-search" type="search" placeholder="Support code, issue, mailbox or site…" autocomplete="off"></label><label>Website / app<select id="st-app"></select></label><label>Source<select id="st-source"><option value="all">All sources</option><option value="server">Server diagnostic</option><option value="reported">Reported issue</option><option value="automatic">Automatic browser</option></select></label><label>Priority<select id="st-priority"><option value="all">All priorities</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select></label><label>Received<select id="st-period"></select></label><label>Sort by<select id="st-sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="priority">Priority first</option><option value="repeated">Most repeated</option></select></label><button type="button" class="task-btn" id="st-reset"><i data-lucide="filter-x"></i> Reset</button></div>
+  <div class="task-custom" id="st-custom" hidden><label>From<input type="date" id="st-from"></label><label>To<input type="date" id="st-to"></label></div>
+  <div class="task-selection" id="st-bulk" hidden><strong id="st-selected"></strong><button type="button" class="task-btn" id="st-select-all">Select all matching</button><button type="button" class="task-btn" id="st-clear">Clear</button><div class="task-bulk-actions"><label id="st-bulk-status-label">Status <select id="st-bulk-status"><option value="">No change</option><option value="open">Open / reopen</option><option value="in_progress">In progress</option><option value="resolved">Resolved</option></select></label><label id="st-bulk-priority-label">Priority <select id="st-bulk-priority"><option value="">No change</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select></label><button type="button" class="task-btn" id="st-apply"><i data-lucide="check-check"></i> Apply</button><button type="button" class="task-btn task-danger" id="st-trash"><i data-lucide="trash-2"></i> Move to Trash</button><button type="button" class="task-btn" id="st-restore" hidden><i data-lucide="undo-2"></i> Restore</button></div></div>
+  <p class="task-notice" id="st-status" role="status">Loading tickets…</p>
+    <div class="task-table-wrap"><table class="task-table st-table"><colgroup><col class="task-col-select"><col class="st-col-title"><col class="st-col-site"><col class="st-col-date"><col class="st-col-priority"><col class="st-col-status"><col class="st-col-actions"></colgroup><thead><tr><th><input id="st-page-check" type="checkbox" aria-label="Select current page"></th><th>Issue / code</th><th>Website / source</th><th>Received</th><th>Priority</th><th>Status</th><th>Actions</th></tr></thead><tbody id="st-list"></tbody></table></div>
+  <footer class="task-footer"><span id="st-page"></span><label>Rows <select id="st-size"><option selected>25</option><option>50</option><option>100</option></select></label><button type="button" id="st-prev" class="task-btn"><i data-lucide="chevron-left"></i> Previous</button><button type="button" id="st-next" class="task-btn">Next <i data-lucide="chevron-right"></i></button></footer>
+ </section>
+ <dialog class="task-dialog" id="st-dialog" aria-label="Ticket details"><div class="task-dialog-content" id="st-detail"></div></dialog>
+</main><nav class="bottom-nav"></nav></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script><script src="auth-guard.js?v=20261229-support-workspace-v8"></script><script src="admin-shell.js?v=20261229-support-workspace-v8"></script><script src="ops-period.js?v=20261229-support-workspace-v8"></script><script src="bulk-selection.js?v=20261229-support-workspace-v8"></script><script src="support-tickets.js?v=20261229-support-workspace-v8"></script></body></html>

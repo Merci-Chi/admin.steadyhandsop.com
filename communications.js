@@ -698,6 +698,7 @@ function compose(initial=null,records=[]){
  let newsletter=newsletterOnly,source=newsletter?'subscribers':'all',q='',skip=0,rows=[],fetchId=0;
  let draft={mailbox_email:mailboxes()[0][0],language:initial?.language||'en',template:initial?key(initial):'',...Object.fromEntries(variableFields.map(k=>[k,initial?.[k]??(k==='footer'?defaultFooter(initial?.language):k==='body'?'{{greeting}} {{first_name}},\n\n':'')]))};
  let recips=[],attachments=[],delivery='review',when='',personal={},general={},defaults={...initial?.field_defaults},batchId=crypto.randomUUID(),previewIndex=0,fieldScope='auto';
+ const supportCode=params.get('support_code');if(/^[0-9A-F]{8}$/.test(supportCode||'')&&records.length===1&&records[0].support_code===supportCode)general.support_code=supportCode;
  let missed=0,duplicates=0;
  for(const p of records){
   const email=addresses(p)[0];

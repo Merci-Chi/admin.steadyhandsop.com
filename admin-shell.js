@@ -72,7 +72,7 @@
     'follow-ups.html':[['after-call','Follow-up'],['consult','Schedule consultation']],
     'requests.html':[['request','Request received'],['info','Request information'],['approved','Approve request'],['declined','Decline request']],
     'developer-requests.html':[['revision','Acknowledge feedback'],['revision-info','Request more information'],['revision-progress','Revision update'],['revision-done','Revisions ready']],
-    'support-tickets.html':[['ticket','Acknowledge request'],['ticket-info','Request details'],['ticket-update','Update'],['resolved','Resolved'],['after-service-checkin','Post-service check-in'],['google-review','Send Google review request']],
+    'support-tickets.html':[['ticket','Acknowledge request'],['ticket-info','Request details'],['ticket-update','Update'],['resolved','Resolved'],['reopened','Reopened']],
     'bookings.html':[['confirmation','Confirm appointment'],['presentation','Appointment reminder'],['updated','Reschedule'],['cancelled','Cancellation']],
     'finance-payments.html':[['payment','Send payment link'],['invoice','Send invoice'],['payment-reminder','Payment reminder'],['paid','Payment received']],
     'finance-subscriptions.html':[['subscription','Subscription activated'],['subscription-failed','Subscription issue'],['subscription-renew','Renewal']],
@@ -84,7 +84,7 @@
     'payouts.html':[['commission','Commission ready'],['payout','Payout processed']]
   };
   function mountEmailShortcut(container,record=null,route=page){
-    if(!record&&['requests.html','developer-requests.html','onboarding.html'].includes(route))return;
+    if(!record&&['requests.html','developer-requests.html','support-tickets.html','onboarding.html'].includes(route))return;
     if(!container||!contextPresets[route]||container.querySelector?.('.sh-context-email'))return;
     const holder=document.createElement('div');holder.className='sh-context-email';
     const pick=document.createElement('select');pick.setAttribute('aria-label','Recommended email template');
@@ -97,6 +97,7 @@
       if(!pick.value)return;
       const email=String(record?.email||'').trim();
       let path='email-center.html?compose=1&template='+encodeURIComponent(pick.value);
+      if(route==='support-tickets.html'&&/^[0-9A-F]{8}$/.test(record?.support_code||''))path+='&support_code='+encodeURIComponent(record.support_code);
       if(record&&/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)){
         // Explicit visible record email. Linked sources are revalidated by the directory service.
         const entry={...record,email};
@@ -525,10 +526,10 @@
     if(!workspace)mountEmailShortcut(document.querySelector('.topbar .topbar-row'));
     syncVaultNav();
     const installBooking=()=>{if(!document.getElementById('bookingAlertScript')){
-      const script=document.createElement('script');script.id='bookingAlertScript';script.src='admin-booking-alerts.js?v=20261229-preview-feedback-v7';document.body.appendChild(script);
+      const script=document.createElement('script');script.id='bookingAlertScript';script.src='admin-booking-alerts.js?v=20261229-support-workspace-v8';document.body.appendChild(script);
     }};
     if(!document.getElementById('adminAlertScript')){
-      const script=document.createElement('script');script.id='adminAlertScript';script.src='admin-alerts.js?v=20261229-preview-feedback-v7';script.onload=installBooking;script.onerror=installBooking;document.body.appendChild(script);
+      const script=document.createElement('script');script.id='adminAlertScript';script.src='admin-alerts.js?v=20261229-support-workspace-v8';script.onload=installBooking;script.onerror=installBooking;document.body.appendChild(script);
     }else installBooking();
 
     // The separate admin app never originates outbound calls.

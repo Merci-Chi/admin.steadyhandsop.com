@@ -1,0 +1,28 @@
+import {PGlite} from '@electric-sql/pglite';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+test('shared support database preserves history and enforces role boundaries',async()=>{
+const db=new PGlite();
+await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid',true),'')::uuid $$;grant usage on schema auth to authenticated,service_role;create table public.team_permissions(user_id uuid,active boolean,role text);grant select on team_permissions to authenticated;insert into team_permissions values ('00000000-0000-0000-0000-000000000001',true,'ADMIN');`);
+await db.exec(readFileSync('tests/fixtures/email-support-base.sql','utf8'));
+await db.exec(`insert into sh_email_support_tickets(reference,support_code,source,error_code,operation,status) values ('e45aa815-0000-0000-0000-000000000000','E45AA815','reported','message_missing','get','resolved');`);
+const before=(await db.query("select updated_at,resolved_at,status from sh_email_support_tickets where support_code='E45AA815'")).rows[0];
+await db.exec(readFileSync('supabase/migrations/20261229130344_shared_support_workspace.sql','utf8'));
+const after=(await db.query("select updated_at,resolved_at,status from sh_email_support_tickets where support_code='E45AA815'")).rows[0];assert.deepEqual(before,after);
+await db.exec("set role service_role");
+const a=(await db.query("select sh_record_site_support('portal','payment','app_reported',null,true) as r")).rows[0].r;assert(a.ok);
+const b=(await db.query("select sh_record_site_support('portal','payment','app_reported',null,true) as r")).rows[0].r;assert.equal(a.support_code,b.support_code);
+const invalid=(await db.query("select sh_record_site_support('portal','payment','app_runtime',null,false) as r")).rows[0].r;assert.equal(invalid.ok,false);
+assert.equal((await db.query("select occurrence_count from sh_email_support_tickets where support_code=$1",[a.support_code])).rows[0].occurrence_count,2);
+await db.exec("reset role;set role anon");
+await assert.rejects(db.query("select * from sh_email_support_tickets"));await assert.rejects(db.query("select sh_record_site_support('portal','payment','app_reported',null,true)"));
+await db.exec("reset role;set role authenticated;set test.uid='00000000-0000-0000-0000-000000000002'");
+assert.equal((await db.query('select * from sh_email_support_tickets')).rows.length,0);
+await db.exec("set test.uid='00000000-0000-0000-0000-000000000001'");
+assert.equal((await db.query('select * from sh_email_support_tickets')).rows.length,2);
+await db.exec("update sh_email_support_tickets set deleted_at=now() where support_code='E45AA815';update sh_email_support_tickets set deleted_at=null where support_code='E45AA815'");
+await assert.rejects(db.exec("update sh_email_support_tickets set app_key='portal' where support_code='E45AA815'"));
+await assert.rejects(db.exec("delete from sh_email_support_tickets"));
+await db.close();
+});

@@ -13,7 +13,7 @@ const sources={
   statusCount('portal_service_requests',q=>q.is('deleted_at',null).in('status',['new','submitted']))
  ],
  'developer-requests.html':[statusCount('preview_developer_requests',q=>q.is('deleted_at',null).eq('status','new'))],
- 'support-tickets.html':[statusCount('sh_email_support_tickets',q=>q.in('status',['open','in_progress']))],
+ 'support-tickets.html':[statusCount('sh_email_support_tickets',q=>q.is('deleted_at',null).eq('status','open'))],
  'develop.html':[statusCount('development_requests',q=>q.eq('status','new'))],
  'tasks.html':[statusCount('outreach_tasks',(q,now,user)=>q.eq('assigned_to',user).eq('status','open').lte('due_at',now.toISOString()))],
  'follow-ups.html':[statusCount('crm',(q,now)=>q.eq('stage','callback').or('do_not_call.eq.false,do_not_call.is.null').or('admin_archived.eq.false,admin_archived.is.null').or('callbackat.lte.'+now.toISOString()+',and(callbackat.is.null,callbackdate.lte.'+dayInPacific(now)+')'))],
@@ -21,7 +21,7 @@ const sources={
  'payouts.html':[statusCount('callcenter_commissions',q=>q.eq('status','pending'))]
 };
 const emailPages=['email-center.html','email-automations.html','newsletters.html'];
-const labels={'requests.html':'New client and website requests','developer-requests.html':'New preview requests','support-tickets.html':'Unresolved support tickets','develop.html':'New development requests','tasks.html':'My overdue open tasks','follow-ups.html':'CRM callbacks due','client-websites.html':'Websites with an upcoming renewal or health issue','payouts.html':'Pending commissions','bookings.html':'Submitted bookings','email-center.html':'Messages awaiting review or failed delivery','email-automations.html':'Automated messages awaiting review or failed delivery','newsletters.html':'Newsletter messages awaiting review or failed delivery'};
+const labels={'requests.html':'New client and website requests','developer-requests.html':'New preview requests','support-tickets.html':'Open support tickets','develop.html':'New development requests','tasks.html':'My overdue open tasks','follow-ups.html':'CRM callbacks due','client-websites.html':'Websites with an upcoming renewal or health issue','payouts.html':'Pending commissions','bookings.html':'Submitted bookings','email-center.html':'Messages awaiting review or failed delivery','email-automations.html':'Automated messages awaiting review or failed delivery','newsletters.html':'Newsletter messages awaiting review or failed delivery'};
 const known=new Map(),stale=new Set();
 function countValue(n){return Number.isSafeInteger(n)&&n>=0?n:null}
 function aggregate(paths,counts,errors=new Set()){

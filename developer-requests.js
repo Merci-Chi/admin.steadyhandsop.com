@@ -88,7 +88,7 @@ function switchTab(tab){if(tabNames.includes(tab)){f.tab=tab;changed()}}
 async function loadRegistry(){
  try{const response=await fetch('https://steadyhandsop.com/config.js',{credentials:'omit',cache:'no-cache',signal:AbortSignal.timeout(8000)});if(!response.ok)throw Error('Registry unavailable');registry=parseRegistry(await response.text());registryState=registry.size?'ready':'unavailable'}catch{registryState='unavailable'}
  if(registryState==='unavailable'){
-  try{const response=await fetch('preview-registry.json?v=20261229-preview-feedback-v7',{credentials:'same-origin',cache:'no-cache'});if(!response.ok)throw Error('Snapshot unavailable');registry=parseSnapshot(await response.json());if(registry.size)registryState='snapshot'}catch{}
+  try{const response=await fetch('preview-registry.json?v=20261229-support-workspace-v8',{credentials:'same-origin',cache:'no-cache'});if(!response.ok)throw Error('Snapshot unavailable');registry=parseSnapshot(await response.json());if(registry.size)registryState='snapshot'}catch{}
  }
  // Don't replace the detail form on a late response: refresh only the preview field.
  render();if(detailId){const row=rows.find(r=>r.id===detailId);if(row&&dialog.open)renderPreview(row)}

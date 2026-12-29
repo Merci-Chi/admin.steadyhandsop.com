@@ -6956,3 +6956,8 @@ html[data-theme=dark] .task-workspace :is(.task-danger,.task-error,#taskFormNoti
 .dr-detail-section>a.task-btn{justify-self:start;text-decoration:none}.dr-detail-section .sh-context-email{margin:2px 0}
 #dr-dialog .task-dialog-content>footer{display:flex;justify-content:flex-end}
 @media(max-width:650px){.developer-request-workspace .dr-table{min-width:0}.developer-request-workspace .task-bulk-actions{margin-left:0}}
+
+/* Support Tickets shares the compact task/request workspace. */
+.st-col-title{width:31%}.st-col-site{width:22%}.st-col-date{width:18%}.st-col-priority{width:9%}.st-col-status{width:13%}.st-col-actions{width:116px}
+.st-table{min-width:800px}.st-high{color:#a52620;background:#fee6e2}.st-contact{display:grid;gap:8px;align-items:start}.st-contact .task-btn{justify-self:start}.st-contact .sh-context-email{margin:4px 0}
+html[data-theme=dark] .st-high{color:#ffb4ac;background:#622b29}
