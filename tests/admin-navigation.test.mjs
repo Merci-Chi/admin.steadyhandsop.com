@@ -66,10 +66,11 @@ test('approved categories and links are grouped once, with exact active page',()
   assert.deepEqual(ids,['dashboard','requests','clients','team','sales','development','finance','settings']);
   const team=markup.match(/data-nav-group="team" open>[\s\S]*?<\/details>/)[0];
   assert.match(team,/href="activity.html" aria-current="page"/);
-  for(const route of ['admin.html','status.html','work-hours.html','training.html','skills.html','onboarding.html','agreement-actions.html'])assert(team.includes('href="'+route+'"'));
+  for(const route of ['admin.html','status.html','work-hours.html','onboarding.html','agreement-actions.html'])assert(team.includes('href="'+route+'"'));
   const clientGroup=markup.match(/data-nav-group="clients">[\s\S]*?<\/details>/)[0];
   for(const route of ['users.html','clients.html','bookings.html','client-websites.html','client-integrations.html'])assert(clientGroup.includes('href="'+route+'"'));
-  assert.doesNotMatch(team,/users\.html|other-actions\.html/);
+  assert.doesNotMatch(team,/users\.html|other-actions\.html|training\.html|skills\.html/);
+  assert.match(team,/Onboarding & Training/);
   assert.doesNotMatch(markup,/href="other-actions.html"/);
   const sales=markup.match(/data-nav-group="sales">[\s\S]*?<\/details>/)[0];
   assert.match(sales,/href="phones.html"/);
@@ -127,7 +128,7 @@ test('every HTML page loads only the shared stylesheet and no page style element
     const html=read(name);
     assert.match(html,new RegExp('data-admin-page="'+name.slice(0,-5)+'"'));
     const styles=[...html.matchAll(/<link[^>]*rel=["']stylesheet["'][^>]*href=["']([^"']+)/gi)].map(m=>m[1]);
-    assert.deepEqual(styles,['styles.css?v=20261228-client-ops-v1'],name);
+    assert.deepEqual(styles,['styles.css?v=20261228-team-learning-v1'],name);
     assert.doesNotMatch(html,/<style\b/i,name);
   }
   assert.doesNotMatch(shell,/associate-pages\.css|createElement\('style'\)/);

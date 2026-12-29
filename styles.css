@@ -6511,3 +6511,39 @@ html[data-theme="dark"] .ops-content .ops-tabs button[aria-selected=true],html[d
 html[data-theme="dark"] .ops-content .ops-error,html[data-theme="dark"] .ops-content .ops-red{color:#ff9b9b}
 @media(max-width:850px){.ops-content .ops-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.ops-content .ops-split{grid-template-columns:minmax(0,1fr)}.ops-content .ops-split .ops-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}.ops-content .ops-split .ops-tools select{width:auto}.ops-content .ops-split .ops-tools .ops-search{flex-basis:auto}}
 @media(max-width:500px){.ops-content .ops-form{grid-template-columns:minmax(0,1fr)}.ops-content .ops-metric{padding:10px}.ops-content .ops-metric strong{font-size:21px}.ops-content .ops-panel-head,.ops-content .ops-detail{padding:12px}.ops-content .ops-table td,.ops-content .ops-table th{padding:10px}.ops-content .ops-tools select{flex:1}}
+
+/* Team onboarding, training and work-hours workspace */
+.ops-content.team-learning{display:grid;gap:12px;align-content:start}
+.team-learning [hidden]{display:none!important}
+.team-learning #onboardingPanel,.team-learning #trainingPanel,.team-learning #hoursBoard,.team-learning #trainingBoard{display:grid;gap:12px;min-width:0}
+.team-learning .ops-learning-controls .ops-tools label{display:flex;align-items:center;gap:7px;font-size:13px;flex-wrap:wrap}
+.team-learning .ops-metrics:empty{display:none}
+.team-learning .ops-metrics{margin:0}
+.team-learning .ops-training-bar{height:6px;background:var(--blue-soft);border-radius:6px;overflow:hidden;min-width:75px;margin-top:5px}
+.team-learning .ops-training-bar span{display:block;height:100%;background:#1769c5}
+.team-learning .ops-lesson{padding:14px 0;display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--line)}
+.team-learning .ops-lesson:last-child{border:0}
+.team-learning .ops-lesson-meta{display:flex;flex-basis:100%;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:12px}
+.team-learning .ops-explanation{padding:15px;font-size:13px;color:var(--muted)}
+.team-learning .ops-explanation summary{cursor:pointer;font-weight:650;color:var(--text)}
+.team-learning .ops-explanation p{line-height:1.6;margin:12px 0 0}
+.onboard-advanced{border-top:1px solid var(--line);padding:14px 16px;font-size:13px;color:var(--muted)}
+.onboard-advanced summary{cursor:pointer;font-weight:650;color:var(--text)}
+.onboard-advanced button{border:1px solid #ba4444;color:#b43b3b;background:var(--card);border-radius:7px;padding:9px 12px;font:inherit;cursor:pointer}
+/* Inline client profile (directory remains mounted). */
+.page-admin-clients [hidden]{display:none!important}
+.client-profile.ops-content{display:grid;gap:12px;min-width:0}
+.client-profile .ops-split{grid-template-columns:minmax(185px,.75fr) minmax(0,2.5fr);margin-top:0}
+.client-profile .ops-detail{min-width:0}
+.client-profile .client-profile-value{display:flex;align-items:center;gap:8px;min-width:0;text-align:right;overflow-wrap:anywhere}
+.client-profile .client-profile-value strong{min-width:0}
+.client-profile .client-profile-value button{padding:5px;flex:none}
+.client-profile .client-profile-fields{flex-basis:100%;min-width:0}
+.client-profile .client-profile-notes{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0 0}
+.client-profile .client-profile-signature{display:block;max-width:100%;max-height:220px;object-fit:contain;background:white;border:1px solid var(--line);padding:8px;border-radius:8px;margin:10px 0}
+.client-profile .client-profile-list{max-height:65vh;overflow-y:auto}
+.client-profile .ops-lesson{padding:12px 0;display:flex;gap:8px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.client-profile .ops-lesson:last-child{border:0}
+.client-profile .ops-actions .ops-btn{white-space:nowrap}
+.client-profile>button{justify-self:start}
+@media(max-width:850px){.client-profile .ops-split{grid-template-columns:minmax(0,1fr)}.client-profile .client-profile-list{max-height:200px}}

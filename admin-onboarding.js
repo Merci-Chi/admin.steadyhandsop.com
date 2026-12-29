@@ -1,10 +1,16 @@
-(()=>{"use strict";const client=()=>window.steadyHandsCRMClient;const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let users=[],q='';const notice=document.getElementById('onboardingNotice');const list=document.getElementById('onboardingList');async function api(body){const {data,error}=await client().functions.invoke('admin-onboarding',{body});if(error){let message=error.message;try{const body=await error.context?.json?.();message=body?.error||message}catch{}throw Error(message)}if(data?.error)throw Error(data.error);return data}function render(){
- const matches=users.filter(u=>[u.name,u.email,u.role].some(x=>String(x||'').toLowerCase().includes(q)));
- list.innerHTML=matches.map(u=>{
-  const available=[u.role,u.complete===true?'Completed':Number.isInteger(u.step)?'Step '+(u.step+1)+' of 5':undefined,u.trainingCompleted==null?undefined:u.trainingCompleted+' training lessons'].filter(x=>x!==undefined&&x!==null&&String(x).trim()!=='').join(' · ');
-  return '<article class="admin-user-card" style="cursor:default;display:flex;align-items:center;gap:12px;padding:16px;margin-bottom:10px"><span class="admin-user-avatar">'+esc((u.name||u.email||'U').slice(0,1).toUpperCase())+'</span><span class="admin-user-card-main" style="flex:1;min-width:0"><strong>'+esc(u.name||u.email||'')+'</strong>'+(u.email?'<small style="display:block">'+esc(u.email)+'</small>':'')+(available?'<small style="display:block">'+esc(available)+'</small>':'')+'</span><button type="button" data-view="'+esc(u.id)+'" style="padding:10px;border:1px solid #8ba9c4;border-radius:8px;background:transparent;color:inherit">View details</button><button type="button" data-reset="'+esc(u.id)+'" style="padding:10px;border:1px solid #b95c5c;border-radius:8px;color:#b94343;background:transparent">Reset onboarding</button></article>';
- }).join('')||'<div class="cc-empty">No onboarding records found.</div>';
- list.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>view(b.dataset.view));list.querySelectorAll('[data-reset]').forEach(b=>b.onclick=()=>reset(b.dataset.reset));window.lucide?.createIcons();
+(()=>{"use strict";const client=()=>window.steadyHandsCRMClient;const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let users=[],q='';const notice=document.getElementById('onboardingNotice');const list=document.getElementById('onboardingList');async function api(body){const {data,error}=await client().functions.invoke('admin-onboarding',{body});if(error){let message=error.message;try{const body=await error.context?.json?.();message=body?.error||message}catch{}throw Error(message)}if(data?.error)throw Error(data.error);return data}const D=window.TeamLearningData;let ready=false,loading=false;
+const status=u=>u.complete===true?'complete':u.complete===false?(u.step>0?'progress':'not-started'):'unknown';
+const labels={'complete':'Completed','progress':'In progress','not-started':'Not started','unknown':'Unavailable'};
+const badge=u=>'<span class="ops-badge '+(status(u)==='complete'?'good':status(u)==='progress'?'blue':status(u)==='unknown'?'warn':'')+'">'+labels[status(u)]+'</span>';
+function render(){
+ if(!ready)return;
+ const all=users.filter(u=>document.getElementById('onboardingAccount').value==='all'||D.inactive(u)===(document.getElementById('onboardingAccount').value==='disabled'));
+ const filter=document.getElementById('onboardingFilter').value;
+ const matches=all.filter(u=>(filter==='all'||status(u)===filter)&&[u.name,u.email,u.role].some(x=>String(x||'').toLowerCase().includes(q)));
+ const metric=(k,n)=>'<div class="ops-metric"><span>'+k+'</span><strong>'+n+'</strong></div>';
+ document.getElementById('onboardingMetrics').innerHTML=metric('Sales associates',all.length)+metric('Not started',all.filter(u=>status(u)==='not-started').length)+metric('In progress',all.filter(u=>status(u)==='progress').length)+metric('Completed',all.filter(u=>status(u)==='complete').length)+(all.some(u=>status(u)==='unknown')?metric('Status unavailable',all.filter(u=>status(u)==='unknown').length):'');
+ list.innerHTML=matches.map(u=>'<tr><td><span class="ops-person"><span class="ops-avatar">'+esc((u.name||u.email||'U').slice(0,2).toUpperCase())+'</span><span><strong>'+esc(u.name||u.email||'Sales associate')+'</strong><small>'+esc(u.email||'')+(D.inactive(u)?' · Disabled':'')+'</small></span></span></td><td>'+badge(u)+'</td><td>'+esc(u.complete===true?'Complete':Number.isInteger(u.step)?'Step '+(u.step+1)+' of 5':'Not recorded')+'</td><td>'+esc(u.trainingCompleted==null?'Not recorded':u.trainingCompleted+' / '+D.lessons.length)+'</td><td><button type="button" class="ops-btn" data-view="'+esc(u.id)+'">View details</button></td></tr>').join('')||'<tr><td colspan="5" class="ops-empty">No matching sales associates.</td></tr>';
+ list.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>view(b.dataset.view));window.lucide?.createIcons();
 }const label=k=>String(k).replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[_-]/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
 const readable=v=>typeof v==='boolean'?(v?'Yes':'No'):Array.isArray(v)?v.map(readable).join(', '):typeof v==='object'?JSON.stringify(v,null,2):String(v);
 function rowsFor(obj){return Object.entries(window.SalesAssociateData.clean(obj)||{}).map(([k,v])=>'<div class="onboard-detail-row"><dt>'+esc(label(k))+'</dt><dd>'+esc(readable(v))+'</dd></div>').join('');}
@@ -14,6 +20,7 @@ async function view(id){
  overlay.hidden=false;content.innerHTML='<p>Loading submitted information…</p>';
  document.getElementById('onboardingDetailTitle').textContent=u.name||u.email||'';
  document.getElementById('onboardingDetailSubtitle').textContent=u.email||'';
+ document.getElementById('onboardingReset').onclick=()=>reset(id);
  try{
 
  let data;
@@ -60,35 +67,17 @@ async function view(id){
 }
 document.getElementById('onboardingDetailClose').onclick=()=>document.getElementById('onboardingDetailOverlay').hidden=true;
 document.getElementById('onboardingDetailOverlay').onclick=e=>{if(e.target===e.currentTarget)e.currentTarget.hidden=true;};
-async function fallbackList(){
- const c=client();
- const [profiles,permissions,actions]=await Promise.all([
-  c.from('callcenter_profiles').select('user_id,display_name,email').limit(1000),
-  c.from('team_permissions').select('user_id,role').limit(1000),
-  c.rpc('sh_admin_agreement_actions')
- ]);
- if(profiles.error)throw profiles.error;
- if(permissions.error)throw permissions.error;
- const pm=new Map((permissions.data||[]).map(p=>[String(p.user_id),p.role]));
- const am=new Map();
- if(!actions.error)for(const a of actions.data?.actions||[]){const email=String(a.email||'').toLowerCase();if(email)am.set(email,(am.get(email)||0)+1);}
- return (profiles.data||[]).map(p=>({id:String(p.user_id),name:p.display_name||'',email:p.email||'',role:pm.get(String(p.user_id))||'',agreementCount:am.get(String(p.email||'').toLowerCase())||0}));
-}
 async function load(){
- if(!client())return;
- notice.textContent='Loading onboarding records…';
+ if(loading||!client()||!window.steadyHandsAdminSession)return;
+ loading=true;ready=false;document.getElementById('onboardingRefresh').disabled=true;notice.textContent='Loading onboarding records…';list.innerHTML='';document.getElementById('onboardingMetrics').innerHTML='';
  try{
-  const data=await api({action:'list'});
-  users=(data.users||[]).map(u=>({...u,id:String(u.id)}));
-  notice.textContent=users.length+' onboarding records';render();const selected=new URLSearchParams(location.search).get('user');if(selected)view(selected);
- }catch(error){
-  try{
-   users=await fallbackList();
-   notice.textContent='Showing available employee and agreement records. Full onboarding details require the secure admin-onboarding function. Error: '+(error.message||error);
-   render();const selected=new URLSearchParams(location.search).get('user');if(selected)view(selected);
-  }catch(fallbackError){
-   notice.textContent='Unable to load onboarding. Admin function: '+(error.message||error)+'; secure database: '+(fallbackError.message||fallbackError);
-   list.innerHTML='<p class="cc-empty">No accessible onboarding records. Check admin-onboarding deployment and administrator RLS permissions.</p>';
-  }
- }
-}async function reset(id){const u=users.find(x=>x.id===id);if(!u)return;const name=u.name||u.email;if(!confirm('Reset onboarding AND training progress for '+name+'? This cannot be undone. The employee account will remain active.'))return;let typed=prompt('Type RESET to confirm resetting '+name);if(typed!=='RESET')return;notice.textContent='Resetting '+name+'…';try{await api({action:'reset',userId:id});await load();notice.textContent='Onboarding reset for '+name+'. Previous answers were saved in history when available.'}catch(e){notice.textContent='Reset failed: '+(e.message||'Unknown error')}}document.getElementById('onboardingSearch').oninput=e=>{q=e.target.value.trim().toLowerCase();render()};document.getElementById('onboardingRefresh').onclick=load;if(window.steadyHandsAdminSession)load();else window.addEventListener('steadyhands:admin-ready',load,{once:true});})();
+  const staff=await D.directory(client());
+  let records=[],warning='';
+  try{const data=await api({action:'list'});records=data.users||[];}catch(e){warning='Full onboarding records unavailable: '+(e.message||e)+'. Only the verified sales associate directory is shown.';}
+  const byId=new Map(records.map(u=>[String(u.id||u.user_id),u]));
+  users=staff.map(p=>({...byId.get(p.user_id),...p,id:p.user_id,name:D.name(p),role:p.permission.role}));
+  ready=true;notice.textContent=warning||'Showing onboarding status for listed sales associates.';render();
+  const selected=new URLSearchParams(location.search).get('user');if(selected&&location.hash!=='#training')view(selected);
+ }catch(error){notice.textContent='Unable to load onboarding: '+(error.message||error);list.innerHTML='<tr><td colspan="5">No onboarding status assumed.</td></tr>';}
+ finally{loading=false;document.getElementById('onboardingRefresh').disabled=false;}
+}async function reset(id){const u=users.find(x=>x.id===id);if(!u)return;const name=u.name||u.email;if(!confirm('Reset onboarding AND training progress for '+name+'? This cannot be undone. The employee account will remain active.'))return;let typed=prompt('Type RESET to confirm resetting '+name);if(typed!=='RESET')return;notice.textContent='Resetting '+name+'…';try{await api({action:'reset',userId:id});document.getElementById('onboardingDetailOverlay').hidden=true;window.dispatchEvent(new Event('steadyhands:training-invalidated'));await load();notice.textContent='Onboarding reset for '+name+'. Previous answers were saved in history when available.'}catch(e){notice.textContent='Reset failed: '+(e.message||'Unknown error')}}document.getElementById('onboardingSearch').oninput=e=>{q=e.target.value.trim().toLowerCase();render()};document.getElementById('onboardingRefresh').onclick=load;document.getElementById('onboardingFilter').onchange=render;document.getElementById('onboardingAccount').onchange=render;window.loadTeamOnboarding=()=>{if(!ready)load();};})();

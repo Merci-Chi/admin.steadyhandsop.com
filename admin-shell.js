@@ -12,7 +12,7 @@
     'admin.html': { title:'Sales Associates', active:'salespeople' },
     'users.html': { title:'Users & Access', active:'users' },
     'status.html': { title:'Team Status', active:'salespeople' },
-    'onboarding.html': { title:'Onboarding', active:'onboarding' },
+    'onboarding.html': { title:'Onboarding & Training', active:'onboarding' },
     'agreement-actions.html': { title:'Agreement Actions', active:'agreement-actions' },
     'training.html': { title:'Training', active:'training' },
     'clients.html': { title:'Clients', active:'clients' },
@@ -83,10 +83,9 @@
       ['develop','develop.html','code-2','DEVELOP'],
       ['leads','leads.html','contact-round','All Leads'],
       ['users','users.html','users','Users'],
-      ['training','training.html','graduation-cap','Training'],
+      ['onboarding','onboarding.html','graduation-cap','Onboarding & Training'],
       ['clients','clients.html','briefcase-business','Clients'],
       ['preview-access','preview-access.html','link-2','Preview Access'],
-      ['skills','skills.html','chart-no-axes-column-increasing','Skills'],
       ['more','account.html','menu','More']
     ];
 
@@ -120,9 +119,7 @@
       ['status.html','activity','Team Status'],
       ['activity.html','chart-no-axes-combined','Performance'],
       ['work-hours.html','clock-3','Work Hours'],
-      ['training.html','graduation-cap','Training'],
-      ['skills.html','award','Skills'],
-      ['onboarding.html','clipboard-check','Onboarding'],
+      ['onboarding.html','clipboard-check','Onboarding & Training'],
       ['agreement-actions.html','file-signature','Agreement Actions']
     ]},
     {id:'sales',label:'Sales & CRM',icon:'chart-no-axes-combined',items:[

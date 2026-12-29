@@ -1,36 +1,44 @@
-(()=>{'use strict';
-const notice=document.getElementById('trainingNotice'),container=document.getElementById('trainingRecords'),search=document.getElementById('trainingSearch');
-const names=['Welcome to Steady Hands','Client Experience & Portal','Using the Outreach Platform','Commissions & Expectations'];
-let users=[],progress=[];
-const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','&quot;':'&quot;',"'":'&#39;'}[c]));
-function formatSeconds(s){s=Number(s)||0;return Math.floor(s/60)+'m '+(s%60)+'s';}
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id),D=window.TeamLearningData;
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const duration=s=>Number.isFinite(Number(s))&&s!=null?Math.floor(Number(s)/60)+'m '+Math.floor(Number(s)%60)+'s':'Not recorded';
+const state={users:[],records:[],ready:false,loading:false,selected:'',query:'',filter:'all'};
+const statuses={'not-started':'Not started',progress:'In progress',complete:'Complete'};
+const badge=s=>'<span class="ops-badge '+(s==='complete'?'good':s==='progress'?'blue':'')+'">'+statuses[s]+'</span>';
+const person=u=>'<span class="ops-person"><span class="ops-avatar">'+esc(D.name(u).slice(0,2).toUpperCase())+'</span><span><strong>'+esc(D.name(u))+'</strong><small>'+esc(u.email||'')+(D.inactive(u)?' · Disabled':'')+'</small></span></span>';
+const progress=u=>D.lessonProgress(state.records.filter(r=>String(r.user_id)===u.user_id));
+const bar=n=>'<div class="ops-training-bar" role="progressbar" aria-label="Lessons completed" aria-valuenow="'+n+'" aria-valuemin="0" aria-valuemax="'+D.lessons.length+'"><span style="width:'+n/D.lessons.length*100+'%"></span></div>';
+const metric=(label,value)=>'<div class="ops-metric"><span>'+label+'</span><strong>'+value+'</strong></div>';
 function render(){
- const q=search.value.trim().toLowerCase();
- const matches=users.filter(u=>[u.name,u.email,u.role].some(v=>String(v||'').toLowerCase().includes(q)));
- container.innerHTML=matches.map(u=>{
-  const rows=progress.filter(p=>p.user_id===u.id);
-  const done=rows.filter(p=>p.completed).length;
-  const watched=rows.reduce((n,p)=>n+(p.seconds_watched||0),0);
-  const latest=rows.reduce((t,p)=>p.updated_at&&(!t||p.updated_at>t)?p.updated_at:t,null);
-  return '<article class="admin-user-card" style="padding:18px;margin-bottom:12px;display:block"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div><strong>'+esc(u.name||u.email||'Team member')+'</strong><small style="display:block">'+esc(u.email||'')+' · '+esc(u.role||'')+'</small></div><b>'+done+'/4 · '+(done*25)+'%</b></div><div style="height:8px;border-radius:9px;background:#b9cfe4;margin:14px 0;overflow:hidden"><div style="height:100%;background:#2787e7;width:'+(done*25)+'%"></div></div><p style="margin:0 0 12px;font-size:12px">Playback tracked: '+formatSeconds(watched)+' · Last updated: '+(latest?new Date(latest).toLocaleString():'Not started')+'</p><button type="button" data-toggle="'+esc(u.id)+'" style="border:1px solid #b9cce0;background:transparent;color:inherit;border-radius:8px;padding:8px 12px">View lessons</button><div id="detail-'+esc(u.id)+'" hidden style="padding-top:12px">'+names.map((name,i)=>{const r=rows.find(x=>x.lesson_id===i);return '<div style="border-top:1px solid #a0b2c455;padding:10px 0"><strong>'+esc(name)+'</strong><small style="display:block">'+(r?.completed?'Completed':'Not complete')+' · Watched '+formatSeconds(r?.seconds_watched)+' · Position '+formatSeconds(r?.last_position_seconds)+(r?.duration_seconds?' / '+formatSeconds(r.duration_seconds):'')+'</small></div>';}).join('')+'</div></article>';
- }).join('')||'<div class="cc-empty">No team members found.</div>';
- container.querySelectorAll('[data-toggle]').forEach(b=>b.onclick=()=>{const detail=document.getElementById('detail-'+b.dataset.toggle);detail.hidden=!detail.hidden;});
- window.lucide?.createIcons();
+ if(!state.ready)return;
+ const entries=state.users.filter(u=>$('trainingAccount').value==='all'||D.inactive(u)===($('trainingAccount').value==='disabled')).map(u=>({u,p:progress(u)}));
+ $('trainingMetrics').innerHTML=metric('Sales associates',entries.length)+metric('Not started',entries.filter(x=>x.p.status==='not-started').length)+metric('In progress',entries.filter(x=>x.p.status==='progress').length)+metric('Training complete',entries.filter(x=>x.p.status==='complete').length);
+ const matches=entries.filter(({u,p})=>(state.filter==='all'||p.status===state.filter)&&[D.name(u),u.email].some(v=>String(v||'').toLowerCase().includes(state.query)));
+ const selected=entries.find(x=>x.u.user_id===state.selected);
+ $('trainingDirectory').hidden=!!selected;$('trainingDetail').hidden=!selected;
+ $('trainingRecords').innerHTML=matches.map(({u,p})=>'<tr><td>'+person(u)+'</td><td>'+badge(p.status)+'</td><td>'+p.completed+' / '+D.lessons.length+bar(p.completed)+'</td><td><button type="button" class="ops-btn" data-training-person="'+esc(u.user_id)+'">View lessons</button></td></tr>').join('')||'<tr><td colspan="4" class="ops-empty">No matching sales associates.</td></tr>';
+ $('trainingPeople').innerHTML=matches.map(({u,p})=>'<button class="ops-list-person" type="button" data-training-person="'+esc(u.user_id)+'" aria-pressed="'+(state.selected===u.user_id)+'">'+person(u)+'<span class="ops-badge">'+p.completed+'/'+D.lessons.length+'</span></button>').join('');
+ if(selected){const {u,p}=selected;$('trainingPerson').innerHTML=person(u)+badge(p.status);$('trainingLessons').innerHTML=p.rows.map(({name,record:r},i)=>'<article class="ops-lesson"><div><small class="ops-muted">Lesson '+(i+1)+'</small><h3>'+esc(name)+'</h3></div>'+badge(r?.completed===true?'complete':r?'progress':'not-started')+(r?'<div class="ops-lesson-meta"><span>Watched: '+esc(duration(r.seconds_watched))+'</span><span>Playback: '+esc(duration(r.last_position_seconds))+(r.duration_seconds!=null?' / '+esc(duration(r.duration_seconds)):'')+'</span>'+(r.updated_at?'<span>Updated: '+esc(new Date(r.updated_at).toLocaleString())+'</span>':'')+'</div>':'<small class="ops-muted">No playback record</small>')+'</article>').join('');}
 }
 async function load(){
- const client=window.steadyHandsCRMClient;if(!client)return;
- notice.textContent='Loading training records…';
+ if(state.loading||!window.steadyHandsAdminSession||!window.steadyHandsCRMClient)return;
+ state.loading=true;state.ready=false;$('trainingRefresh').disabled=true;$('trainingNotice').textContent='Loading training records…';$('trainingMetrics').innerHTML='';$('trainingRecords').innerHTML='';$('trainingLessons').innerHTML='';$('trainingPeople').innerHTML='';
  try{
-  const [staff,records]=await Promise.all([client.functions.invoke('admin-onboarding',{body:{action:'list'}}),client.from('training_progress').select('user_id,lesson_id,completed,seconds_watched,duration_seconds,last_position_seconds,updated_at').order('updated_at',{ascending:false})]);
-  if(staff.error)throw staff.error;if(staff.data?.error)throw Error(staff.data.error);
-  if(records.error)throw records.error;
-  users=(staff.data?.users||[]).map(u=>({...u,id:u.id||u.user_id}));
-  progress=records.data||[];
-  notice.textContent=users.length+' team members · '+progress.length+' lesson records';render();
- }catch(e){notice.textContent='Training records could not load: '+(e.message||e)+'. Verify the training_progress table, policies and admin-onboarding function.';container.innerHTML='';}
+  const client=window.steadyHandsCRMClient;state.users=await D.directory(client);
+  state.records=await D.forMembers(client,'training_progress','user_id,lesson_id,completed,seconds_watched,duration_seconds,last_position_seconds,updated_at','user_id',state.users.map(u=>u.user_id),q=>q,'user_id');
+  const requested=state.selected||new URLSearchParams(location.search).get('user');const target=state.users.find(u=>u.user_id===requested);
+  state.selected=target?requested:'';if(target&&D.inactive(target))$('trainingAccount').value='all';
+  state.ready=true;$('trainingNotice').textContent='Progress from recorded training lessons.';render();
+ }catch(e){$('trainingNotice').textContent='Training records unavailable: '+(e.message||e);$('trainingRecords').innerHTML='<tr><td colspan="4">No completion status assumed.</td></tr>';}
+ finally{state.loading=false;$('trainingRefresh').disabled=false;}
 }
-search.addEventListener('input',render);
-document.getElementById('trainingRefresh').addEventListener('click',load);
-if(window.steadyHandsAdminSession)load();
-else window.addEventListener('steadyhands:admin-ready',load,{once:true});
+$('trainingSearch').addEventListener('input',e=>{state.query=e.target.value.trim().toLowerCase();render();});
+$('trainingFilter').addEventListener('change',e=>{state.filter=e.target.value;render();});
+$('trainingAccount').addEventListener('change',()=>{state.selected='';render();});
+$('trainingRefresh').addEventListener('click',load);
+$('trainingBack').addEventListener('click',()=>{state.selected='';render();});
+$('trainingBoard').addEventListener('click',e=>{const b=e.target.closest('[data-training-person]');if(b&&state.ready){state.selected=b.dataset.trainingPerson;render();}});
+window.loadTeamTraining=()=>{if(!state.ready)load();};
+window.addEventListener('steadyhands:training-invalidated',()=>{state.ready=false;if(location.hash==='#training')load();});
 })();

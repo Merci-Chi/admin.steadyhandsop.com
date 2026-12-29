@@ -1,30 +1,32 @@
 <!doctype html>
 <html lang="en" data-admin-page="work-hours"><head>
-<script src="workspace-routes.js?v=20261228-client-ops-v1"></script>
+<script src="workspace-routes.js?v=20261228-team-learning-v1"></script>
 <script src="admin-entry.js?v=20261228-workspace-v1"></script>
 
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#102945"><title>Work Hours • Steady Hands Admin</title>
 
 
-<link rel="stylesheet" href="styles.css?v=20261228-client-ops-v1">
+<link rel="stylesheet" href="styles.css?v=20261228-team-learning-v1">
 <script src="https://unpkg.com/lucide@latest"></script><script src="theme.js?v=20261228-workspace-v1"></script>
 </head>
 <body class="page-admin-activity"><div class="app">
 <header class="topbar"><div class="topbar-row"><div><span class="admin-kicker">STEADY HANDS ADMIN</span><h1>Work Hours</h1></div></div></header>
-<main class="content work-hours-content">
-<section class="work-hours-card"><div class="work-hours-heading"><div><h2>Estimated Work Hours</h2><p class="work-hours-note">Based on recorded call timestamps; not a verified timesheet.</p></div><button id="hoursRefresh" type="button" class="work-hours-button">Refresh</button></div>
-<div class="work-hours-controls">
-<label>Sales associate<select id="hoursUser"><option value="">All associates</option></select></label>
-<label>Period<select id="hoursPeriod"><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option></select></label>
-<label>Idle gap threshold<select id="hoursGap"><option value="15">15 minutes</option><option value="30" selected>30 minutes</option><option value="60">60 minutes</option><option value="120">2 hours</option></select></label>
-</div><div class="work-hours-metrics" id="hoursMetrics" aria-live="polite"><p>Loading records…</p></div>
-</section>
-<section class="work-hours-card"><h2>Daily Breakdown</h2><p class="work-hours-note">Work span runs from the first call timestamp to the last estimated call end. Gaps longer than your threshold are excluded in full from the active estimate.</p>
-<div class="work-hours-table-wrap"><table class="work-hours-table"><thead><tr><th>Associate</th><th>Date</th><th>First call</th><th>Last call ends</th><th>Calls</th><th>Work span</th><th>Excluded gaps</th><th>Estimated active</th></tr></thead><tbody id="hoursRows"><tr><td colspan="8">Loading…</td></tr></tbody></table></div></section>
-<section class="work-hours-card"><h2>Important limitations</h2><p class="work-hours-note">Calls may be manually entered, and their saved date may not be their actual start time. Calls made outside this system, lead research, emails, meetings, breaks and other work are not captured. Long gaps are not proof that someone stopped working. Overnight calls are attributed to their starting day. Use this page for activity estimates only, not automatic payroll or disciplinary decisions. Review timestamps with associates before relying on them.</p></section>
+<main class="content ops-content team-learning">
+<div class="ops-panel ops-learning-controls">
+  <div class="ops-panel-head"><div><h2>Call-based work estimates</h2><p class="ops-muted">Activity recorded in Outreach, not a verified timesheet.</p></div><button class="ops-btn" id="hoursRefresh"><i data-lucide="refresh-cw"></i> Refresh</button></div>
+  <div class="ops-tools"><label>Period <select id="hoursPeriod"><option value="today">Today</option><option value="week" selected>This week</option><option value="month">This month</option><option value="custom">Custom dates</option></select></label><label id="hoursCustom" hidden>From <input id="hoursFrom" type="date"> to <input id="hoursTo" type="date"></label><label>Idle gap <select id="hoursGap"><option value="15">15 min</option><option value="30" selected>30 min</option><option value="60">60 min</option><option value="120">2 hours</option></select></label></div>
+</div>
+<div class="ops-metrics" id="hoursMetrics" aria-live="polite"></div>
+<p id="hoursNotice" role="status" class="ops-muted">Loading call records…</p>
+<div class="ops-panel"><div class="ops-tools"><label class="ops-search"><i data-lucide="search"></i><input type="search" id="hoursSearch" placeholder="Search associates…" aria-label="Search associates"></label><select id="hoursAccount" aria-label="Account status"><option value="active">Active associates</option><option value="all">All listed associates</option><option value="disabled">Disabled associates</option></select></div></div>
+<div id="hoursBoard">
+<section id="hoursDirectory" class="ops-panel"><header class="ops-panel-head"><h2>Sales associates</h2></header><div class="ops-table-scroll"><table class="ops-table"><thead><tr><th>Associate</th><th>Days with calls</th><th>Calls</th><th>Call time</th><th>Estimated active</th><th></th></tr></thead><tbody id="hoursAssociates"></tbody></table></div></section>
+<div id="hoursDetail" hidden><button class="ops-btn" id="hoursBack"><i data-lucide="arrow-left"></i> All associates</button><div class="ops-split"><section class="ops-panel"><header class="ops-panel-head"><h2>Associates</h2></header><div id="hoursDetailList" class="ops-list"></div></section><section class="ops-panel"><header id="hoursPerson" class="ops-panel-head"></header><header class="ops-panel-head"><h2>Daily breakdown</h2></header><div class="ops-table-scroll"><table class="ops-table"><thead><tr><th>Date</th><th>First call</th><th>Last call ends</th><th>Calls</th><th>Call time</th><th>Span</th><th>Excluded gaps</th><th>Est. active</th></tr></thead><tbody id="hoursRows"></tbody></table></div></section></div></div>
+</div>
+<details class="ops-panel ops-explanation"><summary>How work hours are estimated</summary><p>Span runs from the first saved call timestamp to the last estimated call end each day. Gaps longer than the selected threshold are excluded in full. Overlapping calls count once toward recorded call time. Manually entered calls may not reflect actual start times; emails, research, meetings, outside calls and breaks are not captured. Overnight calls belong to their starting day. Do not use these estimates for automatic payroll or disciplinary decisions.</p></details>
 </main><nav class="bottom-nav"></nav></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="auth-guard.js?v=20261228-workspace-v1"></script><script src="admin-shell.js?v=20261228-client-ops-v1"></script>
-<script src="work-hours.js?v=20261026-v1"></script>
+<script src="auth-guard.js?v=20261228-workspace-v1"></script><script src="admin-shell.js?v=20261228-team-learning-v1"></script>
+<script src="team-learning-data.js?v=20261228-team-learning-v1"></script><script src="work-hours.js?v=20261228-team-learning-v1"></script>
 </body></html>
