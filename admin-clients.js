@@ -275,7 +275,7 @@ function renderProfile(){
  $('#clientBack').onclick=()=>{state.selected=null;state.tab='overview';setAddress();render();};
  $('#clientEdit').onclick=()=>edit(c);
  $('#clientDelete').onclick=()=>passwordAction(c);
- $('#clientEmail').onclick=()=>{const email=contactOptions(c)[0];if(email)composeClients([c],email);};
+ const emailButton=$('#clientEmail');if(emailButton)emailButton.onclick=()=>{const email=contactOptions(c)[0];if(email)composeClients([c],email);};
  $('#clientCopy').onclick=async()=>{try{await navigator.clipboard.writeText([fullName(c),businessOf(c),...contactOptions(c),c.phone,...phonesFor(c).map(p=>p.phone),...new Set([c.site_url,...(state.clientExtras[c.id]?.websites||[]).map(w=>w.site_url)])].filter(Boolean).join('\n'));$('#clientProfileNotice').textContent='Copied.';}catch{$('#clientProfileNotice').textContent='Could not copy.';}};
  document.querySelectorAll('[data-select-client]').forEach(b=>b.onclick=()=>openClient(b.dataset.selectClient));
  document.querySelectorAll('[data-profile-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.profileTab;setAddress();renderProfile();loadProfileTab();});
