@@ -471,6 +471,25 @@
     window.addEventListener('pagehide',()=>saveScroll(el,kind));
     restoreScroll(el,kind);
   }
+  function renderCategoryTabs() {
+    if(!workspace)return;
+    const host=document.getElementById('workspaceCategoryTabs');
+    if(!host)return;
+    const session=window.steadyHandsAdminSession;
+    const group=groups.find(g=>g.id===activeGroup());
+    if(!group || group.id==='dashboard' || page==='activity.html' || session?.permission?.active!==true || String(session.permission.role).toUpperCase()!=='ADMIN'){
+      host.hidden=true;host.replaceChildren();return;
+    }
+    const selected=currentHref(),owner=session.user?.email?.toLowerCase()==='kiara@steadyhandsop.com';
+    const items=[[categoryHref(group.id),'layout-dashboard','Overview'],...group.items];
+    if(group.id==='settings'&&owner)items.push(['secrets.html','lock-keyhole','Secrets']);
+    host.innerHTML=items.map(([href,ic,label])=>'<a class="workspace-category-tab'+(href===selected?' is-current':'')+'" href="'+href+'"'+(href===selected?' aria-current="page"':'')+'><i data-lucide="'+ic+'" aria-hidden="true"></i><span>'+label+'</span></a>').join('');
+    host.hidden=false;
+    window.lucide?.createIcons();
+    const current=host.querySelector('[aria-current="page"]');
+    if(current&&current.offsetLeft+current.offsetWidth>host.scrollLeft+host.clientWidth)host.scrollLeft=current.offsetLeft;
+    else if(current&&current.offsetLeft<host.scrollLeft)host.scrollLeft=current.offsetLeft;
+  }
   function updateActiveLinks() {
     document.querySelectorAll('.admin-side-link').forEach(link => {
       const active=link.getAttribute('href')===currentHref();
@@ -488,6 +507,7 @@
     navState.lastHref=currentHref();
     writeNavState();
     desktopRail?.refresh();
+    renderCategoryTabs();
   }
   window.addEventListener('hashchange', updateActiveLinks);
   if(workspace)window.addEventListener('steadyhands:route-changed',()=>{
@@ -526,6 +546,7 @@
     }
     window.lucide?.createIcons();
     desktopRail?.position();
+    renderCategoryTabs();
     // Owner-only link may extend the scroll height after auth resolves.
     if(owner && !interacted.desktop) {
       navState.desktop=initialScroll.desktop;

@@ -96,7 +96,7 @@
   window.steadyHandsWorkspace=api;
   address('replace');
   document.addEventListener('click',event=>{
-    const anchor=event.target.closest?.('a.admin-side-link[href],a.nav-item[href]');
+    const anchor=event.target.closest?.('a.admin-side-link[href],a.nav-item[href],a.workspace-category-tab[href]');
     if(!routes.clickable(event,anchor))return;
     const next=routes.normalize(anchor.href);
     if(!next)return;

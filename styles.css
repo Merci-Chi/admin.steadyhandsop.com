@@ -7484,3 +7484,56 @@ html[data-theme=dark] :is(.sh-hub-badge.tone-neutral,.sh-hub-count,.sh-hub-day,.
 /* A status line should take up space only when it contains feedback.
    Applies only to the unified admin pages, not the Performance workspace. */
 body.sh-unified-design:not(.page-admin-workspace) :is(.ops-notice,.ops-muted,.task-notice,.sc-help):empty{display:none}
+
+/* Compact workspaces: a single persistent category tab strip and full-width work queue.
+   Scope shell changes to the tab strip being visible; Performance retains its previous layout. */
+.page-admin-workspace .workspace-pane:has(.workspace-category-tabs:not([hidden])){display:flex;flex-direction:column}
+.page-admin-workspace .workspace-pane:has(.workspace-category-tabs:not([hidden]))>.workspace-frame-slot{flex:1;min-height:0;height:auto}
+.workspace-category-tabs[hidden]{display:none!important}
+.workspace-category-tabs{display:flex;align-items:center;gap:3px;flex:0 0 auto;min-width:0;width:100%;overflow-x:auto;overflow-y:hidden;padding:4px 14px 0;background:var(--card,#fff);border-bottom:1px solid var(--line,#dce4ee);scrollbar-width:thin;position:relative}
+.workspace-category-tab{flex:none;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;padding:9px 11px 10px;border-bottom:3px solid transparent;color:var(--muted,#62758d);font-size:12px;font-weight:650;text-decoration:none}
+.workspace-category-tab svg{width:16px;height:16px;flex:none}
+.workspace-category-tab:hover,.workspace-category-tab.is-current{color:#1765b3;background:color-mix(in srgb,var(--card,#fff) 90%,#a6cefc)}
+.workspace-category-tab.is-current{border-bottom-color:#1765b3;font-weight:750}
+html[data-theme=dark] .workspace-category-tab.is-current{color:#a6cefc;border-color:#8ec5ff}
+.page-admin-category .sh-work{gap:10px;padding:10px 16px 16px}
+.page-admin-category .sh-work-header-tools[hidden],.page-admin-category .sh-work-header-tools [hidden]{display:none!important}
+.page-admin-category .sh-work-header-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.sh-work-header-tools .sh-hub-date select,.sh-work-header-tools .sh-hub-date input{min-height:34px}
+.sh-work-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));border:1px solid var(--line,#dce4ee);border-radius:10px;background:var(--card,#fff);min-width:0;overflow:hidden}
+.sh-work-summary:empty{display:none}
+.sh-work-metric{display:flex;align-items:center;gap:10px;padding:13px 14px;min-width:0;text-decoration:none;color:var(--text,#17263b)}
+.sh-work-metric:not(:last-child){border-right:1px solid var(--line,#dce4ee)}
+a.sh-work-metric:hover{background:color-mix(in srgb,var(--card,#fff) 92%,#a6cefc)}
+.sh-work-metric>svg:first-child{width:34px;height:34px;flex:none;padding:7px;border-radius:8px;background:#e6f0fc;color:#2168b4}
+.sh-work-metric>svg:last-child{width:14px;height:14px;flex:none;margin-left:auto;color:var(--muted,#62758d)}
+.sh-work-metric>div{min-width:0;display:grid;gap:4px}
+.sh-work-metric span{font-size:11px;font-weight:600;color:var(--muted,#62758d);line-height:1.2}
+.sh-work-metric strong{font-size:clamp(16px,1.6vw,24px);line-height:1.15;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.sh-work-metric strong.sh-work-unavailable{font-size:13px;color:var(--muted,#62758d)}
+.sh-work .sh-hub-panel-head{min-height:42px;padding:9px 12px}
+.sh-work-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--line,#dce4ee)}
+.sh-work-filters select,.sh-work-pagination select,.sh-work-filters input,.sh-work-header-tools select{font:inherit;font-size:12px;border:1px solid var(--line,#dce4ee);background:var(--card,#fff);color:var(--text,#17263b);border-radius:7px;min-height:32px;padding:5px 8px;max-width:100%}
+.sh-work-search{display:flex;align-items:center;gap:6px;flex:1;min-width:160px;border:1px solid var(--line,#dce4ee);border-radius:7px;background:var(--card,#fff);padding-left:8px}
+.sh-work-search svg{width:15px;height:15px;color:var(--muted,#62758d);flex:none}
+.sh-work-search input{width:100%;border:0;min-width:0}
+.sh-work-queue th,.sh-work-queue td{padding:8px 12px}
+.sh-work-queue td:first-child{width:37%;min-width:180px}
+.sh-work-queue td:nth-child(4){white-space:nowrap}
+.sh-work-record{display:flex;align-items:center;gap:7px;padding:0;border:0;background:none;color:var(--text,#17263b);text-align:left;font:inherit;font-weight:650;cursor:pointer}
+.sh-work-record:hover{text-decoration:underline}
+.sh-work-urgent svg{width:15px;height:15px;color:#bc303c}
+.sh-work-selected td{background:color-mix(in srgb,var(--card,#fff) 88%,#a6cefc)}
+.sh-work-detail{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid var(--line,#dce4ee);background:color-mix(in srgb,var(--card,#fff) 93%,#a6cefc);font-size:13px}
+.sh-work-detail small{display:block;color:var(--muted,#62758d);overflow-wrap:anywhere}
+.sh-work-detail small:empty{display:none}
+.sh-work-detail-actions,.sh-work-pagination>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.sh-work-pagination{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:7px 12px;border-top:1px solid var(--line,#dce4ee);font-size:12px;color:var(--muted,#62758d)}
+.sh-work-pagination label{display:flex;align-items:center;gap:4px}
+.sh-work-pagination .ops-btn{padding:5px 9px;min-height:30px;font-size:12px}
+.sh-work-agenda li{min-height:44px;padding:6px 12px}
+.sh-work-agenda .sh-hub-day{width:34px;height:34px;border-radius:7px}
+.sh-work-agenda-date{font-size:12px;color:var(--muted,#62758d)}
+.sh-work-local-tabs{display:flex;gap:12px;flex-wrap:wrap;padding:8px 10px;background:var(--card,#fff);border:1px solid var(--line,#dce4ee);border-radius:8px}
+html[data-theme=dark] .sh-work-metric>svg:first-child{background:#253c56;color:#a6cefc}
+@media(max-width:650px){.workspace-category-tabs{padding:3px 6px 0}.workspace-category-tab{padding:7px 8px 8px}.page-admin-category .sh-work{padding:8px;gap:8px}.sh-work-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.sh-work-metric{padding:9px 8px;gap:6px;border-bottom:1px solid var(--line,#dce4ee)}.sh-work-metric>svg:first-child{width:30px;height:30px}.sh-work-metric>svg:last-child{display:none}.sh-work-detail{align-items:flex-start;flex-direction:column}.sh-work-search{flex-basis:100%}.sh-work-agenda-date{max-width:100px;text-align:right}}

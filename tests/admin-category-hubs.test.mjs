@@ -70,3 +70,25 @@ test('analytics counts unknown sources accurately, and trends cover date range w
  const bins=H.trendBins('2026-01-01','2026-12-31');
  assert.equal(bins[0].start,'2026-01-01');assert.equal(bins.at(-1).end,'2026-12-31');assert.ok(bins.length<=7);
 });
+test('compact queue retains every active source item and paginates after filtering',async()=>{
+ const H=load(),records=Array.from({length:62},(_,i)=>({id:String(i+1),company_name:'Verified '+(i+1),status:'new',created_at:'2026-12-29T00:00:00Z'}));
+ const c={from(){return {select(){return this},is(){return this},in(){return this},order(){return this},range(){return Promise.resolve({data:records})}}}};
+ const a=await H.attention({c,now:new Date('2026-12-30'),actor:'admin'},['requests.html']);
+ assert.equal(a.count,124);assert.equal(a.rows.length,124);assert.equal(new Set(a.rows.map(r=>r.key)).size,124);
+ const opts={search:'Verified 62',source:'all',status:'all',sort:'priority',period:'all'};
+ assert.equal(H.filteredQueue(a.rows,opts,new Date('2026-12-30')).length,2);
+ assert.equal(H.filteredQueue(a.rows,{...opts,period:'today'},new Date('2026-12-30T18:00:00Z')).length,0);
+});
+test('recorded payment totals do not mix currencies or invent unknown amounts',()=>{
+ const H=load();assert.equal(H.amountTotal([],'amount'),'No records');
+ assert.ok(H.amountTotal([{currency:'USD',amount:123},{currency:'USD',amount:77},{currency:'EUR',amount:100}],'amount').includes('$2.00'));
+ assert.throws(()=>H.amountTotal([{currency:'USD',amount:null}],'amount'),/Invalid amount/);
+ for(const id of Object.keys(H.groups))assert.ok(H.overviewMetrics[id].length>=2);
+});
+test('compact workspaces expose one queue and persistent tabs while excluding Performance from shell changes',()=>{
+ const h=read('index.html'),c=read('category.html'),shell=read('admin-shell.js'),workspace=read('workspace.html');
+ for(const html of [h,c]){assert.ok(html.includes('id="shHubQueue"'));assert.ok(html.includes('id="shHubSummary"'));assert.ok(!html.includes('id="shHubPanels"'));assert.ok(html.includes('id="shHubSearch"'))}
+ assert.ok(workspace.includes('id="workspaceCategoryTabs"'));
+ assert.match(shell,/page==='activity.html'.*session\?\.permission/);
+ assert.match(read('workspace-router.js'),/a\.workspace-category-tab\[href\]/);
+});

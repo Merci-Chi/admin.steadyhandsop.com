@@ -15,26 +15,40 @@
   <link rel="apple-touch-icon" sizes="192x192" href="images/icon-192.png" />
   <title>Dashboard • Steady Hands Admin</title>
   
-  <link rel="stylesheet" href="styles.css?v=20261230-visual-hubs-v2">
+  <link rel="stylesheet" href="styles.css?v=20261230-compact-workspace-v1">
 <script src="https://unpkg.com/lucide@latest"></script>
   <script src="theme.js?v=20261228-workspace-v1"></script>
 </head>
 <body class="page-admin-category">
 <div class="app">
-  <header class="topbar"><div class="topbar-row"><h1 id="shHubTitle">Dashboard</h1><div id="shHubTools" class="ops-tools" hidden><div id="shHubShortcuts" class="sh-hub-shortcuts"></div><button id="shHubRefresh" class="ops-btn" type="button"><i data-lucide="refresh-cw"></i> Refresh</button></div></div></header>
-  <main class="content sh-hub" id="shHub">
-    <section id="shHubAnalytics" class="sh-hub-panel sh-hub-analytics" hidden>
-      <header class="sh-hub-panel-head"><h2><i data-lucide="chart-no-axes-combined"></i> Analytics</h2>
-        <div class="sh-hub-analytics-tools"><div id="shHubDateTools" class="sh-hub-date"><select id="shHubPeriod" aria-label="Analytics period"></select><div id="shHubCustom" hidden><label>From <input id="shHubFrom" type="date"></label><label>To <input id="shHubTo" type="date"></label><button id="shHubApply" class="ops-btn" type="button">Apply</button></div></div><a href="company-analytics.html" class="sh-hub-link" aria-label="Open Analytics">View all <i data-lucide="arrow-up-right"></i></a></div>
-      </header><div id="shHubAnalyticsBody" aria-live="polite"></div>
+  <header class="topbar"><div class="topbar-row"><h1 id="shHubTitle">Dashboard</h1><div id="shHubTools" class="ops-tools sh-work-header-tools" hidden>
+    <a id="shHubAnalyticsLink" class="ops-btn" href="company-analytics.html" hidden><i data-lucide="chart-no-axes-combined"></i> Analytics</a>
+    <div id="shHubDateTools" class="sh-hub-date" hidden><select id="shHubPeriod" aria-label="Summary period"></select><div id="shHubCustom" hidden><label>From <input id="shHubFrom" type="date" required></label><label>To <input id="shHubTo" type="date" required></label><button id="shHubApply" class="ops-btn" type="button">Apply</button></div></div>
+    <button id="shHubRefresh" class="ops-btn" type="button"><i data-lucide="refresh-cw"></i> Refresh</button></div></div></header>
+  <main class="content sh-hub sh-work" id="shHub">
+    <nav id="shHubLocalTabs" class="sh-work-local-tabs" aria-label="Category pages" hidden></nav>
+    <section id="shHubSummary" class="sh-work-summary" aria-label="Summary" aria-live="polite"></section>
+    <section id="shHubQueue" class="sh-hub-panel" hidden>
+      <header class="sh-hub-panel-head"><h2><i data-lucide="list-todo"></i> <span id="shHubQueueLabel">Needs attention</span> <span class="sh-hub-count" id="shHubQueueCount" hidden></span></h2><a id="shHubActionCenter" href="action-center.html" class="sh-hub-link" hidden>Action Center <i data-lucide="arrow-up-right"></i></a></header>
+      <div id="shHubQueueTools" class="sh-work-filters" hidden>
+        <label class="sh-work-search"><i data-lucide="search"></i><input id="shHubSearch" type="search" aria-label="Search attention records" placeholder="Search records"></label>
+        <select id="shHubSource" aria-label="Source"><option value="all">All sources</option></select>
+        <select id="shHubStatus" aria-label="Status"><option value="all">All statuses</option></select>
+        <select id="shHubQueuePeriod" aria-label="Record date filter"></select>
+        <select id="shHubSort" aria-label="Sort"><option value="priority">Priority</option><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="name">Name</option></select>
+        <div id="shHubQueueCustom" class="sh-hub-date" hidden><label>From <input id="shHubQueueFrom" type="date"></label><label>To <input id="shHubQueueTo" type="date"></label><button class="ops-btn" id="shHubQueueApply" type="button">Apply</button></div>
+      </div><div id="shHubQueueBody" aria-live="polite"></div>
     </section>
-    <div id="shHubPanels" class="sh-hub-panels" aria-live="polite"><p class="sh-hub-message">Loading dashboard…</p></div>
+    <section id="shHubAgenda" class="sh-hub-panel" hidden>
+      <header class="sh-hub-panel-head"><h2><i data-lucide="calendar-days"></i> Next 7 days <span class="sh-hub-count" id="shHubAgendaCount" hidden></span></h2><a href="company-calendar.html" class="sh-hub-link">Company Calendar <i data-lucide="arrow-up-right"></i></a></header>
+      <div id="shHubAgendaBody" aria-live="polite"></div>
+    </section>
   </main>
   <nav class="bottom-nav"></nav>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="auth-guard.js?v=20261229-support-workspace-v8"></script>
-<script src="admin-shell.js?v=20261230-category-hubs-v1"></script>
+<script src="admin-shell.js?v=20261230-compact-workspace-v1"></script>
 <script src="admin-alerts.js?v=20261230-category-hubs-v1" id="adminAlertScript"></script>
 <script src="admin-action-center.js?v=20261230-category-hubs-v1"></script>
 <script src="admin-ops-workspace.js?v=20261230-category-hubs-v1"></script>
@@ -43,6 +57,6 @@
 <script src="admin-phone-format.js?v=20261230-category-hubs-v1"></script>
 <script src="team-learning-data.js?v=20261230-category-hubs-v1"></script>
 <script src="communications-presets.js?v=20261230-category-hubs-v1"></script>
-<script src="admin-category-hubs.js?v=20261230-visual-hubs-v2"></script>
+<script src="admin-category-hubs.js?v=20261230-compact-workspace-v1"></script>
 </body>
 </html>

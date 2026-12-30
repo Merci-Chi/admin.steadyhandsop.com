@@ -57,15 +57,22 @@ async function attention(ctx,pages=null){
  const jobs=[];for(const [page,defs] of Object.entries({...A.sources,'bookings.html':[A.bookingSource]}))if(!pages||pages.includes(page))for(const def of defs)jobs.push(A.readSourceRows(ctx.c,def,now,ctx.actor).then(rs=>rs.map(r=>AC.sourceRecord(page,def.table,r,now,A))));
  for(const page of A.emailPages)if(!pages||pages.includes(page))jobs.push(AC.loadEmail(ctx.c,page,ctx.actor));
  if(!pages||pages.includes('finance-payments.html'))jobs.push((async()=>{
-  const [p,reviews]=await Promise.all([all(ctx.c,'payments','id,status,customerid,crmid,squareid,amount,currency,created',q=>q),all(ctx.c,'admin_action_payment_reviews','payment_id,restored_at',q=>q.is('restored_at',null),'payment_id')]);
-  return AC.paymentRecords(p,reviews,[],[],[],false).filter(r=>r.group==='review')
+  const [p,reviews]=await Promise.all([all(ctx.c,'payments','id,status,customerid,crmid,squareid,amount,currency,created',q=>q.in('status',['FAILED','DECLINED'])),all(ctx.c,'admin_action_payment_reviews','payment_id,restored_at',q=>q.is('restored_at',null),'payment_id')]);
+  const pending=AC.paymentRecords(p,reviews,[],[],[],false).filter(r=>r.group==='review');
+  if(!pending.length)return pending;
+  try {
+   const [clients,links,explicit,squares]=await Promise.all([clientList(ctx),all(ctx.c,'admin_client_links','client_id,source,external_id',q=>q,'external_id'),all(ctx.c,'admin_client_record_links','client_id,record_type,record_id',q=>q.eq('record_type','payments'),'record_id'),all(ctx.c,'square','id,userid,customerid,crmid,name,company,email')]);
+   const index=root.SHFinancePaymentsCore.relationshipIndex([...links,...explicit.map(r=>({client_id:r.client_id,source:'record:payments',external_id:r.record_id}))],clients);
+   const byId=new Map(squares.map(r=>[String(r.id),r])),source=new Map(p.map(r=>[String(r.id),r]));
+   return pending.map(r=>{const x=source.get(r.id),sq=byId.get(String(x.squareid));const rel=index.resolve([['record:payments',x.id],['square_customer',x.customerid],['crm',x.crmid],['square_record',x.squareid],['square_customer',sq?.customerid],['crm',sq?.crmid],['auth_user',sq?.userid]]);const conflict=rel.link==='conflict'||(x.customerid&&sq?.customerid&&x.customerid!==sq.customerid);const client=conflict?null:rel.client;return {...r,clientId:client?.id,subtitle:client?name(client):conflict?'Conflicting client links':sq?.name||sq?.company||sq?.email||'Unlinked payment'}})
+  }catch{return pending}
  })());
  const results=await Promise.allSettled(jobs),records=[...new Map(results.flatMap(x=>x.status==='fulfilled'?x.value:[]).filter(Boolean).map(r=>[r.key,r])).values()].sort((a,b)=>(a.priority==='high'?0:1)-(b.priority==='high'?0:1)||byDate({when:a.date},{when:b.date}));
  const partial=results.some(r=>r.status==='rejected');
- return {rows:records.slice(0,LIMIT).map(r=>({...row([r.title,r.sourceLabel,r.status],r.route,r.clientId),subtitle:distinct(r.title,r.subtitle),priority:r.priority,when:r.date})),count:partial?null:records.length,partial};
+ return {rows:records.map(r=>({...row([r.title,r.sourceLabel,r.status],r.route,r.clientId),key:r.key,source:r.source,reference:r.reference,subtitle:distinct(r.title,r.subtitle),priority:r.priority,when:r.date,amount:r.amount,currency:r.currency})),count:partial?null:records.length,partial};
 }
-async function calendar(ctx){
- const now=ctx.now,day=root.SHAdminAlertsCore.dayInPacific(now),until=root.SHOperationsCore.shift(day,30),end=midnight(root.SHOperationsCore.shift(until,1)).toISOString();
+async function calendar(ctx,days=7){
+ const now=ctx.now,day=root.SHAdminAlertsCore.dayInPacific(now),until=root.SHOperationsCore.shift(day,days-1),end=midnight(root.SHOperationsCore.shift(until,1)).toISOString();
  const tasks=all(ctx.c,'outreach_tasks','id,title,due_at,status,priority,assigned_to',q=>active(q).gte('due_at',now.toISOString()).lte('due_at',end));
  const bookings=all(ctx.c,'sh_consultation_bookings','id,start_at,end_at,business_name,customer_name,status',q=>q.gte('start_at',now.toISOString()).lte('start_at',end));
  const websites=all(ctx.c,'admin_client_websites','id,company_name,domain_name,domain_expires_on,hosting_renews_on,ssl_expires_on',q=>active(q).or('domain_expires_on.gte.'+day+',hosting_renews_on.gte.'+day+',ssl_expires_on.gte.'+day));
@@ -79,9 +86,9 @@ async function calendar(ctx){
  results.forEach((r,i)=>{raw[keys[i]]=r.status==='fulfilled'?r.value:[]});
  if(results[7].status==='rejected')raw.pipeline=[];
  const events=root.SHOperationsCore.build('company-calendar',raw,now.toISOString()).filter(r=>{const d=root.SHOperationsCore.keyDate(r.when);return d>=day&&d<=until});
- for(const c of raw.birthdays){const b=root.SHAdminAlertsCore.birthdayOccurrence(c.birthday,now);if(b&&b.days<=30)events.push({title:name(c),source:'Birthday',when:b.date,path:path('clients.html','client',c.id)})}
+ for(const c of raw.birthdays){const b=root.SHAdminAlertsCore.birthdayOccurrence(c.birthday,now);if(b&&b.days<days)events.push({title:name(c),source:'Birthday',when:b.date,path:path('clients.html','client',c.id)})}
  events.sort((a,b)=>String(a.when).localeCompare(String(b.when)));
- return {count:results.some(r=>r.status==='rejected')?null:events.length,partial:results.some(r=>r.status==='rejected'),rows:events.slice(0,LIMIT).map(r=>({...row([r.title,r.source,date(r.when)],r.path),when:r.when}))};
+ return {count:results.some(r=>r.status==='rejected')?null:events.length,partial:results.some(r=>r.status==='rejected'),rows:events.map(r=>({...row([r.title,r.source,date(r.when)],r.path),when:r.when}))};
 }
 async function payments(ctx){
  const res=await read(ctx.c,'payments','id,customerid,crmid,squareid,status,amount,currency,created,paid',{order:'created'});
@@ -245,30 +252,131 @@ function analyticsMarkup(r){
  }).join('')+'</div></div>':'';
  return notice('analytics',r)+tiles+chart;
 }
-root.SHCategoryHubsCore={read,all,groups,panels,complete,attention,calendar,analytics,midnight,trendBins,identity,statusTone,tableMarkup,panelMarkup,analyticsMarkup};
+
+const metric=(label,icon,href,load)=>({label,icon,href,load});
+async function count(ctx,table,filter=q=>q,field='id'){
+ const r=await filter(ctx.c.from(table).select(field,{count:'exact',head:true}));if(r.error||!Number.isSafeInteger(r.count))throw Error('Count unavailable');return r.count
+}
+function dateFilter(ctx,key){const days=root.SHOperationsCore.period(ctx.period,root.SHAdminAlertsCore.dayInPacific(ctx.now),ctx.from,ctx.to);if(!days)throw Error('Invalid date range');return q=>{if(days[0])q=q.gte(key,midnight(days[0]).toISOString());if(days[1])q=q.lt(key,midnight(root.SHOperationsCore.shift(days[1],1)).toISOString());return q}}
+function amountTotal(rows,key){const amounts=new Map();for(const r of rows){if(!/^[A-Z]{3}$/i.test(r.currency||'')||r[key]==null||!Number.isSafeInteger(Number(r[key])))throw Error('Invalid amount');const c=r.currency.toUpperCase(),v=(amounts.get(c)||0)+Number(r[key]);if(!Number.isSafeInteger(v))throw Error('Amount exceeds safe range');amounts.set(c,v)}return amounts.size?[...amounts].sort().map(([c,v])=>money(v,c)).join(' · '):'No records'}
+const squareReceipts=ctx=>all(ctx.c,'payments','id,amount,currency',q=>dateFilter(ctx,'paid')(q.eq('status','COMPLETED'))).then(r=>amountTotal(r,'amount'));
+const overviewMetrics={
+ dashboard:[
+  metric('Completed Square receipts','receipt','finance-payments.html',squareReceipts),
+  metric('New clients','user-round-plus','clients.html',ctx=>count(ctx,'admin_client_records',q=>dateFilter(ctx,'created_at')(active(q)))),
+  metric('Recorded deals','handshake','deals.html',async ctx=>{const range=root.SHOperationsCore.period(ctx.period,root.SHAdminAlertsCore.dayInPacific(ctx.now),ctx.from,ctx.to);if(!range)throw Error('Invalid date range');return (await deals(ctx,'deal')).filter(r=>{const day=root.SHOperationsCore.keyDate(r.created_at);return (!range[0]||day>=range[0])&&(!range[1]||day<=range[1])}).length}),
+  metric('Tracked websites · current','globe','client-websites.html',ctx=>count(ctx,'admin_client_websites',active))
+ ],
+ requests:[
+  metric('Client & website requests','inbox','requests.html',async ctx=>(await Promise.all(['website_requests','portal_service_requests'].map(t=>count(ctx,t,active)))).reduce((a,b)=>a+b,0)),
+  metric('Developer requests','code','developer-requests.html',ctx=>count(ctx,'preview_developer_requests',active)),
+  metric('Support tickets','life-buoy','support-tickets.html',ctx=>count(ctx,'sh_email_support_tickets',active))
+ ],
+ team:[
+  metric('Active sales associates','users','admin.html',async ctx=>(await team(ctx)).filter(r=>!root.TeamLearningData.inactive(r)).length),
+  metric('Inactive sales associates','user-round-x','admin.html',async ctx=>(await team(ctx)).filter(root.TeamLearningData.inactive).length),
+  metric('Awaiting signatures','file-signature','agreement-actions.html',async ctx=>{const r=await ctx.c.rpc('sh_admin_agreement_actions');if(r.error||!Array.isArray(r.data?.actions))throw Error('Agreements unavailable');return root.SHActionCenterCore.waitingRecords(r.data.actions).length})
+ ],
+ sales:[
+  metric('CRM leads','contact-round','leads.html',ctx=>count(ctx,'crm',unarchived)),
+  metric('Recorded deals','handshake','deals.html',async ctx=>(await deals(ctx,'deal')).length),
+  metric('Active phone numbers','phone','phones.html',ctx=>count(ctx,'callcenter_phone_numbers',q=>q.eq('active',true)))
+ ],
+ clients:[
+  metric('Client profiles','briefcase-business','clients.html',ctx=>count(ctx,'admin_client_records',active)),
+  metric('Tracked websites','globe','client-websites.html',ctx=>count(ctx,'admin_client_websites',active)),
+  metric('Unlinked customers','link-2-off','client-directory.html',async ctx=>(await directory(ctx,'unlinked')).count)
+ ],
+ communications:[
+  metric('Enabled automations','zap','email-automations.html',async ctx=>{const d=await mail(ctx,false,true);if(!Array.isArray(d.rules))throw Error('Rules unavailable');return d.rules.filter(r=>r.enabled===true).length}),
+  metric('Newsletter jobs','newspaper','newsletters.html',async ctx=>{const d=await mail(ctx,true,false);return Number.isSafeInteger(d.total)?d.total:null}),
+  metric('Policy documents','shield-check','terms-policies.html',ctx=>count(ctx,'sh_policy_documents',q=>q.eq('archived',false)))
+ ],
+ finance:[
+  metric('Completed Square receipts','receipt','finance-payments.html',squareReceipts),
+  metric('Manual payments','wallet','finance-overview.html',ctx=>all(ctx.c,'portal_manual_payments','id,amount,currency').then(r=>amountTotal(r,'amount'))),
+  metric('Recorded expenses','banknote','finance-expenses.html',ctx=>all(ctx.c,'admin_expenses','id,amount_cents,currency',active).then(r=>amountTotal(r,'amount_cents')))
+ ],
+ development:[
+  metric('Development requests','code-2','develop.html',ctx=>count(ctx,'development_requests')),
+  metric('Unexpired preview invites','link-2','preview-access.html',ctx=>count(ctx,'portal_preview_invites',q=>q.is('revoked_at',null).gt('expires_at',ctx.now.toISOString())))
+ ],
+ settings:[
+  metric('Database access','database','system.html',async ctx=>(await panels.system.load(ctx)).rows[0].cells[1]),
+  metric('Provider links','plug','integrations.html',ctx=>count(ctx,'admin_provider_links',q=>q,'provider')),
+  metric('Recorded mailboxes','mail','merchant-integrations.html#email-integrations',async ctx=>{const d=await mail(ctx);if(!Array.isArray(d.mailboxes))throw Error('Mailboxes unavailable');return d.mailboxes.length})
+ ]
+};
+async function systemActivity(ctx){
+ const start=midnight(root.SHOperationsCore.shift(root.SHAdminAlertsCore.dayInPacific(ctx.now),-6)).toISOString();
+ const defs=[['callcenter_login_activity','id,email,provider,signed_in_at','signed_in_at','login-activity.html','Login activity',r=>['Sign-in',r.email,pretty(r.provider)]],['callcenter_admin_audit_log','id,actor_email,action,table_name,created_at','created_at','audit.html','Audit log',r=>[pretty(r.action),r.actor_email,pretty(r.table_name)]]];
+ const results=await Promise.allSettled(defs.map(async ([table,fields,key,href,label,map])=>(await all(ctx.c,table,fields,q=>q.gte(key,start))).map(r=>{const [title,subtitle,status]=map(r);return {...row([title,label,status],href),key:table+':'+r.id,source:href,reference:r.id,subtitle,when:r[key]}})));
+ const rows=results.flatMap(r=>r.status==='fulfilled'?r.value:[]).sort(byDate),partial=results.some(r=>r.status==='rejected');return {rows,count:partial?null:rows.length,partial}
+}
+async function metrics(ctx,id){const definitions=overviewMetrics[id]||[];return Promise.all(definitions.map(async m=>{try{return {...m,value:await m.load(ctx)}}catch{return {...m,value:null}}}))}
+function filteredQueue(rows,f,now){const query=f.search.trim().toLowerCase(),ranks={high:0,normal:1,low:2};const days=root.SHOperationsCore.period(f.period||'all',root.SHAdminAlertsCore.dayInPacific(now),f.from,f.to);if(!days)return [];return rows.filter(r=>{const d=root.SHOperationsCore.keyDate(r.when);return (f.source==='all'||r.source===f.source)&&(f.status==='all'||r.cells[2]===f.status)&&(!days[0]||d>=days[0])&&(!days[1]||d<=days[1])&&(!query||[...r.cells,r.subtitle,r.reference].some(v=>String(v||'').toLowerCase().includes(query)))}).sort((a,b)=>f.sort==='oldest'?String(a.when||'').localeCompare(String(b.when||'')):f.sort==='name'?String(a.cells[0]).localeCompare(String(b.cells[0])):f.sort==='newest'?byDate(a,b):(ranks[a.priority]??1)-(ranks[b.priority]??1)||byDate(a,b))}
+root.SHCategoryHubsCore={read,all,groups,panels,complete,attention,calendar,analytics,midnight,trendBins,identity,statusTone,tableMarkup,panelMarkup,analyticsMarkup,metrics,overviewMetrics,amountTotal,filteredQueue,systemActivity};
 if(!root.document||!root.document.getElementById('shHub'))return;
 const doc=root.document,$=id=>doc.getElementById(id);
 const id=doc.documentElement.dataset.adminPage==='index'?'dashboard':new URLSearchParams(location.search).get('group');
 const group=groups[id];if(!group){$('shHub').textContent='Category unavailable.';return}
 $('shHubTitle').textContent=group.label;document.title=group.label+' • Steady Hands Admin';
-let actor='',timer,keys=[],results=new Map(),tokens=new Map(),lastRefresh=0;
+let actor='',timer,lastRefresh=0,version=0,metricVersion=0,queue=null,selection=null,page=0,now=new Date();
+const f={search:'',source:'all',status:'all',sort:'priority',size:25,period:'all',from:'',to:''};
 const activeSession=()=>root.steadyHandsAdminSession?.permission?.active===true&&String(root.steadyHandsAdminSession.permission.role).toUpperCase()==='ADMIN'&&root.steadyHandsAdminSession.user.id===actor;
-function render(key){if(!activeSession())return;
- if(key==='analytics')$('shHubAnalyticsBody').innerHTML=analyticsMarkup(results.get(key));
- else {const host=doc.querySelector('[data-hub-panel="'+key+'"]');if(host)host.innerHTML=panelMarkup(key,results.get(key))}
- root.lucide?.createIcons();
+const refreshIcons=()=>root.lucide?.createIcons();
+const ctx=()=>({actor,c:root.steadyHandsCRMClient,now,cache:new Map(),period:id==='dashboard'?$('shHubPeriod').value:'all',from:$('shHubFrom').value,to:$('shHubTo').value});
+const link=(label,href,ic='arrow-up-right')=>'<a class="sh-hub-link" href="'+esc(href)+'">'+esc(label)+icon(ic)+'</a>';
+const retry=()=>'<button class="ops-btn" type="button" data-refresh>Retry</button>';
+function noticeLine(t,warn=false){return '<p class="sh-hub-message'+(warn?' sh-hub-warning':'')+'">'+icon(warn?'alert-circle':'check-circle-2')+esc(t)+(warn?retry():'')+'</p>'}
+async function drawMetrics(c){
+ const token=++metricVersion;const d=overviewMetrics[id];
+ $('shHubSummary').innerHTML=d.map(m=>'<div class="sh-work-metric">'+icon(m.icon)+'<div><span>'+esc(m.label)+'</span><strong>…</strong></div></div>').join('');
+ const rs=await metrics(c,id);if(!activeSession()||token!==metricVersion)return;
+ $('shHubSummary').innerHTML=rs.map(m=>'<a class="sh-work-metric" href="'+esc(m.href)+'">'+icon(m.icon)+'<div><span>'+esc(m.label)+'</span><strong'+(m.value==null?' class="sh-work-unavailable"':'')+'>'+esc(m.value==null?'Unavailable':typeof m.value==='number'?m.value.toLocaleString():m.value)+'</strong></div>'+icon('chevron-right')+'</a>').join('');
+ refreshIcons()
 }
-function layout(){
- $('shHubAnalytics').hidden=id!=='dashboard';
- $('shHubShortcuts').innerHTML=(group.shortcuts||[]).filter(k=>keys.includes(k)).map(k=>'<a class="ops-btn" href="'+esc(panels[k].href)+'">'+icon(panels[k].icon)+esc(panels[k].title)+'</a>').join('');
- $('shHubPanels').innerHTML=group.layout.map(row=>row.filter(k=>k!=='analytics'&&keys.includes(k))).filter(row=>row.length).map(row=>'<div class="sh-hub-row" data-cols="'+row.length+'">'+row.map(k=>'<div data-hub-panel="'+k+'">'+panelMarkup(k)+'</div>').join('')+'</div>').join('');
+function renderQueue(){
+ const body=$('shHubQueueBody'),tools=$('shHubQueueTools');if(!queue){tools.hidden=true;body.innerHTML='<p class="sh-hub-message" role="status">Loading records…</p>';return}
+ const rows=queue.rows||[];
+ $('shHubQueueCount').textContent=queue.partial?'':String(queue.count??'');
+ $('shHubQueueCount').hidden=queue.partial||queue.count==null;
+ if(!rows.length){tools.hidden=true;body.innerHTML=queue.partial?noticeLine('Records could not be fully loaded.',true):noticeLine(id==='settings'?'No system activity in the last 7 days':'No items require attention');refreshIcons();return}
+ tools.hidden=false;
+ const shown=filteredQueue(rows,f,now),pages=Math.max(1,Math.ceil(shown.length/f.size));page=Math.min(page,pages-1);
+ const view=shown.slice(page*f.size,(page+1)*f.size),selected=shown.find(r=>r.key===selection);
+ if(!selected)selection=null;
+ const tbl=view.length?'<div class="sh-hub-scroll"><table class="sh-work-queue"><thead><tr><th scope="col">Issue / record</th><th scope="col">Source</th><th scope="col">Status</th><th scope="col">Date · PT</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody>'+view.map(r=>'<tr'+(selection===r.key?' class="sh-work-selected"':'')+'><td><button class="sh-work-record" type="button" data-select="'+esc(r.key)+'" aria-expanded="'+String(selection===r.key)+'">'+(r.priority==='high'?'<span class="sh-work-urgent" title="High priority">'+icon('alert-circle')+'</span>':'')+'<span>'+esc(r.cells[0])+(r.subtitle?'<small>'+esc(r.subtitle)+'</small>':'')+'</span></button></td><td>'+esc(r.cells[1])+'</td><td>'+statusCell(r.cells[2])+'</td><td>'+esc(date(r.when))+'</td><td>'+link('Open',r.href)+'</td></tr>').join('')+'</tbody></table></div>':noticeLine('No matching records');
+ const detail=selected?'<div class="sh-work-detail"><div><strong>'+esc(selected.cells[0])+'</strong>'+(selected.subtitle?'<small>'+esc(selected.subtitle)+'</small>':'')+'<small>'+esc(selected.reference?'Reference: '+selected.reference:'')+'</small></div><div class="sh-work-detail-actions">'+(selected.amount!=null&&selected.currency?'<strong>'+esc(root.SHFinancePaymentsCore.money(selected.amount,selected.currency))+'</strong>':'')+(selected.reference?'<button class="ops-btn" type="button" data-copy>'+icon('copy')+' Copy ID</button>':'')+(selected.clientId?link('Client profile',path('clients.html','client',selected.clientId),'user-round'):'')+link('Open record',selected.href)+'<button class="ops-btn" type="button" data-close aria-label="Close details">'+icon('x')+'</button></div></div>':'';
+ body.innerHTML=(queue.partial?noticeLine('Some sources are unavailable. Showing verified records only.',true):'')+tbl+detail+'<div class="sh-work-pagination"><span>'+esc(shown.length?(page*f.size+1)+'–'+Math.min((page+1)*f.size,shown.length)+' of '+shown.length:'0 records')+'</span><div><label>Rows <select id="shHubRows" aria-label="Rows per page">'+[25,50,100].map(n=>'<option'+(n===f.size?' selected':'')+'>'+n+'</option>').join('')+'</select></label><button class="ops-btn" data-prev'+(page===0?' disabled':'')+'>Previous</button><button class="ops-btn" data-next'+(page+1>=pages?' disabled':'')+'>Next</button></div></div>';
+ $('shHubRows').onchange=e=>{f.size=Number(e.target.value);page=0;renderQueue()};refreshIcons()
 }
-async function run(key,ctx,token){try{const r=await panels[key].load(ctx);if(tokens.get(key)!==token||!activeSession())return;results.set(key,r)}catch(e){if(tokens.get(key)!==token||!activeSession())return;results.set(key,{error:true});console.warn('Category source unavailable:',key,e?.message)}render(key)}
-function refresh(only=null){if(!activeSession())return;const targets=(only?[only]:keys).filter(k=>keys.includes(k)&&panels[k].load);const ctx={actor,c:root.steadyHandsCRMClient,now:new Date(),cache:new Map(),period:$('shHubPeriod').value,from:$('shHubFrom').value,to:$('shHubTo').value};if(!only)lastRefresh=Date.now();for(const k of targets){const token=Symbol(k);tokens.set(k,token);results.delete(k);render(k);run(k,ctx,token)}}
-function start(){if(actor)return;actor=root.steadyHandsAdminSession?.user?.id;if(!actor||!activeSession())return;keys=group.keys.filter(k=>k!=='secrets'||root.steadyHandsAdminSession.user.email?.toLowerCase()==='kiara@steadyhandsop.com');$('shHubTools').hidden=false;$('shHubPeriod').innerHTML=root.SHOpsPeriod.options();$('shHubPeriod').value='month';layout();refresh();}
-$('shHubRefresh').onclick=()=>refresh();$('shHub').addEventListener('click',e=>{const b=e.target.closest('[data-retry]');if(b)refresh(b.dataset.retry)});
-$('shHubPeriod').onchange=()=>{$('shHubCustom').hidden=$('shHubPeriod').value!=='custom';if($('shHubPeriod').value!=='custom')refresh('analytics')};
-$('shHubApply').onclick=()=>refresh('analytics');
+function applyQueue(result){queue=result;const rows=result.rows||[];const fill=(el,values,label)=>{const previous=el.value;el.innerHTML='<option value="all">'+label+'</option>'+values.map(([v,l])=>'<option value="'+esc(v)+'">'+esc(l)+'</option>').join('');el.value=values.some(([v])=>v===previous)?previous:'all';return el.value};f.source=fill($('shHubSource'),[...new Map(rows.map(r=>[r.source,r.cells[1]]))].sort((a,b)=>String(a[1]).localeCompare(String(b[1]))),'All sources');f.status=fill($('shHubStatus'),[...new Set(rows.map(r=>r.cells[2]))].sort().map(v=>[v,v]),'All statuses');renderQueue()}
+function renderAgenda(r){
+ const el=$('shHubAgendaBody');if(!r){el.innerHTML='<p class="sh-hub-message">Loading calendar…</p>';return}
+ const rows=r.rows||[],visible=rows.slice(0,5);$('shHubAgendaCount').textContent=r.partial?'':String(r.count??'');$('shHubAgendaCount').hidden=r.partial||r.count==null;
+ el.innerHTML=(r.partial?noticeLine('Some calendar sources are unavailable.',true):'')+(visible.length?'<ul class="sh-hub-list sh-work-agenda">'+visible.map(r=>{const k=dateKey(r.when);return '<li><div class="sh-hub-day"><strong>'+esc(k?.slice(-2)||'—')+'</strong><span>'+esc(k?shortDate(k).split(' ')[0]:'')+'</span></div><div class="sh-hub-list-text">'+link(r.cells[0],r.href)+'<small>'+esc(r.cells[1])+'</small></div><span class="sh-work-agenda-date">'+esc(r.cells[2])+'</span></li>'}).join('')+'</ul>':r.partial?'':noticeLine('No upcoming events'));refreshIcons()
+}
+function refresh(){
+ if(!activeSession())return;const gen=++version;lastRefresh=Date.now();now=new Date();const c=ctx();drawMetrics(c);queue=null;selection=null;renderQueue();
+ {const routes=id==='dashboard'?null:group.keys.map(k=>panels[k].href);(id==='settings'?systemActivity(c):attention(c,routes)).then(r=>{if(activeSession()&&gen===version)applyQueue(r)}).catch(()=>{if(activeSession()&&gen===version)applyQueue({rows:[],partial:true})})}
+ if(id==='dashboard'){renderAgenda();calendar(c).then(r=>{if(activeSession()&&gen===version)renderAgenda(r)}).catch(()=>{if(activeSession()&&gen===version)renderAgenda({rows:[],partial:true})})}
+}
+function start(){if(actor)return;actor=root.steadyHandsAdminSession?.user?.id;if(!actor||!activeSession())return;
+ $('shHubTools').hidden=false;$('shHubDateTools').hidden=id!=='dashboard';$('shHubPeriod').innerHTML=root.SHOpsPeriod.options('month');$('shHubQueuePeriod').innerHTML=root.SHOpsPeriod.options('all');
+ $('shHubQueue').hidden=false;if(id==='settings'){$('shHubQueueLabel').textContent='System activity · last 7 days';$('shHubQueuePeriod').hidden=true;}$('shHubAgenda').hidden=id!=='dashboard';$('shHubActionCenter').hidden=id!=='dashboard';$('shHubAnalyticsLink').hidden=id!=='dashboard';
+ // Standalone fallback: workspace normally provides the same owning-page tabs.
+ if(!root.steadyHandsWorkspaceHost){const allowed=group.keys.filter(k=>k!=='secrets'||root.steadyHandsAdminSession.user.email?.toLowerCase()==='kiara@steadyhandsop.com');$('shHubLocalTabs').hidden=false;$('shHubLocalTabs').innerHTML=allowed.map(k=>link(panels[k].title,panels[k].href,panels[k].icon)).join('')}
+ refresh()}
+$('shHubRefresh').onclick=refresh;
+$('shHubPeriod').onchange=()=>{$('shHubCustom').hidden=$('shHubPeriod').value!=='custom';if($('shHubPeriod').value!=='custom'&&activeSession())drawMetrics(ctx())};
+$('shHubApply').onclick=()=>{if($('shHubFrom').value&&$('shHubFrom').value<=$('shHubTo').value&&activeSession())drawMetrics(ctx());else $('shHubTo').reportValidity?.()};
+for(const [element,key] of [['shHubSearch','search'],['shHubSource','source'],['shHubStatus','status'],['shHubSort','sort']])$(element).addEventListener(key==='search'?'input':'change',e=>{f[key]=e.target.value;page=0;selection=null;renderQueue()});
+$('shHubQueuePeriod').onchange=e=>{$('shHubQueueCustom').hidden=e.target.value!=='custom';if(e.target.value!=='custom'){f.period=e.target.value;page=0;renderQueue()}};
+$('shHubQueueApply').onclick=()=>{const from=$('shHubQueueFrom').value,to=$('shHubQueueTo').value;if(from&&to&&from<=to){Object.assign(f,{period:'custom',from,to});page=0;renderQueue()}};
+$('shHub').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.hasAttribute('data-refresh'))refresh();else if(b.hasAttribute('data-select')){selection=selection===b.dataset.select?null:b.dataset.select;renderQueue()}else if(b.hasAttribute('data-close')){selection=null;renderQueue()}else if(b.hasAttribute('data-next')){page++;selection=null;renderQueue()}else if(b.hasAttribute('data-prev')){page=Math.max(0,page-1);selection=null;renderQueue()}else if(b.hasAttribute('data-copy')){const r=queue?.rows.find(r=>r.key===selection);if(r?.reference)try{await navigator.clipboard.writeText(r.reference);b.textContent='Copied'}catch{b.textContent='Copy failed'}}
+});
 root.addEventListener('steadyhands:admin-ready',start,{once:true});if(root.steadyHandsAdminSession)start();
 root.addEventListener('focus',()=>{clearTimeout(timer);if(Date.now()-lastRefresh>30000)timer=setTimeout(()=>refresh(),250)});
 })(typeof window==='undefined'?globalThis:window);

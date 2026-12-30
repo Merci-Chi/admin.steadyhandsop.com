@@ -8,14 +8,14 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="images/icon-192.png">
   <title>Steady Hands Admin</title>
-  <link rel="stylesheet" href="styles.css?v=20261230-category-hubs-v1">
+  <link rel="stylesheet" href="styles.css?v=20261230-compact-workspace-v1">
   <script src="theme.js?v=20261228-workspace-v1"></script>
   <script src="https://unpkg.com/lucide@latest" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
   <script src="workspace-routes.js?v=20261230-category-hubs-v1" defer></script>
-  <script src="workspace-router.js?v=20261229-support-workspace-v8" defer></script>
+  <script src="workspace-router.js?v=20261230-compact-workspace-v1" defer></script>
   <script src="auth-guard.js?v=20261229-support-workspace-v8" defer></script>
-  <script src="admin-shell.js?v=20261230-category-hubs-v1" defer></script>
+  <script src="admin-shell.js?v=20261230-compact-workspace-v1" defer></script>
   <script src="app-update.js?v=20261229-payment-identity-v1" defer></script>
 </head>
 <body class="page-admin-workspace">
@@ -30,6 +30,7 @@
         <button id="workspaceRetry" type="button" hidden>Retry</button>
         <a id="workspaceStandalone" target="_blank" rel="noopener" hidden>Open page in a new tab</a>
       </div>
+      <nav id="workspaceCategoryTabs" class="workspace-category-tabs" aria-label="Category pages" hidden></nav>
       <div id="workspaceFrameSlot" class="workspace-frame-slot"></div>
     </main>
   </div>
