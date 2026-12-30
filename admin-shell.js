@@ -379,8 +379,8 @@
       if(event.target.closest('a[href]')){
         saveScroll(el,kind);
         const alertPage=event.target.closest('[data-alert-page]')?.dataset.alertPage;
-        if(['email-center.html','email-automations.html','newsletters.html','finance-payments.html'].includes(alertPage)){
-          event.preventDefault();const dest=alertPage+'?tab='+(alertPage==='finance-payments.html'?'review':'attention');
+        if(['email-center.html','email-automations.html','newsletters.html','finance-payments.html','clients.html'].includes(alertPage)){
+          event.preventDefault();const dest=alertPage==='clients.html'?'clients.html?filter=birthdays':alertPage+'?tab='+(alertPage==='finance-payments.html'?'review':'attention');
           if(workspace)workspace.navigate(dest);else location.href=dest;
         }
       }
@@ -547,7 +547,7 @@
       const script=document.createElement('script');script.id='bookingAlertScript';script.src='admin-booking-alerts.js?v=20261229-support-workspace-v8';document.body.appendChild(script);
     }};
     if(!document.getElementById('adminAlertScript')){
-      const script=document.createElement('script');script.id='adminAlertScript';script.src='admin-alerts.js?v=20261229-payments-v10';script.onload=installBooking;script.onerror=installBooking;document.body.appendChild(script);
+      const script=document.createElement('script');script.id='adminAlertScript';script.src='admin-alerts.js?v=20261229-birthdays-v1';script.onload=installBooking;script.onerror=installBooking;document.body.appendChild(script);
     }else installBooking();
 
     // The separate admin app never originates outbound calls.

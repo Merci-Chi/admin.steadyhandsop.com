@@ -21,3 +21,17 @@ test('Only exact action queues are assigned to owning pages; bookings has a sing
  assert.match(read('admin-shell.js'),/data-alert-group/);assert.match(read('admin-shell.js'),/data-alert-page/);
  assert.match(read('admin-booking-alerts.js'),/SHAdminAlerts.set\('bookings.html',count\)/);
 });
+
+test('Client birthday reminders recur annually in Pacific time and acknowledgement applies only to one occurrence',()=>{
+ const A=ctx.SHAdminAlertsCore;
+ const now=new Date('2026-12-30T04:00:00Z'); // Dec 29 in Pacific
+ const rows=[{id:'today',birthday:'2000-12-29'},{id:'newyear',birthday:'2000-01-02'},{id:'handled',birthday:'2000-01-01',birthday_acknowledged_on:'2027-01-01'},{id:'later',birthday:'2000-01-06'},{id:'removed',birthday:'2000-12-29',deleted_at:'2026-12-01'},{id:'missing',birthday:null}];
+ assert.equal(A.birthdayOccurrence('2000-12-29',now).days,0);
+ assert.equal(A.birthdayOccurrence('2000-01-02',now).date,'2027-01-02');
+ assert.deepEqual(Array.from(A.birthdayAlerts(rows,now),x=>x.id),['today','newyear']);
+ assert.equal(A.birthdayAlerts([rows[2]],new Date('2027-12-29T12:00:00Z'))[0].birthday_due_on,'2028-01-01');
+ assert.equal(A.birthdayOccurrence('2000-02-29',new Date('2027-02-27T12:00:00Z')).date,'2027-02-28');
+ assert.equal(A.birthdayOccurrence('2000-02-29',new Date('2028-02-27T12:00:00Z')).date,'2028-02-29');
+ assert.equal(A.birthdayOccurrence('2000-02-30',now),null);
+ assert.equal(A.sources['clients.html'][0].transform,A.birthdayAlerts);
+});

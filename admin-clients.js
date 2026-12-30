@@ -161,6 +161,10 @@ function websiteSection(c,full=false){
  const legacy=c.site_url&&Array.isArray(x.websiteTrash)&&![...(list||[]),...x.websiteTrash].some(w=>safeUrl(w.site_url)===safeUrl(c.site_url))?'<div class="cp-line"><div class="cp-line-info">'+icon('globe')+'<span>'+urlLink(c.site_url)+'<small>Profile URL</small></span></div><div class="ops-actions">'+copyBtn(c.site_url,'website')+iconBtn('pencil','Edit or clear profile URL','data-edit-profile-url')+'<a class="ops-btn" href="'+add+'&fromProfile=1">'+icon('plus')+' Track</a></div></div>':'';
  return section('Websites & domains',(x.websiteError?msg('Website registry unavailable.'):list===undefined?msg('Loading websites…'):items||(!legacy?msg('No linked websites'):''))+legacy+'<div class="ops-actions"><a class="ops-btn" href="'+add+'">'+icon('plus')+' Add website</a><button type="button" class="ops-btn" id="clientLinkWebsite">'+icon('link')+' Link existing</button><a class="ops-btn" href="client-websites.html?trash=1&amp;client='+encodeURIComponent(c.id)+'">'+icon('trash-2')+' Trash'+(x.websiteTrash?.length?' ('+x.websiteTrash.length+')':'')+'</a></div>');
 }
+async function setWebsiteClient(websiteId,clientId,expectedClientId){
+ const {data,error}=await db().functions.invoke('admin-client-directory',{body:{action:'website-client-link',websiteId,clientId,expectedClientId}});
+ if(error||!data?.ok||data.link?.website_id!==websiteId||data.link?.client_id!==clientId){let detail;try{detail=await error?.context?.json?.()}catch{}throw Error(detail?.error||data?.error||error?.message||'Website link not confirmed.');}
+}
 async function linkWebsite(c){
  drawer('Link website',msg('Loading unlinked websites…'));
  const r=await readRows('admin_client_websites','id,company_name,domain_name,site_url','domain_name',q=>q.is('client_id',null));
@@ -168,9 +172,8 @@ async function linkWebsite(c){
  drawer('Link website',r.data?.length?'<label class="client-field">Website<select id="clientWebsiteChoice">'+r.data.map(w=>'<option value="'+esc(w.id)+'">'+esc(w.domain_name||w.site_url)+'</option>').join('')+'</select></label><button class="ops-btn primary" id="clientWebsiteConfirm">'+icon('link')+' Link website</button><p id="clientWebsiteFeedback" role="status"></p>':msg('No unlinked websites.')+'<a class="ops-btn" href="client-websites.html?client='+encodeURIComponent(c.id)+'&add=1">Add website</a>');
  if(r.data?.length)$('#clientWebsiteConfirm').onclick=async()=>{
   const b=$('#clientWebsiteConfirm');b.disabled=true;
-  const res=await db().from('admin_client_websites').update({client_id:c.id}).eq('id',$('#clientWebsiteChoice').value).is('client_id',null).select('id').single();
-  if(res.error||!res.data){$('#clientWebsiteFeedback').textContent='Website could not be linked. Refresh and try again.';b.disabled=false;return;}
-  close();await load();
+  try{await setWebsiteClient($('#clientWebsiteChoice').value,c.id,null);close();await load();}
+  catch(err){$('#clientWebsiteFeedback').textContent=err.message;b.disabled=false;}
  };
 }
 function passwordAction(c,restore=false){
@@ -179,7 +182,7 @@ function passwordAction(c,restore=false){
   try{
    const {data,error}=await db().functions.invoke('admin-secret-vault',{body:{action:restore?'client-restore':'client-trash',clientId:c.id,masterPassword}});
    if(error||!data?.ok){let detail;try{detail=await error?.context?.json?.()}catch{}throw Error(detail?.error||data?.error||'Client change not confirmed.');}
-   close();if(!restore&&state.selected===c.id){state.selected=null;state.tab='overview';setAddress();}await load();toast(restore?'Client restored.':'Client moved to Trash.');
+   close();if(!restore&&state.selected===c.id){state.selected=null;state.tab='overview';setAddress();}await load();window.SHNotifyAlerts?.();toast(restore?'Client restored.':'Client moved to Trash.');
   }catch(err){$('#clientTrashFeedback').textContent=err.message;b.disabled=false;}
  };
 }
@@ -191,15 +194,31 @@ async function showTrash(){
   $('#clientDrawer').querySelectorAll('[data-restore-client]').forEach(b=>b.onclick=()=>passwordAction(items.find(c=>c.id===b.dataset.restoreClient),true));
  }catch(err){drawer('Client Trash',msg(err.message));}
 }
+const nextBirthday=c=>window.SHAdminAlertsCore?.birthdayOccurrence(c.birthday)||null;
+const dueBirthday=c=>!!window.SHAdminAlertsCore?.birthdayAlerts([c]).length;
+const birthdayLabel=c=>c.birthday&&/^2000-\d{2}-\d{2}$/.test(c.birthday)?new Date(c.birthday+'T12:00:00Z').toLocaleDateString('en-US',{month:'long',day:'numeric',timeZone:'UTC'}):'';
+function birthdayLine(c){
+ const label=birthdayLabel(c),next=nextBirthday(c);
+ return '<div class="cp-line"><div class="cp-line-info">'+icon('cake')+'<span><small>Birthday</small><strong>'+esc(label||'Not set')+'</strong>'+(dueBirthday(c)?'<small>'+badge(next.days===0?'Today':next.days===1?'Tomorrow':'In '+next.days+' days','warn')+'</small>':'')+'</span></div><div class="ops-actions">'+(label?copyBtn(label,'birthday'):'')+(dueBirthday(c)?'<button type="button" class="ops-btn" id="clientBirthdayDone">'+icon('check')+' Mark handled</button>':'')+iconBtn(label?'pencil':'plus',label?'Edit birthday':'Add birthday','id="clientBirthdayEdit"')+'</div></div>';
+}
+function birthdayFields(c){
+ const month=c.birthday?.slice(5,7)||'',day=c.birthday?.slice(8,10)||'',pad=n=>String(n).padStart(2,'0');
+ return '<label class="client-field">Birthday month<select name="birthday_month"><option value="">Not set</option>'+Array.from({length:12},(_,i)=>'<option value="'+pad(i+1)+'" '+(month===pad(i+1)?'selected':'')+'>'+new Date(Date.UTC(2000,i,1)).toLocaleDateString('en-US',{month:'long',timeZone:'UTC'})+'</option>').join('')+'</select></label><label class="client-field">Birthday day<select name="birthday_day"><option value="">Not set</option>'+Array.from({length:31},(_,i)=>'<option value="'+pad(i+1)+'" '+(day===pad(i+1)?'selected':'')+'>'+(i+1)+'</option>').join('')+'</select></label>';
+}
+function birthdayFromFields(month,day){
+ if(!month&&!day)return null;
+ if(!/^\d{2}$/.test(month||'')||!/^\d{2}$/.test(day||'')||+month<1||+month>12||+day<1||+day>new Date(Date.UTC(2000,+month,0)).getUTCDate())throw Error('Select a valid birthday month and day, or clear both.');
+ return '2000-'+month+'-'+day;
+}
 function matches(c){
  const q=state.query.trim().toLowerCase();
  return (!q||[c.company_name,c.contact_name,c.email,c.phone,c.site_url,c.assigned_to,...savedEmails(c),...phonesFor(c).map(p=>p.phone),...linksFor(c).map(l=>l.external_id)].some(v=>String(v||'').toLowerCase().includes(q)))
- &&(state.filter==='all'||(state.filter==='active'&&c.billing_status==='active')||(state.filter==='past_due'&&c.billing_status==='past_due')||c.site_status===state.filter)
+ &&(state.filter==='all'||(state.filter==='birthdays'&&dueBirthday(c))||(state.filter==='active'&&c.billing_status==='active')||(state.filter==='past_due'&&c.billing_status==='past_due')||c.site_status===state.filter)
  &&(state.hosting==='all'||c.hosting_plan===state.hosting)
  &&(state.team==='all'||(c.assigned_to||'Unassigned')===state.team);
 }
 function render(){
- const counts={all:state.clients.length,active:0,onboarding:0,live:0,needs_review:0,past_due:0};
+ const counts={all:state.clients.length,birthdays:state.clients.filter(dueBirthday).length,active:0,onboarding:0,live:0,needs_review:0,past_due:0};
  state.clients.forEach(c=>{if(c.billing_status==='active')counts.active++;if(c.billing_status==='past_due')counts.past_due++;if(counts[c.site_status]!==undefined)counts[c.site_status]++});
  Object.entries(counts).forEach(([k,v])=>{const el=$('#count-'+k);if(el)el.textContent=v});
  const teams=[...new Set(state.clients.map(c=>c.assigned_to||'Unassigned'))].sort();
@@ -210,7 +229,7 @@ function render(){
  const r=latest(c),s=signed(c).length>0;
  const contact=c.email||c.phone||'—';
  const status=c.site_status||'onboarding';
- return '<tr data-id="'+esc(c.id)+'"><td><input type="checkbox" data-pick-client="'+esc(c.id)+'" aria-label="Select '+esc(nameOf(c))+'"></td><td><button class="client-company" data-open="'+esc(c.id)+'"><span class="client-avatar">'+esc(initials(nameOf(c)))+'</span><span><strong>'+esc(nameOf(c))+'</strong>'+subtitle(c)+'</span></button></td>'+
+ return '<tr data-id="'+esc(c.id)+'"><td><input type="checkbox" data-pick-client="'+esc(c.id)+'" aria-label="Select '+esc(nameOf(c))+'"></td><td><button class="client-company" data-open="'+esc(c.id)+'"><span class="client-avatar">'+esc(initials(nameOf(c)))+'</span><span><strong>'+esc(nameOf(c))+'</strong>'+subtitle(c)+(dueBirthday(c)?'<small>'+badge(nextBirthday(c)?.days===0?'Birthday today':'Birthday soon','warn')+'</small>':'')+'</span></button></td>'+
  '<td><strong>'+esc(contact)+'</strong><small>'+esc(c.email?c.phone||'':'')+'</small></td>'+
  '<td><span class="client-status '+esc(status)+'">'+esc(statusNames[status]||status)+'</span></td>'+
  '<td>'+esc(({standard:'Standard',backend:'Backend',none:'Not set'})[c.hosting_plan]||'Not set')+'</td>'+
@@ -235,7 +254,7 @@ const input=(label,key,value='',type='text')=>'<label class="client-field">'+esc
 const choose=(label,key,choices,value)=>'<label class="client-field">'+esc(label)+'<select name="'+key+'">'+choices.map(([v,t])=>'<option value="'+v+'" '+(v===value?'selected':'')+'>'+t+'</option>').join('')+'</select></label>';
 function form(c={}){
  return '<form id="clientEditForm">'+
- input('Business name','company_name',businessOf(c))+input('Full name','contact_name',fullName(c))+(c.id?'':input('Email','email',c.email,'email'))+input('Primary phone','phone',c.phone,'tel')+input('Website URL','site_url',c.site_url,'url')+
+ input('Business name','company_name',businessOf(c))+input('Full name','contact_name',fullName(c))+(c.id?'':input('Email','email',c.email,'email'))+input('Primary phone','phone',c.phone,'tel')+input('Website URL','site_url',c.site_url,'url')+birthdayFields(c)+
  choose('Site status','site_status',Object.entries(statusNames),c.site_status||'onboarding')+
  choose('Hosting plan','hosting_plan',[['none','Not set'],['standard','Standard'],['backend','Backend']],c.hosting_plan||'none')+
  choose('Billing status','billing_status',[['unknown','Unknown'],['active','Active'],['past_due','Past due'],['canceled','Canceled']],c.billing_status||'unknown')+
@@ -247,6 +266,7 @@ function attachForm(c){
  const formEl=$('#clientEditForm');formEl.onsubmit=async e=>{
  e.preventDefault();const btn=formEl.querySelector('button[type=submit]');btn.disabled=true;
  const data=Object.fromEntries(new FormData(formEl));
+ try{if('birthday_month' in data||'birthday_day' in data){data.birthday=birthdayFromFields(data.birthday_month,data.birthday_day);delete data.birthday_month;delete data.birthday_day;}}catch(err){$('#clientFormFeedback').textContent=err.message;btn.disabled=false;return;}
  data.company_name=String(data.company_name||'').trim();
  if(!data.company_name&&!data.contact_name?.trim()&&!data.email?.trim()&&!c?.email&&!(c?.id&&contactOptions(c).length)){$('#clientFormFeedback').textContent='Enter a business name, full name or email.';btn.disabled=false;return}
  if(data.phone&&data.phone!==c?.phone&&!validPhone(data.phone)){$('#clientFormFeedback').textContent='Enter a valid phone number.';btn.disabled=false;return;}
@@ -254,7 +274,7 @@ function attachForm(c){
  const result=await (c?.id?db().from('admin_client_records').update(data).eq('id',c.id):db().from('admin_client_records').insert(data)).select('id').single();
  btn.disabled=false;
  if(result.error||!result.data){$('#clientFormFeedback').textContent=result.error?.message||'Save not confirmed.';return}
- close();state.selected=String(result.data.id);state.tab='overview';setAddress();await load();toast('Client saved.');
+ close();state.selected=String(result.data.id);state.tab='overview';setAddress();await load();window.SHNotifyAlerts?.();toast('Client saved.');
  };
 }
 function edit(c){drawer(c?.id?'Edit Client':'New Client',form(c));attachForm(c)}
@@ -290,7 +310,7 @@ function renderProfileBody(){
  let html='';
  if(state.tab==='overview'){
   html='<div class="cp-summary">'+[c.hosting_plan&&c.hosting_plan!=='none'?badge(c.hosting_plan+' hosting'):null,c.billing_status&&c.billing_status!=='unknown'?badge(c.billing_status,c.billing_status==='active'?'good':''):null,c.assigned_to?badge(c.assigned_to):null].filter(Boolean).join('')+'</div>'+
-  '<div class="cp-contact-grid">'+section('Contact', (fullName(c)?'<div class="cp-line"><div class="cp-line-info">'+icon('user-round')+'<span><small>Full name</small><strong>'+esc(fullName(c))+'</strong></span></div>'+copyBtn(fullName(c),'name')+'</div>':'')+(businessOf(c)?'<div class="cp-line"><div class="cp-line-info">'+icon('building-2')+'<span><small>Business</small><strong>'+esc(businessOf(c))+'</strong></span></div>'+copyBtn(businessOf(c),'business')+'</div>':'')+(!fullName(c)&&!businessOf(c)?msg('No name saved'):'')+'<button class="ops-btn" id="clientQuickEdit">'+icon('pencil')+' Edit contact</button>')+
+  '<div class="cp-contact-grid">'+section('Contact', (fullName(c)?'<div class="cp-line"><div class="cp-line-info">'+icon('user-round')+'<span><small>Full name</small><strong>'+esc(fullName(c))+'</strong></span></div>'+copyBtn(fullName(c),'name')+'</div>':'')+(businessOf(c)?'<div class="cp-line"><div class="cp-line-info">'+icon('building-2')+'<span><small>Business</small><strong>'+esc(businessOf(c))+'</strong></span></div>'+copyBtn(businessOf(c),'business')+'</div>':'')+(!fullName(c)&&!businessOf(c)?msg('No name saved'):'')+birthdayLine(c)+'<button class="ops-btn" id="clientQuickEdit">'+icon('pencil')+' Edit contact</button>')+
   phoneSection(c)+'</div>'+emailSection(c)+websiteSection(c)+linkedSection(c)+(c.notes?section('Notes','<p class="client-profile-notes">'+esc(c.notes)+'</p>'):'');
  }else if(state.tab==='websites'){
   html=websiteSection(c,true)+(extras.projects?.length?section('Portal projects',extras.projects.map(p=>{const mapping=extras.projectWebsiteLinks?.find(l=>l.project_id===p.id),site=extras.projectWebsites?.find(w=>w.id===mapping?.website_id);return '<div class="cp-line"><div class="cp-line-info">'+icon('folder')+'<span><strong>'+esc(p.display_name||'Project')+'</strong><small>'+esc(p.status||'')+(mapping?' · '+esc(site?.domain_name||'Website in Trash / unavailable'):'')+'</small></span></div><a class="ops-btn" href="client-websites.html?project='+encodeURIComponent(p.id)+'&amp;client='+encodeURIComponent(c.id)+'">'+icon('link-2')+' '+(extras.projectLinksUnavailable?'Review links':mapping?'Manage link':'Link website')+'</a></div>';}).join('')):'');
@@ -318,13 +338,16 @@ function renderProfileBody(){
  body.innerHTML=html;wireContactActions(c,body);
  if($('#clientRecordLinks'))window.SHClientLinks?.recordsFor(c.id,$('#clientRecordLinks'),manualTypes[state.tab]||null);
  const quick=$('#clientQuickEdit');if(quick)quick.onclick=()=>edit(c);
+ const birthdayEdit=$('#clientBirthdayEdit');if(birthdayEdit)birthdayEdit.onclick=()=>{edit(c);$('#clientEditForm')?.elements?.birthday_month?.focus();};
+ const birthdayDone=$('#clientBirthdayDone');if(birthdayDone)birthdayDone.onclick=async()=>{const next=nextBirthday(c);if(!next||!dueBirthday(c))return;birthdayDone.disabled=true;try{const r=await db().from('admin_client_records').update({birthday_acknowledged_on:next.date}).eq('id',c.id).eq('birthday',c.birthday).select('id').single();if(r.error||!r.data)throw Error(r.error?.message||'Birthday reminder changed. Refresh and try again.');await load();window.SHNotifyAlerts?.();}catch(err){$('#clientProfileNotice').textContent=err.message;birthdayDone.disabled=false;}};
+
  body.querySelectorAll('[data-edit-profile-url]').forEach(b=>b.onclick=()=>{edit(c);$('#clientEditForm')?.elements?.site_url?.focus();});
  const link=$('#clientLinkWebsite');if(link)link.onclick=()=>linkWebsite(c);
  const phoneForm=$('#clientAddPhone');
  if(phoneForm)phoneForm.onsubmit=async e=>{e.preventDefault();const b=phoneForm.querySelector('button');b.disabled=true;try{await savePhone(c,null,phoneForm.elements.phone.value.trim(),phoneForm.elements.label.value.trim());}catch(err){$('#clientProfileNotice').textContent=err.message;b.disabled=false;}};
  body.querySelectorAll('[data-edit-phone]').forEach(b=>b.onclick=async()=>{const id=b.dataset.editPhone,p=id==='primary'?{phone:c.phone,label:''}:phonesFor(c).find(p=>p.id===id);if(!p)return;const phone=prompt('Phone number',p.phone);if(phone===null)return;const label=id==='primary'?'':prompt('Label (optional)',p.label||'');if(label===null)return;try{await savePhone(c,id,phone.trim(),label.trim());}catch(err){$('#clientProfileNotice').textContent=err.message;}});
  body.querySelectorAll('[data-remove-phone]').forEach(b=>b.onclick=async()=>{if(!confirm('Remove this phone number?'))return;try{await savePhone(c,b.dataset.removePhone,'','',true);}catch(err){$('#clientProfileNotice').textContent=err.message;}});
- body.querySelectorAll('[data-unlink-website]').forEach(b=>b.onclick=async()=>{if(!confirm('Unlink this website? Its registry record will remain.'))return;b.disabled=true;const r=await db().from('admin_client_websites').update({client_id:null}).eq('id',b.dataset.unlinkWebsite).eq('client_id',c.id).select('id').single();if(r.error||!r.data){$('#clientProfileNotice').textContent='Unable to unlink website.';b.disabled=false;return;}await load();});
+ body.querySelectorAll('[data-unlink-website]').forEach(b=>b.onclick=async()=>{if(!confirm('Unlink this website? Its registry record will remain.'))return;b.disabled=true;try{await setWebsiteClient(b.dataset.unlinkWebsite,null,c.id);await load();}catch(err){$('#clientProfileNotice').textContent=err.message;b.disabled=false;}});
  body.querySelectorAll('[data-unlink-source]').forEach(b=>b.onclick=async()=>{if(!confirm('Unlink this record? The original account, customer and payments will remain.'))return;b.disabled=true;try{const {data,error}=await db().functions.invoke('admin-client-directory',{body:{action:'unlink',clientId:c.id,source:b.dataset.unlinkSource,id:b.dataset.unlinkId}});if(error||!data?.ok)throw Error(data?.error||error?.message||'Unlink failed');await load();}catch(err){$('#clientProfileNotice').textContent=err.message;b.disabled=false;}});
  body.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);$('#clientProfileNotice').textContent='Copied.';}catch{$('#clientProfileNotice').textContent='Could not copy. Select the text manually.';}});
  body.querySelectorAll('[data-signature]').forEach(b=>b.onclick=async()=>{const sig=signatures[Number(b.dataset.signature)];b.disabled=true;const {data,error}=await db().from('portal_agreement_signatures').select('signature_png').eq('id',sig.id).maybeSingle();b.disabled=false;if(error||!data?.signature_png||!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(data.signature_png))return alert('Signature unavailable.');const img=document.createElement('img');img.src=data.signature_png;img.alt='Saved signature';img.className='client-profile-signature';b.parentElement.after(img);b.remove();});
@@ -369,7 +392,7 @@ async function load(){
  const [res,links,emails,phones]=await Promise.all([readRows('admin_client_records','*','id'),readRows('admin_client_links','client_id,source,external_id,is_primary','external_id'),readRows('admin_client_emails','client_id,email','client_id'),readRows('admin_client_phones','id,client_id,phone,label','id')]);
  if(res.error){toast('Client records are unavailable: '+res.error.message);$('#clientList').innerHTML='<tr><td colspan="9" class="client-empty">Client records unavailable.</td></tr>';$('#clientSummary').textContent='Unable to load';return}
  state.clients=(res.data||[]).sort((a,b)=>nameOf(a).localeCompare(nameOf(b)));state.links=links.data||[];state.emails=emails.data||[];state.phones=phones.data||[];state.clientExtras={};state.loaded={};state.errors={links:links.error,emails:emails.error,phones:phones.error};state.requests=[];state.signatures=[];
- if(!state.ready){const p=new URLSearchParams(location.search);const id=p.get('client');if(state.clients.some(c=>String(c.id)===id)){state.selected=id;const tab=location.hash.slice(1);state.tab=tabs.some(([k])=>k===tab)?tab:'overview';}state.ready=true;}
+ if(!state.ready){const p=new URLSearchParams(location.search);if(p.get('filter')==='birthdays')state.filter='birthdays';const id=p.get('client');if(state.clients.some(c=>String(c.id)===id)){state.selected=id;const tab=location.hash.slice(1);state.tab=tabs.some(([k])=>k===tab)?tab:'overview';}state.ready=true;}
  if(!profile())state.selected=null;
  render();
  const [r,s,trash,recordLinks]=await Promise.all([

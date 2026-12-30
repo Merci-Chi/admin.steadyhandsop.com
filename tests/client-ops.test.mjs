@@ -15,9 +15,16 @@ function harness(tables,script,config={}){
    function run(){if(operation==='update'){log.push(['update',table,payload]);for(const r of rows)Object.assign(r,payload);return rows;}if(operation==='insert'){log.push(['insert',table,payload]);const r={id:'new',...payload};(tables[table]??=[]).push(r);return [r];}return rows;}
    return q;
  }};
- if(config.vault||config.project)client.functions={invoke:async(name,{body})=>{
+ if(config.vault||config.project||config.clientLink)client.functions={invoke:async(name,{body})=>{
   log.push(['vault',name,{...body,masterPassword:body.masterPassword?'[entered]':undefined}]);
   const sites=tables.admin_client_websites||[];
+  if(body.action==='website-client-link'){
+   const site=sites.find(s=>s.id===body.websiteId&&!s.deleted_at);
+   if(!site||(site.client_id||null)!==body.expectedClientId)return {data:{error:'Client link changed'}};
+   if(config.clientLinkError)return {data:{error:config.clientLinkError}};
+   site.client_id=body.clientId;
+   return {data:{ok:true,link:{website_id:site.id,client_id:site.client_id}}};
+  }
   if(body.action==='website-project-link'){
    const links=tables.admin_website_project_links??=[],prior=links.find(l=>l.project_id===body.projectId);
    if(config.projectError)return {data:{error:config.projectError}};
@@ -177,4 +184,19 @@ test('new project website creation automatically links the exact saved record, w
  const form={id:'webForm',fields:{site_url:'new.example.test',client_id:'c'},querySelector:()=>({disabled:false})};
  h.node('webEditor').listeners.submit({target:form,preventDefault(){}});await settle();await settle();
  assert.equal(sites.length,2);assert.equal(tables.admin_website_project_links[0].website_id,'new');assert.match(h.node('webNotice').textContent,/Website saved and project linked/);
+});
+
+test('inventory links and changes a client without editing or creating website records',async()=>{
+ const site={id:'root',company_name:'Example',site_url:'https://example.test/',domain_name:'example.test',registrar:'Registrar'},child={id:'sub',parent_website_id:'root',company_name:'Portal',site_url:'https://portal.example.test/',domain_name:'portal.example.test'};
+ const h=harness({admin_client_websites:[site,child],admin_client_records:[{id:'c',contact_name:'Jane Doe',company_name:'Example',email:'jane@example.test',site_url:'https://example.test/'},{id:'d',company_name:'Second',email:'d@example.test'}]},'client-websites.js',{clientLink:true,vault:true});
+ await h.ready();assert.match(h.node('webList').innerHTML,/Link client/);
+ h.node('webList').listeners.click(action({linkClientSite:'root'}));assert.match(h.node('webEditor').innerHTML,/Link client/);assert.match(h.node('webClientChoice').innerHTML,/Jane Doe · Example · jane@example.test · Matching website address/);
+ const form={id:'webClientForm',querySelector:()=>({disabled:false})};
+ const submit=async()=>{h.node('webEditor').listeners.submit({target:form,preventDefault(){}});await settle();await settle();};
+ h.node('webClientChoice').value='c';await submit();
+ assert.equal(site.client_id,'c');assert.equal(site.registrar,'Registrar');assert.equal(child.client_id,undefined);assert.equal(h.tables.admin_client_websites.length,2);assert.match(h.node('webList').innerHTML,/Manage linked client/);
+ h.node('webList').listeners.click(action({linkClientSite:'root'}));assert.equal(h.node('webClientChoice').value,'c');
+ h.node('webClientChoice').value='d';await submit();assert.equal(site.client_id,'d');
+ h.node('webList').listeners.click(action({linkClientSite:'root'}));h.node('webEditor').listeners.click(action({},['data-client-unlink']));await settle();await settle();
+ assert.equal(site.client_id,null);assert.equal(h.tables.admin_client_websites.length,2);assert.equal(h.log.filter(x=>x[0]==='insert').length,0);
 });

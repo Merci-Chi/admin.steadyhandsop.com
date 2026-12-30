@@ -79,3 +79,9 @@ test('Payment review migration: admin only, recoverable, atomic, no changes to p
  await assert.rejects(db.query(`insert into admin_action_payment_reviews(payment_id) values ('${paid}')`));
  }finally{await db.close()}
 });
+
+test('Birthday alerts open the precise client and are not classified high priority',()=>{
+ const row=C.sourceRecord('clients.html','admin_client_records',{id:'c',contact_name:'Client',birthday_due_on:'2027-01-02',birthday_days:4},now,A);
+ assert.equal(row.route,'clients.html?client=c#overview');assert.equal(row.status,'In 4 days');assert.equal(row.priority,'normal');
+ assert.equal(row.date,'2027-01-02');assert.equal(row.title,'Upcoming client birthday');
+});

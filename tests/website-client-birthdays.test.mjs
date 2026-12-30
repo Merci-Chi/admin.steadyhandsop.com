@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {PGlite} from '@electric-sql/pglite';
+const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8');
+test('Website client link requires admin, preserves site data and respects verified project and manual links; birthdays reset when edited',async()=>{
+ const db=new PGlite(),id=n=>'00000000-0000-0000-0000-'+String(n).padStart(12,'0');
+ const admin=id(1),sales=id(2),a=id(3),b=id(4),archived=id(5),site=id(6),child=id(7),project=id(8);
+ try{
+ await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
+ create table public.team_permissions(user_id uuid,active bool,role text);
+ create table public.admin_client_records(id uuid primary key,deleted_at timestamptz);
+ create table public.admin_client_websites(id uuid primary key,client_id uuid,deleted_at timestamptz,updated_at timestamptz,site_url text);
+ create table public.admin_client_record_links(record_type text,record_id text,client_id uuid);
+ create table public.admin_website_project_links(project_id uuid,website_id uuid);
+ create table public.portal_website_projects(id uuid,client_id uuid);
+ create function public.sh_admin_record_context(p_actor uuid,p_type text,p_id text) returns jsonb language sql as $$select jsonb_build_object('client_ids',case when client_id is null then '[]'::jsonb else jsonb_build_array(client_id) end) from public.portal_website_projects where id=p_id::uuid$$;
+ grant all on all tables in schema public to service_role;
+ insert into team_permissions values('${admin}',true,'ADMIN'),('${sales}',true,'SALES');
+ insert into admin_client_records values('${a}',null),('${b}',null),('${archived}',now());
+ insert into admin_client_websites values('${site}',null,null,null,'https://example.test'),('${child}',null,null,null,'https://sub.example.test');
+ insert into portal_website_projects values('${project}','${a}');`);
+ await db.exec(read('sql/admin-website-client-birthdays.sql'));
+ const set=(actor,website,client,expected=null)=>db.query('select sh_admin_set_website_client($1,$2,$3,$4) as result',[actor,website,client,expected]);
+ await db.exec('set role service_role');
+ await assert.rejects(set(sales,site,a),/administrator/);
+ await assert.rejects(set(admin,site,archived),/in Trash/);
+ assert.equal((await set(admin,site,a)).rows[0].result.client_id,a);
+ await assert.rejects(set(admin,site,b),/changed/);
+ await db.query('insert into admin_website_project_links values($1,$2)',[project,site]);
+ await assert.rejects(set(admin,site,b,a),/portal project/);
+ await db.query('delete from admin_website_project_links');
+ await db.query('insert into admin_client_record_links values($1,$2,$3)',['admin_client_websites',site,a]);
+ assert.equal((await set(admin,site,b,a)).rows[0].result.client_id,b);
+ assert.equal((await db.query('select count(*)::int as n from admin_client_record_links')).rows[0].n,0);
+ assert.equal((await set(admin,site,null,b)).rows[0].result.client_id,null);
+ assert.equal((await db.query('select client_id,site_url from admin_client_websites where id=$1',[child])).rows[0].client_id,null);
+ assert.equal((await db.query('select site_url from admin_client_websites where id=$1',[site])).rows[0].site_url,'https://example.test');
+ await db.query('update admin_client_websites set deleted_at=now() where id=$1',[child]);
+ await assert.rejects(set(admin,child,a),/in Trash/);
+ await db.query("update admin_client_records set birthday='2000-02-29' where id=$1",[a]);
+ await db.query("update admin_client_records set birthday_acknowledged_on='2027-02-28' where id=$1",[a]);
+ await db.query("update admin_client_records set birthday='2000-02-29' where id=$1",[a]);
+ assert.ok((await db.query('select birthday_acknowledged_on from admin_client_records where id=$1',[a])).rows[0].birthday_acknowledged_on);
+ await db.query("update admin_client_records set birthday='2000-03-01' where id=$1",[a]);
+ assert.equal((await db.query('select birthday_acknowledged_on from admin_client_records where id=$1',[a])).rows[0].birthday_acknowledged_on,null);
+ await assert.rejects(db.query("update admin_client_records set birthday='1990-01-01' where id=$1",[a]),/admin_client_birthday_month_day/);
+ await db.exec('set role authenticated');await assert.rejects(set(admin,site,a),/permission denied/);
+ }finally{await db.close();}
+});
+test('Birthday fields and action controls are wired into existing client forms and alert owner',()=>{
+ assert.match(read('admin-clients.js'),/birthdayFields\(c\)\+/);
+ assert.match(read('admin-clients.js'),/birthday_acknowledged_on:next.date/);
+ assert.match(read('admin-clients.js'),/action:'website-client-link'/);
+ assert.match(read('supabase/functions/admin-client-directory/index.ts'),/p_actor:user.id,p_website:b.websiteId,p_client:b.clientId,p_expected:b.expectedClientId/);
+ assert.match(read('clients.html'),/data-client-filter="birthdays"/);
+});

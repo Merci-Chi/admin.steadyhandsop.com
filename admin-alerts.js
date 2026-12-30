@@ -7,6 +7,19 @@ function dayInPacific(date=new Date()){
  const get=k=>parts.find(p=>p.type===k).value;
  return get('year')+'-'+get('month')+'-'+get('day');
 }
+// Month and day are stored against leap year 2000; calculate occurrences in
+// the business timezone. Feb 29 is observed Feb 28 during non-leap years.
+function birthdayOccurrence(birthday,now=new Date()){
+ if(!/^2000-\d{2}-\d{2}$/.test(String(birthday||'')))return null;
+ const day=dayInPacific(now),month=Number(birthday.slice(5,7)),dom=Number(birthday.slice(8,10));
+ if(month<1||month>12||dom<1||dom>new Date(Date.UTC(2000,month,0)).getUTCDate())return null;
+ const inYear=year=>new Date(Date.UTC(year,month-1,Math.min(dom,new Date(Date.UTC(year,month,0)).getUTCDate()))).toISOString().slice(0,10);
+ let year=Number(day.slice(0,4)),date=inYear(year);if(date<day)date=inYear(year+1);
+ return {date,days:Math.round((Date.parse(date)-Date.parse(day))/86400000)};
+}
+function birthdayAlerts(rows,now=new Date()){
+ return rows.flatMap(r=>{const next=birthdayOccurrence(r.birthday,now);return !r.deleted_at&&next&&next.days<=7&&r.birthday_acknowledged_on!==next.date?[{...r,birthday_due_on:next.date,birthday_days:next.days}]:[];});
+}
 const dueCallbackRows=rows=>rows.filter(x=>!['dnc','donotcall','donotcontact'].includes(String(x.outcome||'').toLowerCase().replace(/[^a-z]/g,'')));
 function subscriptionIssues(rows){
  const latest=new Map();
@@ -28,6 +41,7 @@ const sources={
  'develop.html':[statusCount('development_requests',q=>q.eq('status','new').is('viewed_at',null),'id,company_name,status,created_at,crm_id')],
  'tasks.html':[statusCount('outreach_tasks',(q,now,user)=>q.is('deleted_at',null).eq('assigned_to',user).eq('status','open').lte('due_at',now.toISOString()),'id,title,assigned_to,status,priority,due_at,created_at')],
  'follow-ups.html':[statusCount('crm',(q,now)=>q.eq('stage','callback').or('do_not_call.eq.false,do_not_call.is.null').or('admin_archived.eq.false,admin_archived.is.null').or('callbackat.lte.'+now.toISOString()+',and(callbackat.is.null,callbackdate.lte.'+dayInPacific(now)+')'),'id,company,name,callbackat,callbackdate,callback_owner_id,assigned_user_id,outcome',dueCallbackRows)],
+ 'clients.html':[statusCount('admin_client_records',q=>q.is('deleted_at',null).not('birthday','is',null),'id,company_name,contact_name,email,birthday,birthday_acknowledged_on,deleted_at',birthdayAlerts)],
  'client-websites.html':[statusCount('admin_client_websites',(q,now)=>{const until=dayInPacific(new Date(+now+30*86400000));return q.or('health_status.in.(down,error,unreachable,degraded),domain_expires_on.lte.'+until+',hosting_renews_on.lte.'+until+',ssl_expires_on.lte.'+until)},'id,client_id,company_name,domain_name,health_status,domain_expires_on,hosting_renews_on,ssl_expires_on,updated_at')],
  'payouts.html':[statusCount('callcenter_commissions',q=>q.eq('status','pending'),'id,client_name,status,created_at,commission_amount_cents')],
  'finance-subscriptions.html':[statusCount('square',q=>q.not('subscriptionid','is',null),'id,subscriptionid,status,company,name,customerid,created,updated,chargedthrough',subscriptionIssues)]
@@ -38,7 +52,7 @@ async function readSourceRows(client,def,now,user){
   if(result.error||!Array.isArray(result.data))throw Error(result.error?.message||'Source records unavailable');
   rows.push(...result.data);if(result.data.length<500)break;offset+=result.data.length;
  }
- return def.transform?def.transform(rows):rows;
+ return def.transform?def.transform(rows,now,user):rows;
 }
 async function countSource(client,def,now,user){
  if(def.transform)return (await readSourceRows(client,def,now,user)).length;
@@ -65,7 +79,7 @@ async function paymentReviewCount(client){
  return pendingPaymentReviews(attempts,read).length;
 }
 const emailPages=['email-center.html','email-automations.html','newsletters.html'];
-const labels={'finance-payments.html':'Failed payment attempts awaiting review','requests.html':'New client and website requests','developer-requests.html':'New preview requests','support-tickets.html':'Open or high-priority in-progress support tickets','develop.html':'New development requests','tasks.html':'My overdue open tasks','follow-ups.html':'CRM callbacks due','client-websites.html':'Websites with an upcoming renewal or health issue','payouts.html':'Pending commissions','finance-subscriptions.html':'Subscriptions requiring review','bookings.html':'Submitted bookings','email-center.html':'Messages awaiting review or failed delivery','email-automations.html':'Automated messages awaiting review or failed delivery','newsletters.html':'Newsletter messages awaiting review or failed delivery'};
+const labels={'clients.html':'Client birthdays within seven days','finance-payments.html':'Failed payment attempts awaiting review','requests.html':'New client and website requests','developer-requests.html':'New preview requests','support-tickets.html':'Open or high-priority in-progress support tickets','develop.html':'New development requests','tasks.html':'My overdue open tasks','follow-ups.html':'CRM callbacks due','client-websites.html':'Websites with an upcoming renewal or health issue','payouts.html':'Pending commissions','finance-subscriptions.html':'Subscriptions requiring review','bookings.html':'Submitted bookings','email-center.html':'Messages awaiting review or failed delivery','email-automations.html':'Automated messages awaiting review or failed delivery','newsletters.html':'Newsletter messages awaiting review or failed delivery'};
 const known=new Map(),stale=new Set();
 function countValue(n){return Number.isSafeInteger(n)&&n>=0?n:null}
 function aggregate(paths,counts,errors=new Set()){
@@ -73,7 +87,7 @@ function aggregate(paths,counts,errors=new Set()){
  return {count:unique.reduce((total,p)=>total+(counts.get(p)||0),0),stale:unique.some(p=>errors.has(p))};
 }
 const display=n=>n>99?'99+':String(n);
-const pure={dayInPacific,aggregate,display,countValue,sources,labels,emailPages,bookingSource,readSourceRows,countSource,dueCallbackRows,subscriptionIssues,paymentPage,failedPayment,reviewedPayment,pendingPaymentReviews,paymentReviewCount};
+const pure={dayInPacific,birthdayOccurrence,birthdayAlerts,aggregate,display,countValue,sources,labels,emailPages,bookingSource,readSourceRows,countSource,dueCallbackRows,subscriptionIssues,paymentPage,failedPayment,reviewedPayment,pendingPaymentReviews,paymentReviewCount};
 root.SHAdminAlertsCore=pure;
 if(!root.document||root.steadyHandsWorkspaceHost)return;
 const doc=root.document;
@@ -98,6 +112,15 @@ function render(){
  }
 }
 function set(path,n){const value=countValue(n);if(value===null||!root.steadyHandsAdminSession)return;known.set(path,value);stale.delete(path);render()}
+function birthdayToast(count,user,now){
+ if(!count)return;
+ const key='sh-birthday-notice:'+user,day=dayInPacific(now);
+ try{if(root.sessionStorage.getItem(key)===day)return;root.sessionStorage.setItem(key,day)}catch{if(birthdayToast.day===day)return;birthdayToast.day=day}
+ const el=doc.createElement('div');el.className='sh-booking-global-toast';el.setAttribute('role','status');
+ el.textContent=count===1?'Client birthday reminder':'You have '+count+' client birthday reminders';
+ const link=doc.createElement('a');link.href='clients.html?filter=birthdays';link.textContent=' · View';link.style.color='inherit';el.appendChild(link);
+ doc.body.appendChild(el);setTimeout(()=>el.remove(),8000);
+}
 async function refresh(){
  if(busy){rerun=true;return}
  const client=root.steadyHandsCRMClient,user=root.steadyHandsAdminSession?.user?.id;
@@ -117,6 +140,7 @@ async function refresh(){
   const mail=results[paths.length];for(const path of emailPages){if(mail.status==='fulfilled'){known.set(path,mail.value[path]);stale.delete(path)}else stale.add(path)}
   const payment=results[paths.length+1];if(payment.status==='fulfilled'){known.set(paymentPage,payment.value);stale.delete(paymentPage)}else stale.add(paymentPage);
   render();
+  if(!stale.has('clients.html'))birthdayToast(known.get('clients.html'),user,now);
  }
  busy=false;if(rerun){rerun=false;schedule()}
 }

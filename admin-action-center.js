@@ -3,7 +3,7 @@
 'use strict';
 const owners={
  'requests.html':'Client & Website Requests','developer-requests.html':'Developer Requests','support-tickets.html':'Support Tickets',
- 'develop.html':'Development Workspace','tasks.html':'Tasks & Assignments','follow-ups.html':'Follow-ups','client-websites.html':'Websites & Domains',
+ 'clients.html':'Clients','develop.html':'Development Workspace','tasks.html':'Tasks & Assignments','follow-ups.html':'Follow-ups','client-websites.html':'Websites & Domains',
  'payouts.html':'Payouts','bookings.html':'Bookings','finance-subscriptions.html':'Subscriptions',
  'email-center.html':'Email Center','email-automations.html':'Automations','newsletters.html':'Newsletters',
  'finance-payments.html':'Payments & Invoices','agreement-actions.html':'Agreement Actions'
@@ -39,6 +39,7 @@ function sourceRecord(page,table,r,now=new Date(),core=root.SHAdminAlertsCore){
   case 'development_requests':return record(page,table,r,{title:'New development request',subtitle:text(r.company_name)});
   case 'outreach_tasks':return record(page,table,r,{title:text(r.title,'Overdue task'),date:r.due_at,status:'Overdue',priority:r.priority==='high'?'high':'normal',route:route(page,{task:r.id,user:r.assigned_to})});
   case 'crm':return record(page,table,r,{title:'CRM callback due',subtitle:text(r.company,r.name),date:r.callbackat||r.callbackdate,status:'Due',priority:'normal'});
+  case 'admin_client_records':return record(page,table,r,{title:r.birthday_days===0?'Client birthday today':'Upcoming client birthday',subtitle:text(r.contact_name,r.company_name,r.email),date:r.birthday_due_on,status:r.birthday_days===0?'Today':r.birthday_days===1?'Tomorrow':'In '+r.birthday_days+' days',priority:'normal',route:route(page,{client:r.id})+'#overview'});
   case 'admin_client_websites':return record(page,table,r,{title:text(r.domain_name,r.company_name,'Website issue'),...siteIssue(r,core.dayInPacific(now),core.dayInPacific(new Date(+now+30*86400000)))});
   case 'callcenter_commissions':return record(page,table,r,{title:'Commission pending',subtitle:text(r.client_name),amount:r.commission_amount_cents,currency:'USD'});
   case 'sh_consultation_bookings':return record(page,table,r,{title:'New consultation booking',subtitle:text(r.business_name,r.customer_name),appointment:r.start_at,status:'Submitted'});
