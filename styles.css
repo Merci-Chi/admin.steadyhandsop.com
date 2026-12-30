@@ -7219,3 +7219,14 @@ body.sh-unified-design>.app>.topbar .ops-btn svg{width:16px;height:16px}
 .ow-document pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:460px;overflow:auto;border:1px solid var(--line);padding:12px;border-radius:8px;font:inherit;margin:0 0 8px}
 .ow-workspace .ops-row strong{overflow-wrap:anywhere}
 @media(max-width:700px){.ow-workspace .ow-filters select{flex:1 1 130px;max-width:none}.ow-workspace .ow-range{width:100%}.ow-workspace .ow-range input{max-width:145px}.ow-calendar-scroll{padding:8px}.ow-workspace .ops-panel-head,.ow-workspace .ops-tools{padding:9px 11px}}
+
+/* Payment identity: keep the actual payer prominent and client linkage separate. */
+.finance-payments-workspace .fp-col-ref{width:29%}
+.finance-payments-workspace .fp-col-date{width:13%}
+.finance-payments-workspace .fp-col-source{width:14%}
+.finance-payments-workspace .fp-col-status{width:15%}
+.finance-payments-workspace .fp-col-client{width:19%}
+.finance-payments-workspace .fp-col-amount{width:10%}
+.finance-payments-workspace .fp-customer .task-title{white-space:normal;word-break:normal;overflow-wrap:break-word;line-height:1.35;text-align:left}
+.finance-payments-workspace .fp-customer small{overflow-wrap:anywhere;word-break:normal;line-height:1.35;margin-top:3px}
+.finance-payments-workspace .fp-link svg{flex:none}
