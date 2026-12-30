@@ -1,13 +1,23 @@
 (()=>{
 const $=s=>document.querySelector(s), db=()=>window.steadyHandsCRMClient;
 const esc=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-const safeUrl=v=>{try{const u=new URL(v);return u.protocol==='https:'?u.href:''}catch{return ''}};
+const safeUrl=v=>{try{const u=new URL(v);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.href:''}catch{return ''}};
 const displayDate=v=>v?new Date(/^\d{4}-\d{2}-\d{2}$/.test(v)?v+'T12:00:00':v).toLocaleDateString():'Not recorded';
 const state={clients:[],emails:[],links:[],requests:[],signatures:[],subscriptions:[],payments:[],query:'',filter:'all',hosting:'all',team:'all',page:0,perPage:100,selected:null,tab:'overview',profileGeneration:0,errors:{},loaded:{},clientExtras:{},ready:false};
 const statusNames={onboarding:'Onboarding',live:'Live',needs_review:'Needs Review',waiting_on_content:'Waiting on Content',inactive:'Inactive'};
 const toast=msg=>{$('#clientDataNotice').textContent=msg||''};
 const icon=(name)=>'<i data-lucide="'+name+'"></i>';
-const nameOf=c=>c.company_name||'Unnamed client';
+const clean=v=>String(v||'').trim();
+const emailLike=v=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
+const fullName=c=>{const n=clean(c.contact_name);return emailLike(n)?'':n};
+const businessOf=c=>{const b=clean(c.company_name);return emailLike(b)||b.toLowerCase()===fullName(c).toLowerCase()?'':b};
+const identity=c=>{const full=fullName(c),business=businessOf(c),email=clean(c.email)||[...savedEmails(c)][0]||'';return {primary:full||business||email||'Unnamed client',secondary:full?(business||email):business?email:''};};
+const nameOf=c=>identity(c).primary;
+const subtitle=c=>{const v=identity(c).secondary;return v?'<small title="'+esc(v)+'">'+esc(v)+'</small>':'';};
+const iconBtn=(glyph,label,attrs='',kind='')=>'<button type="button" class="ops-btn cp-icon '+kind+'" title="'+esc(label)+'" aria-label="'+esc(label)+'" '+attrs+'>'+icon(glyph)+'</button>';
+const copyBtn=(value,label)=>iconBtn('copy','Copy '+label,'data-copy="'+esc(value)+'"');
+const phonesFor=c=>(state.phones||[]).filter(p=>p.client_id===c.id);
+const validPhone=v=>/^[+0-9(). -]+$/.test(v)&&v.replace(/[^0-9]/g,'').length>=7&&v.replace(/[^0-9]/g,'').length<=15;
 const initials=v=>String(v||'C').trim().slice(0,1).toUpperCase();
 const linksFor=c=>state.links.filter(l=>String(l.client_id)===String(c.id));
 const idsFor=(c,source)=>new Set(linksFor(c).filter(l=>l.source===source).map(l=>String(l.external_id)));
@@ -46,7 +56,7 @@ async function composeClients(items,email){
  try{
   if(email){
    const c=items[0];
-   entries.push({source:'client',id:c.id,client_id:c.id,company:nameOf(c),name:c.contact_name,website:c.site_url,phone:c.phone,email,emails:contactOptions(c)});
+   entries.push({source:'client',id:c.id,client_id:c.id,company:businessOf(c),name:fullName(c),website:c.site_url,phone:c.phone,email,emails:contactOptions(c)});
   }else{
    notice.textContent='Checking linked email addresses…';
    for(let offset=0;;offset+=100){
@@ -58,7 +68,7 @@ async function composeClients(items,email){
   }
   sessionStorage.setItem('sh.composeRecipients',JSON.stringify(entries));
   notice.textContent='';
-  const path='email-center.html?compose=directory';
+  const path='email-center.html?compose=directory'+(email?'&draft=1':'');
   if(window.steadyHandsWorkspaceHost)window.steadyHandsWorkspaceHost.navigateFrom(window,path);else location.href=path;
  }catch{notice.textContent='Unable to check these addresses. Open Email Center and select Clients.';}
  finally{if(button)button.disabled=false;}
@@ -87,40 +97,37 @@ function wireClientSelection(items){
 }
 function emailSection(c){
  const saved=savedEmails(c),options=contactOptions(c),extras=state.clientExtras[c.id];
- const act=(action,mail,text,glyph)=>'<button type="button" class="ops-btn" data-contact-action="'+action+'" data-address="'+esc(mail)+'" aria-label="'+esc(text+' '+mail)+'">'+icon(glyph)+(text==='Copy'?'':' '+esc(text))+'</button>';
+ const act=(action,mail,label,glyph)=>iconBtn(glyph,label,'data-contact-action="'+action+'" data-address="'+esc(mail)+'"');
  const list=options.map(email=>{
   const primary=normalize(c.email)===email,local=saved.includes(email);
-  const sources=[...new Set((extras?.addresses||[]).filter(a=>normalize(a.email)===email).map(a=>linkLabels[a.source]))];
-  return '<div class="ops-row directory-contact"><span><strong>'+esc(email)+'</strong> '+(primary?badge('Primary','blue'):'')+'<small>'+esc(sources.join(' · ')||'Client profile')+'</small></span><div class="ops-actions">'+
-    '<button type="button" class="ops-btn" data-copy="'+esc(email)+'" aria-label="Copy email">'+icon('copy')+'</button>'+act('compose',email,'Email','mail')+
-    (local?!primary?act('primary-email',email,'Make primary','star'):'':act('add-email',email,'Save to profile','plus'))+
-    (local&&(!primary||saved.length===1)?act('remove-email',email,'Remove','x'):'')+'</div></div>';
+  return '<div class="cp-line"><div class="cp-line-info">'+icon('mail')+'<span><strong title="'+esc(email)+'">'+esc(email)+'</strong> '+(primary?badge('Primary','blue'):'')+'</span></div><div class="ops-actions">'+copyBtn(email,'email')+
+  '<button type="button" class="ops-btn" data-contact-action="compose" data-address="'+esc(email)+'">'+icon('mail')+' Email</button><button type="button" class="ops-btn" data-contact-action="compose" data-address="'+esc(email)+'" title="Open draft and all available templates">'+icon('ellipsis')+' More</button>'+
+  (local?act('edit-email',email,'Edit email','pencil')+(primary?'':act('primary-email',email,'Make primary','star')):act('add-email',email,'Save to profile','plus'))+
+  (local&&(!primary||saved.length===1)?act('remove-email',email,'Remove email','x'):'')+'</div></div>';
  }).join('');
- return section('Email addresses',(state.errors.emails?msg('Additional addresses unavailable. Refresh to retry.'):'')+
-  (list||'<p class="directory-no-email">'+icon('mail-warning')+' No email linked</p>')+
-  (extras?.addressError?msg('Could not load linked account emails.'):linksFor(c).length&&!extras?.addresses?msg('Checking linked accounts…'):'')+
-  '<form id="clientAddEmail" class="directory-add-email"><label>'+icon('mail')+'<input type="email" autocomplete="off" placeholder="Additional email address" aria-label="New email address" maxlength="254" required></label><button type="submit" class="ops-btn primary">'+icon('plus')+' Add email</button></form>'+
-  msg('The primary address is selected first when composing. Saved addresses stay here if you unlink an account. Login and provider addresses stay unchanged.'));
+ return section('Email addresses',(state.errors.emails?msg('Email addresses unavailable.'):'')+(list||msg('No email addresses'))+
+  (extras?.addressError?msg('Linked emails unavailable.'):'')+
+  '<form id="clientAddEmail" class="cp-add"><input type="email" autocomplete="off" placeholder="Email address" aria-label="New email address" maxlength="254" required><button type="submit" class="ops-btn">'+icon('plus')+' Add email</button></form>');
 }
 function linkedSection(c){
  const list=linksFor(c).map(l=>{
   const email=state.clientExtras[c.id]?.addresses?.find(r=>r.source===l.source&&r.external_id===l.external_id)?.email;
-  return '<div class="ops-row directory-contact"><span>'+icon(linkIcon[l.source]||'link')+' '+esc(linkLabels[l.source]||l.source)+' '+(l.is_primary?badge('Primary','blue'):'')+'<small>'+esc([email,l.external_id].filter(Boolean).join(' · '))+'</small></span><div class="ops-actions">'+
-  (l.source==='square_customer'&&!l.is_primary?'<button type="button" class="ops-btn" data-contact-action="primary-square" data-address="'+esc(l.external_id)+'">'+icon('star')+' Make primary</button>':'')+
-  '<button type="button" class="ops-btn" data-unlink-source="'+esc(l.source)+'" data-unlink-id="'+esc(l.external_id)+'">'+icon('link-2-off')+' Unlink</button></div></div>';
+  return '<div class="cp-line"><div class="cp-line-info">'+icon(linkIcon[l.source]||'link')+'<span><strong>'+esc(linkLabels[l.source]||l.source)+'</strong> '+(l.is_primary?badge('Primary','blue'):'')+'<small title="'+esc(l.external_id)+'">'+esc(email||l.external_id)+'</small></span></div><div class="ops-actions">'+copyBtn(l.external_id,'record ID')+
+  (email?'<button type="button" class="ops-btn" data-contact-action="compose" data-address="'+esc(email)+'">'+icon('ellipsis')+' More</button>':'')+
+  (l.source==='square_customer'&&!l.is_primary?iconBtn('star','Make primary','data-contact-action="primary-square" data-address="'+esc(l.external_id)+'"'):'')+
+  iconBtn('link-2-off','Unlink record','data-unlink-source="'+esc(l.source)+'" data-unlink-id="'+esc(l.external_id)+'"')+'</div></div>';
  }).join('');
- return section('Connected records',(state.errors.links?msg('Linked records unavailable.'):list||msg('No explicit connections yet.'))+msg('Link multiple Square customers to see their recorded billing together. The primary label is local to this client.')+
- '<div class="ops-actions">'+navLink(linkURL(c).replace('source=all','source=square'),'Link Square customer')+navLink(linkURL(c),'Link another record')+'</div>');
+ return section('Connected records',(state.errors.links?msg('Linked records unavailable.'):list||msg('No connected records'))+'<div class="ops-actions">'+navLink(linkURL(c),'Link record')+'</div>');
 }
 function wireContactActions(c,body){
- const email=contactOptions(c)[0];
- if(email)window.SHContextEmail?.mount(body.querySelector('.directory-contact')||body,{source:'client',id:c.id,company:nameOf(c),name:c.contact_name,email,website:c.site_url,phone:c.phone},'clients.html');
  const act=async(action,value,button)=>{
   if(action==='compose')return composeClients([c],value);
-  if(action==='remove-email'&&!confirm('Remove '+value+' from this profile? Addresses on linked accounts remain available.'))return;
+  let email=value;
+  if(action==='edit-email'){email=prompt('Edit saved email address',value);if(email===null||!email.trim()||email.trim().toLowerCase()===value)return;}
+  if(action==='remove-email'&&!confirm('Remove '+value+' from this profile? Linked provider addresses remain.'))return;
   button.disabled=true;
   try{
-   await invokeDirectory(action,c,action==='primary-square'?{value}:{email:value});
+   await invokeDirectory(action,c,action==='primary-square'?{value}:{email,oldEmail:value});
    await load();
    if(profile()?.id===c.id)$('#clientProfileNotice').textContent='Profile updated.';
   }catch(err){
@@ -132,10 +139,61 @@ function wireContactActions(c,body){
  const form=$('#clientAddEmail');
  if(form)form.onsubmit=e=>{e.preventDefault();act('add-email',form.querySelector('input').value.trim(),form.querySelector('button'));};
 }
-
+function phoneSection(c){
+ const items=[...(c.phone?[{id:'primary',phone:c.phone,label:'Primary'}]:[]),...phonesFor(c)];
+ return section('Phone numbers',(state.errors.phones?msg('Phone numbers unavailable.'):'')+(items.map(p=>'<div class="cp-line"><div class="cp-line-info">'+icon('phone')+'<span><strong>'+esc(p.phone)+'</strong> '+(p.label?badge(p.label,p.id==='primary'?'blue':''):'')+'</span></div><div class="ops-actions">'+copyBtn(p.phone,'phone')+iconBtn('pencil','Edit phone','data-edit-phone="'+esc(p.id)+'"')+iconBtn('x','Remove phone','data-remove-phone="'+esc(p.id)+'"')+'</div></div>').join('')||msg('No phone numbers'))+'<form id="clientAddPhone" class="cp-add"><input type="tel" name="phone" placeholder="Phone number" aria-label="Phone number" required><input name="label" placeholder="Label (optional)" aria-label="Phone label" maxlength="80"><button type="submit" class="ops-btn">'+icon('plus')+' Add</button></form>');
+}
+async function savePhone(c,id,phone,label='',remove=false){
+ if(!remove&&!validPhone(phone))throw Error('Enter a valid phone number (7–15 digits).');
+ if(!remove&&[...(c.phone?[{id:'primary',phone:c.phone}]:[]),...phonesFor(c)].some(p=>p.id!==id&&p.phone.replace(/[^0-9]/g,'')===phone.replace(/[^0-9]/g,'')))throw Error('Phone number already saved.');
+ let q;
+ if(id==='primary'||(!id&&!c.phone&&!label)){q=db().from('admin_client_records').update({phone:remove?null:phone}).eq('id',c.id);}
+ else if(remove)q=db().from('admin_client_phones').delete().eq('id',id).eq('client_id',c.id);
+ else if(id)q=db().from('admin_client_phones').update({phone,label}).eq('id',id).eq('client_id',c.id);
+ else q=db().from('admin_client_phones').insert({client_id:c.id,phone,label});
+ const result=await q.select('id').single();if(result.error||!result.data)throw Error(result.error?.message||'Phone change not confirmed.');
+ await load();
+}
+function websiteSection(c,full=false){
+ const x=state.clientExtras[c.id]||{},list=x.websites;
+ const add='client-websites.html?client='+encodeURIComponent(c.id)+'&add=1';
+ const items=(list||[]).map(w=>'<div class="cp-line"><div class="cp-line-info">'+icon('globe')+'<span><strong>'+urlLink(w.site_url,w.domain_name||w.site_url)+'</strong>'+(full&&w.domain_expires_on?'<small>Expires '+esc(displayDate(w.domain_expires_on))+'</small>':'')+'</span></div><div class="ops-actions">'+(w.health_status&&w.health_status!=='unknown'?badge(w.health_status,w.health_status==='up'?'good':'bad'):'')+copyBtn(w.site_url,'website')+'<a class="ops-btn cp-icon" title="Edit website" aria-label="Edit website" href="client-websites.html?record='+encodeURIComponent(w.id)+'&client='+encodeURIComponent(c.id)+'">'+icon('pencil')+'</a>'+iconBtn('link-2-off','Unlink website','data-unlink-website="'+esc(w.id)+'"')+'</div></div>').join('');
+ const legacy=c.site_url&&!(list||[]).some(w=>safeUrl(w.site_url)===safeUrl(c.site_url))?'<div class="cp-line"><div class="cp-line-info">'+icon('globe')+'<span>'+urlLink(c.site_url)+'<small>Profile URL</small></span></div><div class="ops-actions">'+copyBtn(c.site_url,'website')+'<a class="ops-btn" href="'+add+'&fromProfile=1">'+icon('plus')+' Track</a></div></div>':'';
+ return section('Websites & domains',(x.websiteError?msg('Website registry unavailable.'):list===undefined?msg('Loading websites…'):items||(!legacy?msg('No linked websites'):''))+legacy+'<div class="ops-actions"><a class="ops-btn" href="'+add+'">'+icon('plus')+' Add website</a><button type="button" class="ops-btn" id="clientLinkWebsite">'+icon('link')+' Link existing</button></div>');
+}
+async function linkWebsite(c){
+ drawer('Link website',msg('Loading unlinked websites…'));
+ const r=await readRows('admin_client_websites','id,company_name,domain_name,site_url','domain_name',q=>q.is('client_id',null));
+ if(r.error){drawer('Link website',msg('Website registry unavailable.'));return;}
+ drawer('Link website',r.data?.length?'<label class="client-field">Website<select id="clientWebsiteChoice">'+r.data.map(w=>'<option value="'+esc(w.id)+'">'+esc(w.domain_name||w.site_url)+'</option>').join('')+'</select></label><button class="ops-btn primary" id="clientWebsiteConfirm">'+icon('link')+' Link website</button><p id="clientWebsiteFeedback" role="status"></p>':msg('No unlinked websites.')+'<a class="ops-btn" href="client-websites.html?client='+encodeURIComponent(c.id)+'&add=1">Add website</a>');
+ if(r.data?.length)$('#clientWebsiteConfirm').onclick=async()=>{
+  const b=$('#clientWebsiteConfirm');b.disabled=true;
+  const res=await db().from('admin_client_websites').update({client_id:c.id}).eq('id',$('#clientWebsiteChoice').value).is('client_id',null).select('id').single();
+  if(res.error||!res.data){$('#clientWebsiteFeedback').textContent='Website could not be linked. Refresh and try again.';b.disabled=false;return;}
+  close();await load();
+ };
+}
+function passwordAction(c,restore=false){
+ drawer(restore?'Restore client':'Delete client','<form id="clientTrashForm"><p><strong>'+esc(nameOf(c))+'</strong></p>'+msg(restore?'Restore this profile and its existing connections.':'Move this profile to Trash. Documents, websites, accounts and payments remain.')+'<label class="client-field">Secret password<input type="password" name="secret" required maxlength="256" autocomplete="current-password"></label><p id="clientTrashFeedback" role="status"></p><button type="submit" class="ops-btn '+(restore?'primary':'ops-red')+'">'+icon(restore?'rotate-ccw':'trash-2')+' '+(restore?'Restore client':'Move to Trash')+'</button></form>');
+ const f=$('#clientTrashForm');f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector('button'),pw=f.elements.secret;const masterPassword=pw.value;pw.value='';b.disabled=true;
+  try{
+   const {data,error}=await db().functions.invoke('admin-secret-vault',{body:{action:restore?'client-restore':'client-trash',clientId:c.id,masterPassword}});
+   if(error||!data?.ok){let detail;try{detail=await error?.context?.json?.()}catch{}throw Error(detail?.error||data?.error||'Client change not confirmed.');}
+   close();if(!restore&&state.selected===c.id){state.selected=null;state.tab='overview';setAddress();}await load();toast(restore?'Client restored.':'Client moved to Trash.');
+  }catch(err){$('#clientTrashFeedback').textContent=err.message;b.disabled=false;}
+ };
+}
+async function showTrash(){
+ drawer('Client Trash',msg('Loading…'));
+ try{
+  let items=[];for(let offset=0;;offset+=100){const r=await invokeDirectory('client-trash-list',{id:''},{offset});items.push(...r.items);if(!r.more)break;}
+  drawer('Client Trash',items.map(c=>'<div class="cp-line"><span><strong>'+esc(nameOf(c))+'</strong>'+subtitle(c)+'<small>'+esc(displayDate(c.deleted_at))+'</small></span><button type="button" class="ops-btn" data-restore-client="'+esc(c.id)+'">'+icon('rotate-ccw')+' Restore</button></div>').join('')||msg('Trash is empty.'));
+  $('#clientDrawer').querySelectorAll('[data-restore-client]').forEach(b=>b.onclick=()=>passwordAction(items.find(c=>c.id===b.dataset.restoreClient),true));
+ }catch(err){drawer('Client Trash',msg(err.message));}
+}
 function matches(c){
  const q=state.query.trim().toLowerCase();
- return (!q||[c.company_name,c.contact_name,c.email,c.phone,c.site_url,c.assigned_to,...savedEmails(c),...linksFor(c).map(l=>l.external_id)].some(v=>String(v||'').toLowerCase().includes(q)))
+ return (!q||[c.company_name,c.contact_name,c.email,c.phone,c.site_url,c.assigned_to,...savedEmails(c),...phonesFor(c).map(p=>p.phone),...linksFor(c).map(l=>l.external_id)].some(v=>String(v||'').toLowerCase().includes(q)))
  &&(state.filter==='all'||(state.filter==='active'&&c.billing_status==='active')||(state.filter==='past_due'&&c.billing_status==='past_due')||c.site_status===state.filter)
  &&(state.hosting==='all'||c.hosting_plan===state.hosting)
  &&(state.team==='all'||(c.assigned_to||'Unassigned')===state.team);
@@ -150,10 +208,10 @@ function render(){
  const slice=list.slice(state.page*state.perPage,(state.page+1)*state.perPage);
  $('#clientList').innerHTML=slice.map(c=>{
  const r=latest(c),s=signed(c).length>0;
- const contact=c.contact_name||c.email||'Not provided';
+ const contact=c.email||c.phone||'—';
  const status=c.site_status||'onboarding';
- return '<tr data-id="'+esc(c.id)+'"><td><input type="checkbox" data-pick-client="'+esc(c.id)+'" aria-label="Select '+esc(nameOf(c))+'"></td><td><button class="client-company" data-open="'+esc(c.id)+'"><span class="client-avatar">'+esc(initials(nameOf(c)))+'</span><span><strong>'+esc(nameOf(c))+'</strong><small>'+esc(c.site_url||'Client account')+'</small></span></button></td>'+
- '<td><strong>'+esc(contact)+'</strong><small>'+esc(c.contact_name?c.email||'No email':'')+'</small></td>'+
+ return '<tr data-id="'+esc(c.id)+'"><td><input type="checkbox" data-pick-client="'+esc(c.id)+'" aria-label="Select '+esc(nameOf(c))+'"></td><td><button class="client-company" data-open="'+esc(c.id)+'"><span class="client-avatar">'+esc(initials(nameOf(c)))+'</span><span><strong>'+esc(nameOf(c))+'</strong>'+subtitle(c)+'</span></button></td>'+
+ '<td><strong>'+esc(contact)+'</strong><small>'+esc(c.email?c.phone||'':'')+'</small></td>'+
  '<td><span class="client-status '+esc(status)+'">'+esc(statusNames[status]||status)+'</span></td>'+
  '<td>'+esc(({standard:'Standard',backend:'Backend',none:'Not set'})[c.hosting_plan]||'Not set')+'</td>'+
  '<td><span class="client-agreement">'+icon(s?'check-circle-2':'minus-circle')+' '+(state.errors.signatures?'Unavailable':!state.loaded.signatures?'Loading…':s?'On file':'Not on file')+'</span></td>'+
@@ -177,7 +235,7 @@ const input=(label,key,value='',type='text')=>'<label class="client-field">'+esc
 const choose=(label,key,choices,value)=>'<label class="client-field">'+esc(label)+'<select name="'+key+'">'+choices.map(([v,t])=>'<option value="'+v+'" '+(v===value?'selected':'')+'>'+t+'</option>').join('')+'</select></label>';
 function form(c={}){
  return '<form id="clientEditForm">'+
- input('Business name','company_name',c.company_name)+input('Contact name','contact_name',c.contact_name)+(c.id?'<p class="ops-muted">Manage email addresses in the client overview.</p>':input('Email','email',c.email,'email'))+input('Phone','phone',c.phone,'tel')+input('Website URL','site_url',c.site_url,'url')+
+ input('Business name','company_name',businessOf(c))+input('Full name','contact_name',fullName(c))+(c.id?'':input('Email','email',c.email,'email'))+input('Primary phone','phone',c.phone,'tel')+input('Website URL','site_url',c.site_url,'url')+
  choose('Site status','site_status',Object.entries(statusNames),c.site_status||'onboarding')+
  choose('Hosting plan','hosting_plan',[['none','Not set'],['standard','Standard'],['backend','Backend']],c.hosting_plan||'none')+
  choose('Billing status','billing_status',[['unknown','Unknown'],['active','Active'],['past_due','Past due'],['canceled','Canceled']],c.billing_status||'unknown')+
@@ -190,13 +248,13 @@ function attachForm(c){
  e.preventDefault();const btn=formEl.querySelector('button[type=submit]');btn.disabled=true;
  const data=Object.fromEntries(new FormData(formEl));
  data.company_name=String(data.company_name||'').trim();
- if(!data.company_name){$('#clientFormFeedback').textContent='Business name is required.';btn.disabled=false;return}
- Object.keys(data).forEach(k=>{if(data[k]==='')data[k]=null});
- if(c?.portal_user_id)data.portal_user_id=c.portal_user_id;
- const result=c?.id?await db().from('admin_client_records').update(data).eq('id',c.id):await db().from('admin_client_records').insert(data);
+ if(!data.company_name&&!data.contact_name?.trim()&&!data.email?.trim()&&!c?.email&&!(c?.id&&contactOptions(c).length)){$('#clientFormFeedback').textContent='Enter a business name, full name or email.';btn.disabled=false;return}
+ if(data.phone&&data.phone!==c?.phone&&!validPhone(data.phone)){$('#clientFormFeedback').textContent='Enter a valid phone number.';btn.disabled=false;return;}
+ Object.keys(data).forEach(k=>{if(k!=='company_name'&&data[k]==='')data[k]=null});
+ const result=await (c?.id?db().from('admin_client_records').update(data).eq('id',c.id):db().from('admin_client_records').insert(data)).select('id').single();
  btn.disabled=false;
- if(result.error){$('#clientFormFeedback').textContent=result.error.message;return}
- close();await load();toast('Client saved successfully.');
+ if(result.error||!result.data){$('#clientFormFeedback').textContent=result.error?.message||'Save not confirmed.';return}
+ close();state.selected=String(result.data.id);state.tab='overview';setAddress();await load();toast('Client saved.');
  };
 }
 function edit(c){drawer(c?.id?'Edit Client':'New Client',form(c));attachForm(c)}
@@ -213,9 +271,12 @@ function renderProfile(){
  const c=profile();$('#clientDirectory').hidden=!!c;$('#clientProfile').hidden=!c;if(!c)return;
  const people=state.clients.filter(matches);if(!people.some(x=>x.id===c.id))people.unshift(c);
  const site=statusNames[c.site_status]||c.site_status||'Not recorded';
- $('#clientProfile').innerHTML='<button type="button" class="ops-btn" id="clientBack">'+icon('arrow-left')+' All clients</button><div class="ops-split"><section class="ops-panel"><header class="ops-panel-head"><h2>Clients</h2></header><div class="ops-tools"><label class="ops-search">'+icon('search')+'<input id="clientProfileSearch" type="search" placeholder="Find client…" value="'+esc(state.query)+'" aria-label="Find client"></label></div><div class="ops-list client-profile-list">'+people.map(x=>'<button class="ops-list-person" type="button" data-select-client="'+esc(x.id)+'" aria-pressed="'+(x.id===c.id)+'"><span class="ops-person"><span class="ops-avatar">'+esc(initials(nameOf(x)))+'</span><span><strong>'+esc(nameOf(x))+'</strong><small>'+esc(x.email||x.contact_name||'')+'</small></span></span></button>').join('')+'</div></section><section class="ops-panel"><header class="ops-panel-head"><div class="ops-person"><span class="ops-avatar">'+esc(initials(nameOf(c)))+'</span><span><h2>'+esc(nameOf(c))+'</h2><small>'+esc(c.contact_name||c.email||'')+'</small></span></div><div class="ops-actions">'+badge(site,c.site_status==='live'?'good':'')+'<button type="button" class="ops-btn primary" id="clientEdit">'+icon('pencil')+' Edit client</button></div></header><div class="ops-tabs" role="tablist">'+tabs.map(([k,t])=>'<button type="button" role="tab" aria-selected="'+(state.tab===k)+'" data-profile-tab="'+k+'">'+icon(tabsIcon[k])+' '+t+'</button>').join('')+'</div><div class="ops-detail" id="clientProfileBody"></div><p id="clientProfileNotice" role="status" class="ops-footer"></p></section></div>';
+ $('#clientProfile').innerHTML='<button type="button" class="ops-btn" id="clientBack">'+icon('arrow-left')+' All clients</button><div class="ops-split"><section class="ops-panel"><header class="ops-panel-head"><h2>Clients</h2></header><div class="ops-tools"><label class="ops-search">'+icon('search')+'<input id="clientProfileSearch" type="search" placeholder="Find client…" value="'+esc(state.query)+'" aria-label="Find client"></label></div><div class="ops-list client-profile-list">'+people.map(x=>'<button class="ops-list-person" type="button" data-select-client="'+esc(x.id)+'" aria-pressed="'+(x.id===c.id)+'"><span class="ops-person"><span class="ops-avatar">'+esc(initials(nameOf(x)))+'</span><span><strong>'+esc(nameOf(x))+'</strong>'+subtitle(x)+'</span></span></button>').join('')+'</div></section><section class="ops-panel"><header class="ops-panel-head"><div class="ops-person"><span class="ops-avatar">'+esc(initials(nameOf(c)))+'</span><span><h2>'+esc(nameOf(c))+'</h2>'+subtitle(c)+'</span></div><div class="ops-actions">'+(c.site_status?badge(site,c.site_status==='live'?'good':''):'')+'<button type="button" class="ops-btn" id="clientEdit">'+icon('pencil')+' Edit</button>'+iconBtn('copy','Copy client','id="clientCopy"')+(contactOptions(c).length?'<button class="ops-btn primary" id="clientEmail">'+icon('mail')+' Email</button>':'')+iconBtn('trash-2','Delete client','id="clientDelete"','ops-red')+'</div></header><div class="ops-tabs" role="tablist">'+tabs.map(([k,t])=>'<button type="button" role="tab" aria-selected="'+(state.tab===k)+'" data-profile-tab="'+k+'">'+icon(tabsIcon[k])+' '+t+'</button>').join('')+'</div><div class="ops-detail" id="clientProfileBody"></div><p id="clientProfileNotice" role="status" class="ops-footer"></p></section></div>';
  $('#clientBack').onclick=()=>{state.selected=null;state.tab='overview';setAddress();render();};
  $('#clientEdit').onclick=()=>edit(c);
+ $('#clientDelete').onclick=()=>passwordAction(c);
+ $('#clientEmail').onclick=()=>{const email=contactOptions(c)[0];if(email)composeClients([c],email);};
+ $('#clientCopy').onclick=async()=>{try{await navigator.clipboard.writeText([fullName(c),businessOf(c),...contactOptions(c),c.phone,...phonesFor(c).map(p=>p.phone),...new Set([c.site_url,...(state.clientExtras[c.id]?.websites||[]).map(w=>w.site_url)])].filter(Boolean).join('\n'));$('#clientProfileNotice').textContent='Copied.';}catch{$('#clientProfileNotice').textContent='Could not copy.';}};
  document.querySelectorAll('[data-select-client]').forEach(b=>b.onclick=()=>openClient(b.dataset.selectClient));
  document.querySelectorAll('[data-profile-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.profileTab;setAddress();renderProfile();loadProfileTab();});
  $('#clientProfileSearch').oninput=e=>{state.query=e.target.value;$('#clientSearch').value=state.query;renderProfile();const s=$('#clientProfileSearch');s.focus();s.setSelectionRange(s.value.length,s.value.length);};
@@ -228,13 +289,11 @@ function renderProfileBody(){
  const signatureUnavailable=state.errors.signatures?'Agreement records unavailable.':!state.loaded.signatures?'Loading agreement records…':null;
  let html='';
  if(state.tab==='overview'){
-  html=section('Contact information',row('Contact',c.contact_name,true)+row('Phone',c.phone,true)+row('Website',c.site_url,true)+(safeUrl(c.site_url)?'<p>'+urlLink(c.site_url,'Open website')+'</p>':''))+
-     emailSection(c)+section('Account overview',row('Site status',statusNames[c.site_status]||c.site_status)+row('Hosting plan',c.hosting_plan)+row('Billing status (saved)',c.billing_status)+row('Assigned to',c.assigned_to)+row('Linked accounts',String(usersFor(c).size))+row('Agreement',signatureUnavailable||(signatures.length?'On file':'No signature recorded'))+row('Recent requests',requestsUnavailable||String(requests.length)))+
-     section('Connected records',row('Registered accounts',String(usersFor(c).size))+row('Square customers',String(idsFor(c,'square_customer').size))+row('CRM leads',String(idsFor(c,'crm').size))+navLink(linkURL(c),'Add or link a record'))+section('Internal notes','<p class="client-profile-notes">'+esc(c.notes||'No notes yet.')+'</p>')+
-     '<details class="ops-section"><summary>Advanced actions</summary><p class="ops-muted">Remove this client from the admin client directory. Portal account and related records will remain.</p><button class="ops-btn ops-red" id="clientRemove">'+icon('trash-2')+' Remove client</button></details>';
+  html='<div class="cp-summary">'+[c.hosting_plan&&c.hosting_plan!=='none'?badge(c.hosting_plan+' hosting'):null,c.billing_status&&c.billing_status!=='unknown'?badge(c.billing_status,c.billing_status==='active'?'good':''):null,c.assigned_to?badge(c.assigned_to):null].filter(Boolean).join('')+'</div>'+
+  '<div class="cp-contact-grid">'+section('Contact', (fullName(c)?'<div class="cp-line"><div class="cp-line-info">'+icon('user-round')+'<span><small>Full name</small><strong>'+esc(fullName(c))+'</strong></span></div>'+copyBtn(fullName(c),'name')+'</div>':'')+(businessOf(c)?'<div class="cp-line"><div class="cp-line-info">'+icon('building-2')+'<span><small>Business</small><strong>'+esc(businessOf(c))+'</strong></span></div>'+copyBtn(businessOf(c),'business')+'</div>':'')+(!fullName(c)&&!businessOf(c)?msg('No name saved'):'')+'<button class="ops-btn" id="clientQuickEdit">'+icon('pencil')+' Edit contact</button>')+
+  phoneSection(c)+'</div>'+emailSection(c)+websiteSection(c)+linkedSection(c)+(c.notes?section('Notes','<p class="client-profile-notes">'+esc(c.notes)+'</p>'):'');
  }else if(state.tab==='websites'){
-  const records=extras.websites;
-  html=section('Tracked websites',records===undefined?msg('Loading website registry…'):extras.websiteError?msg('Website registry unavailable: '+extras.websiteError):records.length?records.map(w=>'<article class="ops-lesson"><div><h3>'+esc(w.domain_name||w.site_url)+'</h3><p>'+urlLink(w.site_url)+'</p></div>'+badge(w.health_status==='unknown'?'Not checked':w.health_status+' · recorded',w.health_status==='up'?'good':w.health_status==='down'?'bad':'')+'<div class="client-profile-fields">'+row('Registrar',w.registrar)+row('Domain expiry',displayDate(w.domain_expires_on))+row('Expiry source',w.expiry_source==='registry_rdap'?'Registry RDAP':'Manual record')+row('Hosting provider',w.hosting_provider)+row('Hosting renewal',displayDate(w.hosting_renews_on))+row('SSL expiry',displayDate(w.ssl_expires_on))+row('Last health check',displayDate(w.health_checked_at))+'</div></article>').join(''):msg('No website registry record linked to this client.'))+section('Linked portal projects',extras.projects===undefined?msg('Loading portal projects…'):extras.projectError?msg('Portal project records unavailable.'):extras.projects.length?extras.projects.map(p=>row(p.display_name||'Project',p.status||'Not recorded')).join(''):msg('No portal projects linked to these accounts.'))+navLink('client-websites.html','Manage websites and renewals');
+  html=websiteSection(c,true)+(extras.projects?.length?section('Portal projects',extras.projects.map(p=>row(p.display_name||'Project',p.status||'')).join('')):'');
  }else if(state.tab==='billing'){
   if(!state.loaded.billing)html=msg('Loading Square billing records…');
   else {
@@ -248,7 +307,7 @@ function renderProfileBody(){
   html=section('Client requests',requestsUnavailable?msg(requestsUnavailable):requests.length?requests.map(r=>row(displayDate(r.created_at),r.title||r.request_type||'Service request')).join(''):msg('No linked requests on file.'))+navLink('requests.html','Open requests')+navLink('support-tickets.html','Open support tickets');
  }else if(state.tab==='agreements'){
   html=section('Signed agreements',signatureUnavailable?msg(signatureUnavailable):signatures.length?signatures.map((s,i)=>'<div class="ops-row"><span>'+esc(s.agreement_title||s.agreement_version||'Agreement')+'<small> · '+esc(displayDate(s.signed_at))+'</small></span><button class="ops-btn" data-signature="'+i+'">View signature</button></div>').join(''):msg('No signature recorded. Client status is independent of signatures.'));
- }else if(state.tab==='records'){html='<div id="clientRecordLinks"></div>';
+ }else if(state.tab==='records'){html=linkedSection(c)+'<div id="clientRecordLinks"></div>';
  }else if(state.tab==='integrations'){
   const records=extras.integrations;
   html=section('Portal access',row('Linked registered accounts',String(usersFor(c).size))+navLink('users.html','Manage users & access'))+
@@ -258,7 +317,13 @@ function renderProfileBody(){
  if(manualTypes[state.tab])html+='<div id="clientRecordLinks"></div>';
  body.innerHTML=html;wireContactActions(c,body);
  if($('#clientRecordLinks'))window.SHClientLinks?.recordsFor(c.id,$('#clientRecordLinks'),manualTypes[state.tab]||null);
- const remove=$('#clientRemove');if(remove)remove.onclick=async()=>{if(prompt('Type REMOVE to remove '+nameOf(c)+' from the Clients list. Portal records remain unchanged.')!=='REMOVE')return;const result=await db().from('admin_client_records').delete().eq('id',c.id);if(result.error){$('#clientProfileNotice').textContent=result.error.message;return;}state.selected=null;setAddress();await load();toast('Client removed from the Clients list.');};
+ const quick=$('#clientQuickEdit');if(quick)quick.onclick=()=>edit(c);
+ const link=$('#clientLinkWebsite');if(link)link.onclick=()=>linkWebsite(c);
+ const phoneForm=$('#clientAddPhone');
+ if(phoneForm)phoneForm.onsubmit=async e=>{e.preventDefault();const b=phoneForm.querySelector('button');b.disabled=true;try{await savePhone(c,null,phoneForm.elements.phone.value.trim(),phoneForm.elements.label.value.trim());}catch(err){$('#clientProfileNotice').textContent=err.message;b.disabled=false;}};
+ body.querySelectorAll('[data-edit-phone]').forEach(b=>b.onclick=async()=>{const id=b.dataset.editPhone,p=id==='primary'?{phone:c.phone,label:''}:phonesFor(c).find(p=>p.id===id);if(!p)return;const phone=prompt('Phone number',p.phone);if(phone===null)return;const label=id==='primary'?'':prompt('Label (optional)',p.label||'');if(label===null)return;try{await savePhone(c,id,phone.trim(),label.trim());}catch(err){$('#clientProfileNotice').textContent=err.message;}});
+ body.querySelectorAll('[data-remove-phone]').forEach(b=>b.onclick=async()=>{if(!confirm('Remove this phone number?'))return;try{await savePhone(c,b.dataset.removePhone,'','',true);}catch(err){$('#clientProfileNotice').textContent=err.message;}});
+ body.querySelectorAll('[data-unlink-website]').forEach(b=>b.onclick=async()=>{if(!confirm('Unlink this website? Its registry record will remain.'))return;b.disabled=true;const r=await db().from('admin_client_websites').update({client_id:null}).eq('id',b.dataset.unlinkWebsite).eq('client_id',c.id).select('id').single();if(r.error||!r.data){$('#clientProfileNotice').textContent='Unable to unlink website.';b.disabled=false;return;}await load();});
  body.querySelectorAll('[data-unlink-source]').forEach(b=>b.onclick=async()=>{if(!confirm('Unlink this record? The original account, customer and payments will remain.'))return;b.disabled=true;try{const {data,error}=await db().functions.invoke('admin-client-directory',{body:{action:'unlink',clientId:c.id,source:b.dataset.unlinkSource,id:b.dataset.unlinkId}});if(error||!data?.ok)throw Error(data?.error||error?.message||'Unlink failed');await load();}catch(err){$('#clientProfileNotice').textContent=err.message;b.disabled=false;}});
  body.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);$('#clientProfileNotice').textContent='Copied.';}catch{$('#clientProfileNotice').textContent='Could not copy. Select the text manually.';}});
  body.querySelectorAll('[data-signature]').forEach(b=>b.onclick=async()=>{const sig=signatures[Number(b.dataset.signature)];b.disabled=true;const {data,error}=await db().from('portal_agreement_signatures').select('signature_png').eq('id',sig.id).maybeSingle();b.disabled=false;if(error||!data?.signature_png||!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(data.signature_png))return alert('Signature unavailable.');const img=document.createElement('img');img.src=data.signature_png;img.alt='Saved signature';img.className='client-profile-signature';b.parentElement.after(img);b.remove();});
@@ -267,7 +332,7 @@ function renderProfileBody(){
 }
 async function loadProfileTab(){
  const c=profile();if(!c)return;const tab=state.tab,extras=state.clientExtras[c.id]??={};
- if(['overview','integrations'].includes(tab)&&linksFor(c).length&&extras.addresses===undefined&&!extras.loadingAddresses){
+ if(['overview','integrations','records'].includes(tab)&&linksFor(c).length&&extras.addresses===undefined&&!extras.loadingAddresses){
   extras.loadingAddresses=true;
   try{const data=await invokeDirectory('profile-addresses',c);extras.addresses=data.items||[];}catch{extras.addresses=[];extras.addressError=true;}finally{extras.loadingAddresses=false;}
  }
@@ -277,7 +342,7 @@ async function loadProfileTab(){
    const [sq,pay]=await Promise.all([readRows('square','id,crmid,userid,customerid,subscriptionid,name,company,email,plan,amount,status,cadence,startdate','id'),readRows('payments','id,squareid,crmid,customerid,status,amount,paid,created','id')]);
    state.subscriptions=sq.data||[];state.payments=pay.data||[];state.errors.subscriptions=sq.error;state.errors.payments=pay.error;
   }catch(e){state.errors.subscriptions=state.errors.payments=e;}finally{state.loaded.billing=true;state.loadingBilling=false;}
- }else if(tab==='websites'&&extras.websites===undefined&&!extras.loadingWeb){
+ }else if(['overview','websites'].includes(tab)&&extras.websites===undefined&&!extras.loadingWeb){
   extras.loadingWeb=true;try{const {data,error}=await db().from('admin_client_websites').select('id,client_id,domain_name,site_url,registrar,domain_expires_on,expiry_source,hosting_provider,hosting_renews_on,ssl_expires_on,health_status,health_checked_at').eq('client_id',c.id).order('domain_name');extras.websites=data||[];extras.websiteError=error?.message;const projects=usersFor(c).size?await readRows('portal_website_projects','id,user_id,display_name,status','id',q=>q.in('user_id',[...usersFor(c)])):{data:[]};extras.projects=projects.data||[];extras.projectError=projects.error?.message;}catch(e){extras.websites=[];extras.websiteError=e.message;}finally{extras.loadingWeb=false;}
  }else if(tab==='integrations'&&extras.integrations===undefined&&!extras.loadingIntegrations){
   extras.loadingIntegrations=true;try{if(!usersFor(c).size)extras.integrations=[];else{const {data,error}=await readRows('portal_integration_acceptances','id,provider,choice,accepted_at,connected_at,disconnected_at','id',q=>q.in('user_id',[...usersFor(c)]));extras.integrations=data||[];extras.integrationError=error?.message;}}catch(e){extras.integrations=[];extras.integrationError=e.message;}finally{extras.loadingIntegrations=false;}
@@ -287,9 +352,9 @@ async function loadProfileTab(){
 function openClient(id){const c=state.clients.find(x=>String(x.id)===String(id));if(!c)return;state.selected=String(id);state.tab='overview';setAddress();renderProfile();loadProfileTab();}
 async function load(){
  const client=db();if(!client)return;
- const [res,links,emails]=await Promise.all([readRows('admin_client_records','*','id'),readRows('admin_client_links','client_id,source,external_id,is_primary','external_id'),readRows('admin_client_emails','client_id,email','client_id')]);
+ const [res,links,emails,phones]=await Promise.all([readRows('admin_client_records','*','id'),readRows('admin_client_links','client_id,source,external_id,is_primary','external_id'),readRows('admin_client_emails','client_id,email','client_id'),readRows('admin_client_phones','id,client_id,phone,label','id')]);
  if(res.error){toast('Client records are unavailable: '+res.error.message);$('#clientList').innerHTML='<tr><td colspan="9" class="client-empty">Client records unavailable.</td></tr>';$('#clientSummary').textContent='Unable to load';return}
- state.clients=(res.data||[]).sort((a,b)=>nameOf(a).localeCompare(nameOf(b)));state.links=links.data||[];state.emails=emails.data||[];state.clientExtras={};state.loaded={};state.errors={links:links.error,emails:emails.error};state.requests=[];state.signatures=[];
+ state.clients=(res.data||[]).sort((a,b)=>nameOf(a).localeCompare(nameOf(b)));state.links=links.data||[];state.emails=emails.data||[];state.phones=phones.data||[];state.clientExtras={};state.loaded={};state.errors={links:links.error,emails:emails.error,phones:phones.error};state.requests=[];state.signatures=[];
  if(!state.ready){const p=new URLSearchParams(location.search);const id=p.get('client');if(state.clients.some(c=>String(c.id)===id)){state.selected=id;const tab=location.hash.slice(1);state.tab=tabs.some(([k])=>k===tab)?tab:'overview';}state.ready=true;}
  if(!profile())state.selected=null;
  render();
@@ -307,6 +372,7 @@ $('#clientTeam').onchange=e=>{state.team=e.target.value;state.page=0;picker?.cle
 $('#clientPrev').onclick=()=>{state.page--;render()};
 $('#clientNext').onclick=()=>{state.page++;render()};
 $('#newClient').onclick=()=>edit();
+$('#clientTrash').onclick=showTrash;
 
 $('#clientOverlay').onclick=e=>{if(e.target.id==='clientOverlay')close()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#clientOverlay').hidden)close()});

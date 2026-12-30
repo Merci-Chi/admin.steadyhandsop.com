@@ -142,12 +142,12 @@ test('recipient picker limits sales to listed active associates and returns only
  const links=[{client_id:'clientA',email:'linked@example.org'}];
  const tables={
   team_permissions:[{user_id:actor.id,role:'ADMIN',listed:true,active:true},{user_id:id,role:'SALES',listed:true,active:true},{user_id:'disabled',role:'SALES',active:false},{user_id:'hidden',role:'SALES',listed:false,active:true}],
-  admin_client_records:[{id:'clientA',company_name:'Example',email:'main@example.org'},{id:'clientB',company_name:'Missing'}],
+  admin_client_records:[{id:'clientA',company_name:'Example',email:'main@example.org'},{id:'clientB',company_name:'Missing'},{id:'archived',company_name:'Archived',email:'archived@example.org',deleted_at:'2026-12-29'}],
   admin_client_emails:[{client_id:'clientA',email:'secondary@example.org'}],
   admin_square_customers:[{customer_id:'square1',email:'square@example.org'},{customer_id:'square2',email:'other@example.org'}],
   crm:[{id,company:'Example lead',email:'lead@example.org'}]
  };
- const query=rows=>({order(){return this},not(){return this},eq(){return this},select(){return this},range(a,b){return {data:rows.slice(a,b+1)}}});
+ const query=rows=>({order(){return this},is(k,v){rows=rows.filter(r=>(r[k]??null)===v);return this},not(){return this},eq(){return this},select(){return this},range(a,b){return {data:rows.slice(a,b+1)}}});
  const db={from:table=>query(tables[table]||[]),rpc:()=>query(links),auth:{admin:{listUsers:async()=>({data:{users:authRows}})}}};
  const lookup=async(source,more={})=>(await api.recipients(db,actor.id,{action:'recipients',source,...more},r=>({...r,client_id:r.id==='square1'?'clientA':null}))).json();
  const sales=await lookup('sales');assert.equal(sales.items.length,1);assert.equal(sales.items[0].id,id);

@@ -12,7 +12,7 @@ const staff=(p:any)=>!!p&&(["ADMIN","SALES","STAFF","MOD","DEVELOPER","TEAM"].in
 const textFields="id,crmid,userid,customerid,name,company,email,phone,status,subscriptionid,updated,created";
 type DB=ReturnType<typeof createClient<any>>;
 async function rows(db:DB,table:string,fields:string,order:string){
- const out:any[]=[];for(let offset=0;;){let read=db.from(table).select(fields).order(order);if(table==="admin_client_emails")read=read.order("email");if(table==="admin_client_links")read=read.order("source"); const {data,error}=await read.range(offset,offset+499);if(error)throw Error(table+" unavailable");if(!data?.length)return out;out.push(...data);offset+=data.length;}
+ const out:any[]=[];for(let offset=0;;){let read=db.from(table).select(fields).order(order);if(table==="admin_client_records")read=read.is("deleted_at",null);if(table==="admin_client_emails")read=read.order("email");if(table==="admin_client_links")read=read.order("source"); const {data,error}=await read.range(offset,offset+499);if(error)throw Error(table+" unavailable");if(!data?.length)return out;out.push(...data);offset+=data.length;}
 }
 async function users(db:DB){
  const [profiles,team,requests,staffProfiles]=await Promise.all([rows(db,"portal_profiles","user_id,full_name,phone","user_id"),rows(db,"team_permissions","user_id,role,active,sales_enabled,listed","user_id"),rows(db,"portal_service_requests","user_id,company_name,created_at,preferred_contact_method,preferred_contact_value","id"),rows(db,"callcenter_profiles","user_id,display_name,phone,disabled_at","user_id")]);
@@ -67,7 +67,7 @@ async function clientContacts(db:DB,actor:string){
  for(const a of [...secondary,...external]){
   if(!byId.has(a.client_id))byId.set(a.client_id,[]);byId.get(a.client_id)!.push(a.email);
  }
- return clients.map(c=>({source:"client",id:c.id,client_id:c.id,company:c.company_name,name:str(c.contact_name),phone:str(c.phone),website:str(c.site_url),email:str(c.email),emails:byId.get(c.id)||[]}));
+ return clients.map(c=>({source:"client",id:c.id,client_id:c.id,company:addressOk(norm(c.company_name))||norm(c.company_name)===norm(c.contact_name)?"":str(c.company_name),name:addressOk(norm(c.contact_name))?"":str(c.contact_name),phone:str(c.phone),website:str(c.site_url),email:str(c.email),emails:byId.get(c.id)||[]}));
 }
 async function dispositions(db:DB){
  return rows(db,"admin_directory_reviews","user_id,disposition,email","user_id");
@@ -228,7 +228,7 @@ async function contactAction(db:DB,actor:string,b:any){
   const {data,error}=await db.from("crm").update({email:value}).eq("id",b.id).or("email.is.null,email.eq.\"\"").select("id").maybeSingle();
   if(error||!data)return response({error:"No update made. This lead may already have an email. Refresh and review."},409);
  }else if(b.source==="client"){
-  const {error}=await db.rpc("sh_admin_client_contact",{p_actor:actor,p_client:b.id,p_action:b.action,p_value:value});
+  const {error}=b.action==="edit-email"?await db.rpc("sh_admin_client_edit_email",{p_actor:actor,p_client:b.id,p_old:norm(b.oldEmail),p_new:value}):await db.rpc("sh_admin_client_contact",{p_actor:actor,p_client:b.id,p_action:b.action,p_value:value});
   if(error)return response({error:"Contact changed or no longer linked. Refresh and review the profile."},409);
  }else return response({error:"Use an existing client or lead."},400);
  return response({ok:true,email:value});
@@ -288,7 +288,13 @@ Deno.serve(async req=>{
   const b=await req.json().catch(()=>null);if(!b)return response({error:"Invalid request"},400);
   if(!req.headers.has("origin")&&b.action!=="resolve-recipients")return response({error:"Origin required"},403);
   if(["review-users","preview-delete","delete-users"].includes(b.action))return await moderate(db,user,b);
-  if(["add-email","remove-email","primary-email","primary-square"].includes(b.action))return await contactAction(db,user.id,b);
+  if(["add-email","edit-email","remove-email","primary-email","primary-square"].includes(b.action))return await contactAction(db,user.id,b);
+  if(b.action==="client-trash-list"){
+   const offset=Math.max(0,Math.floor(Number(b.offset)||0));
+   const {data,error}=await db.from("admin_client_records").select("id,company_name,contact_name,email,deleted_at").not("deleted_at","is",null).order("deleted_at",{ascending:false}).order("id").range(offset,offset+99);
+   if(error)return response({error:"Client Trash unavailable."},503);
+   return response({items:data,more:data.length===100});
+  }
   if(["record-context","record-link","record-unlink"].includes(b.action)){
    const params={p_actor:user.id,p_type:str(b.type),p_id:str(b.id)};
    if(!params.p_type||!params.p_id)return response({error:"Select a source record."},400);
@@ -333,9 +339,9 @@ Deno.serve(async req=>{
    const conflict=related.map(r=>byKey.get(r.source+":"+r.external_id)).filter(Boolean);
    if(new Set(conflict).size>1||clientId&&conflict.some(x=>x!==clientId))return response({error:"The related records point to different clients. Review the existing links first."},409);
    const target=clientId||conflict[0]||null;
-   const fields={company_name:str(b.company)||candidate.company||candidate.name||candidate.email,contact_name:candidate.name,email:candidate.email,phone:candidate.phone,site_url:candidate.website};
+   const fields={company_name:typeof b.company==="string"?str(b.company):candidate.company||"",contact_name:candidate.name,email:candidate.email,phone:candidate.phone,site_url:candidate.website};
    const {data,error}=await db.rpc("sh_admin_attach_client",{p_actor:user.id,p_client:target,p_source:b.source,p_external:b.id,p_fields:fields,p_related:related});
-   if(error)return response({error:"The record could not be attached. It may already be linked or the business name may be missing."},409);
+   if(error)return response({error:"The record could not be attached. It may already be linked, archived, or missing contact information."},409);
    return response({clientId:data});
   }
   return response({error:"Unknown action"},400);

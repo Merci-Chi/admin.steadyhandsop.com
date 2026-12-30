@@ -779,16 +779,7 @@ function compose(initial=null,records=[]){
   if(marketing(template(draft.template))!==newsletter)draft={...draft,template:'',subject:'',body:'',button_url:'',button_label:''};
   return true;
  }
- async function people(){
-  const form=modal('Choose recipients',
-  `<div class="sc-tools"><select id="scSource" aria-label="Recipient group">${opt(newsletterOnly?[['subscribers','Newsletter subscribers']]:sources,source)}</select>
-  ${search('scFind','Search name, email or business',q)}${B('find','search','Search')}</div>
-  <div id="scManual" class="sc-tools" ${newsletter?'hidden':''}><input type="text" id="scAddresses" aria-label="Additional email addresses" placeholder="Add addresses separated by commas">${B('manual','plus','Add')}</div>
-  <div class="sc-pair">${check('Select page · primary addresses','all',false,'id="scPickAll"')}${B('clear','list-x','Clear selection','sc-small')}</div>
-  <div class="sc-people" id="scRows"></div><div id="scPaging"></div>
-  <div class="sc-pair"><strong id="scPicked"></strong>${help('Ctrl or ⌘ toggles a row. Shift selects a range.')}</div><div class="sc-chips" id="scChosen"></div>`,
-  saveFoot('Write message','arrow-right'),async()=>{
-   if(!newsletter&&$('scAddresses').value.trim())addManual();
+ async function advance(){
    const selected=chosen();
    if(!selected.length)throw Error('Select at least one valid email address.');
    const verified=[],linked=selected.filter(p=>!['manual','subscriber'].includes(p.source));
@@ -805,10 +796,22 @@ function compose(initial=null,records=[]){
     if(!refreshed||!addresses(refreshed).includes(p.email)){invalid.push(p.email);selection.selected.delete(recipientKey(p))}
     else verified.push({...refreshed,email:p.email});
    }
-   if(invalid.length){selectionUI();throw Error(invalid.length+' changed or unlinked addresses removed. Review recipients again.')}
+   if(invalid.length){if($('scPickAll'))selectionUI();throw Error(invalid.length+' changed or unlinked addresses removed. Review recipients again.')}
    recips=dedup(verified);duplicates=selected.length-recips.length;previewIndex=0;
    if(Object.keys(financeFields).length&&draft.template===(initial?key(initial):''))for(const p of recips)if(p.source==='client'&&p.id===records[0].id)personal[p.email]={...financeFields,...personal[p.email]};
    write();
+ }
+ async function people(){
+  const form=modal('Choose recipients',
+  `<div class="sc-tools"><select id="scSource" aria-label="Recipient group">${opt(newsletterOnly?[['subscribers','Newsletter subscribers']]:sources,source)}</select>
+  ${search('scFind','Search name, email or business',q)}${B('find','search','Search')}</div>
+  <div id="scManual" class="sc-tools" ${newsletter?'hidden':''}><input type="text" id="scAddresses" aria-label="Additional email addresses" placeholder="Add addresses separated by commas">${B('manual','plus','Add')}</div>
+  <div class="sc-pair">${check('Select page · primary addresses','all',false,'id="scPickAll"')}${B('clear','list-x','Clear selection','sc-small')}</div>
+  <div class="sc-people" id="scRows"></div><div id="scPaging"></div>
+  <div class="sc-pair"><strong id="scPicked"></strong>${help('Ctrl or ⌘ toggles a row. Shift selects a range.')}</div><div class="sc-chips" id="scChosen"></div>`,
+  saveFoot('Write message','arrow-right'),async()=>{
+   if(!newsletter&&$('scAddresses').value.trim())addManual();
+   await advance();
   },true,async(a,id)=>{
    if(a==='find'){q=$('scFind').value;skip=0;await loadPeople()}
    if(a==='peopleprev'||a==='peoplenext'){skip+=a==='peopleprev'?-100:100;await loadPeople()}
@@ -880,7 +883,7 @@ function compose(initial=null,records=[]){
   form.elements.template.onchange=e=>{
    const chosenTemplate=template(e.target.value),t=chosenTemplate?editableTemplate(chosenTemplate):null;
    if(previous===e.target.value)return;
-   if((form.elements.body.value||form.elements.subject.value)&&!confirm('Replace the current subject, message and button?')){
+   if((form.elements.subject.value||(form.elements.body.value&&form.elements.body.value!=='{{greeting}} {{first_name}},\n\n'))&&!confirm('Replace the current subject, message and button?')){
     e.target.value=previous;capture();return;
    }
    previous=e.target.value;
@@ -1012,6 +1015,7 @@ function compose(initial=null,records=[]){
   if(isWelcome)tab='templates';
   await done(queued+' '+(status==='queued'?'queued':status==='draft'?'drafts saved':'submitted for review')+' · '+skipped+' skipped. Check All messages for individual results.');
  }
+ if(params.get('draft')==='1'&&records.length===1&&chosen().length===1&&!newsletter)return advance().catch(()=>people());
  return people();
 }
 function resetFilters(next){

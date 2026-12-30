@@ -7249,3 +7249,40 @@ body.sh-unified-design>.app>.topbar .ops-btn svg{width:16px;height:16px}
 .sh-linked-list .ops-row>div:first-child{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
 .sh-linked-list small{color:#61748a}
 #clientRecordLinks{display:grid;gap:10px}
+
+/* Unified client profile: compact contacts and identity, no other page affected. */
+.page-admin-clients #clientProfile .ops-split{grid-template-columns:minmax(180px,218px) minmax(0,1fr);align-items:start;gap:12px}
+.page-admin-clients #clientProfile .ops-panel{min-width:0}
+.page-admin-clients #clientProfile .ops-panel-head{padding:12px 14px;gap:8px;flex-wrap:wrap}
+.page-admin-clients #clientProfile .ops-person{min-width:0;gap:9px}
+.page-admin-clients #clientProfile .ops-person>span:last-child{min-width:0;flex:1}
+.page-admin-clients #clientProfile .ops-person small,.page-admin-clients #clientProfile .ops-person strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page-admin-clients #clientProfile .ops-person h2{overflow-wrap:anywhere;font-size:18px;margin:0}
+.page-admin-clients #clientProfile .ops-avatar{width:32px;height:32px;min-width:32px;font-size:13px}
+.page-admin-clients #clientProfile .ops-list-person{padding:10px 12px;min-width:0;text-align:left}
+.page-admin-clients #clientProfile .ops-list-person .ops-person{width:100%}
+.page-admin-clients #clientProfile .ops-tabs{display:flex;flex-wrap:wrap;overflow:visible;gap:0}
+.page-admin-clients #clientProfile .ops-tabs button{font-size:12px;padding:9px 10px;white-space:nowrap}
+.page-admin-clients #clientProfile .ops-detail{padding:12px;display:grid;gap:10px;min-width:0}
+.page-admin-clients #clientProfile .ops-section{margin:0;padding:12px;min-width:0;border-radius:10px}
+.page-admin-clients #clientProfile .ops-section h3{font-size:14px;margin:0 0 7px}
+.page-admin-clients #clientProfile .ops-footer:empty,.page-admin-clients #clientDataNotice:empty,.page-admin-clients .cp-summary:empty{display:none}
+.page-admin-clients .cp-contact-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:start}
+.page-admin-clients .cp-line{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--border,#e0e7ef);min-width:0;flex-wrap:wrap}
+.page-admin-clients .cp-line:last-child{border-bottom:0}
+.page-admin-clients .cp-line-info{display:flex;gap:8px;align-items:center;min-width:0;flex:1 1 150px}
+.page-admin-clients .cp-line-info>svg{flex:none;width:16px;height:16px;color:#3574ad}
+.page-admin-clients .cp-line-info>span{min-width:0;overflow-wrap:anywhere;font-size:13px}
+.page-admin-clients .cp-line small{display:block;font-size:11px;overflow-wrap:anywhere}
+.page-admin-clients .cp-line .ops-actions{gap:4px;flex-wrap:wrap}
+.page-admin-clients .cp-line .ops-btn,.page-admin-clients .cp-add .ops-btn,.page-admin-clients #clientProfile .ops-panel-head .ops-btn{min-height:32px;padding:5px 8px;font-size:12px}
+.page-admin-clients .cp-icon{min-width:32px;justify-content:center;display:inline-flex;align-items:center;padding:5px!important}
+.page-admin-clients .cp-icon svg{width:15px;height:15px}
+.page-admin-clients .cp-add{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.page-admin-clients .cp-add input{flex:1 1 120px;width:0;min-width:100px;border:1px solid #dce4ed;border-radius:7px;padding:7px 9px;font:inherit;font-size:12px;background:var(--surface,#fff);color:inherit}
+.page-admin-clients .cp-summary{display:flex;gap:6px;flex-wrap:wrap}
+.page-admin-clients #clientProfile .ops-muted{margin:5px 0;font-size:12px}
+.page-admin-clients #clientProfileNotice:not(:empty){padding:8px 12px}
+.page-admin-clients #clientBack{margin-bottom:8px}
+@media(max-width:940px){.page-admin-clients .cp-contact-grid{grid-template-columns:1fr}}
+@media(max-width:720px){.page-admin-clients #clientProfile .ops-split{grid-template-columns:1fr}.page-admin-clients #clientProfile .client-profile-list{max-height:172px;overflow:auto}}

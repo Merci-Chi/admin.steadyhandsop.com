@@ -114,13 +114,19 @@ Deno.serve(async (req) => {
     const sessionId = verifiedSessionId(jwt);
     if (!sessionId) return json({error:"Sign in again."},401);
 
-    if (["unlock","agreement-trash","agreement-restore"].includes(body.action)) {
+    if (["unlock","agreement-trash","agreement-restore","client-trash","client-restore"].includes(body.action)) {
       if (typeof body.masterPassword !== "string" || !body.masterPassword.length ||
           body.masterPassword.length > 256) return json({error:"Enter your master password."},400);
       const {data: reserved,error: attemptError} = await db.rpc("admin_vault_master_attempt",{p_owner:user.id});
       if (attemptError) throw new Error("database");
       if (reserved !== true) return json({error:"Too many unlock attempts. Wait 10 minutes."},429);
       if (!(await matchesMaster(body.masterPassword))) return json({error:"Incorrect master password."},403);
+      if (body.action === "client-trash" || body.action === "client-restore") {
+        if (typeof body.clientId !== "string" || !uuid.test(body.clientId)) return json({error:"Select a client."},400);
+        const result=await db.rpc("sh_admin_client_trash",{p_actor:user.id,p_client:body.clientId,p_restore:body.action==="client-restore"});
+        if(result.error || result.data!==1) return json({error:"Client change not confirmed. Refresh and try again."},409);
+        return json({ok:true,count:result.data});
+      }
       if (body.action !== "unlock") {
         if (!Array.isArray(body.records) || body.records.length < 1 || body.records.length > 100) return json({error:"Select 1–100 agreements."},400);
         const result=await db.rpc("sh_admin_agreement_trash",{p_actor:user.id,p_records:body.records,p_restore:body.action==="agreement-restore"});
