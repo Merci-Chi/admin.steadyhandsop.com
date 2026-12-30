@@ -3,11 +3,13 @@
 'use strict';
 const LIMIT=5, tz='America/Los_Angeles';
 const pretty=v=>v==null||v===''?'—':String(v).replace(/_/g,' ').replace(/^./,c=>c.toUpperCase());
-const date=v=>!v?'—':(/^\d{4}-\d{2}-\d{2}$/.test(v)?new Date(v+'T12:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',dateStyle:'medium'}):new Date(v).toLocaleString('en-US',{timeZone:tz,dateStyle:'medium',timeStyle:'short'}));
+const date=v=>!v||!Number.isFinite(Date.parse(v))?'—':(/^\d{4}-\d{2}-\d{2}$/.test(v)?new Date(v+'T12:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',dateStyle:'medium'}):new Date(v).toLocaleString('en-US',{timeZone:tz,dateStyle:'medium',timeStyle:'short'}));
 const money=(v,c='USD')=>v==null||!c?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:c.toUpperCase()}).format(Number(v)/100);
 const path=(page,key,id)=>id==null?page:page+'?'+key+'='+encodeURIComponent(id);
 const name=r=>r.contact_name||r.company_name||r.email||'Unnamed record';
 const account=r=>r.company_name||r.contact_name||r.email||'Unnamed record';
+const distinct=(a,b)=>a&&b&&String(a).trim().toLowerCase()!==String(b).trim().toLowerCase()?b:'';
+const identity=r=>{const primary=name(r),secondary=distinct(primary,r.company_name)||distinct(primary,r.email);return {primary,secondary}};
 const active=q=>q.is('deleted_at',null), unarchived=q=>q.or('admin_archived.eq.false,admin_archived.is.null');
 const row=(cells,href,clientId)=>({cells,href,clientId});
 const byDate=(a,b)=>String(b.when||'').localeCompare(String(a.when||''));
@@ -45,7 +47,7 @@ async function dealPanel(ctx,payout=false){
 }
 async function directory(ctx,source){
  const d=await edge(ctx,'admin-client-directory',{action:'list',source,query:'',offset:0,staff:'customers',filter:'all',sort:'name'});if(!Array.isArray(d.items)||d.warnings?.length)throw Error('Directory unavailable');
- return {count:Number.isSafeInteger(d.total)?d.total:null,rows:d.items.slice(0,LIMIT).map(r=>row([r.name||r.company||r.email,r.email,pretty(r.source)],r.client_id?path('clients.html','client',r.client_id):source==='users'?'users.html':'client-directory.html',r.client_id))};
+ return {count:Number.isSafeInteger(d.total)?d.total:null,rows:d.items.slice(0,LIMIT).map(r=>row([r.name||r.company||r.email,distinct(r.name||r.company||r.email,r.email),pretty(r.source)],r.client_id?path('clients.html','client',r.client_id):source==='users'?'users.html':'client-directory.html',r.client_id))};
 }
 async function mail(ctx,newsletter=false,automated=false){return cache(ctx,'mail:'+newsletter+':'+automated,async()=>{
  const d=await edge(ctx,'sh-email-control',{action:'state',status:'all',offset:0,limit:100,newsletter,automated});if(!d.isAdmin||!Array.isArray(d.jobs))throw Error('Email unavailable');return d
@@ -60,7 +62,7 @@ async function attention(ctx,pages=null){
  })());
  const results=await Promise.allSettled(jobs),records=[...new Map(results.flatMap(x=>x.status==='fulfilled'?x.value:[]).filter(Boolean).map(r=>[r.key,r])).values()].sort((a,b)=>(a.priority==='high'?0:1)-(b.priority==='high'?0:1)||byDate({when:a.date},{when:b.date}));
  const partial=results.some(r=>r.status==='rejected');
- return {rows:records.slice(0,LIMIT).map(r=>row([r.title+(r.subtitle?' · '+r.subtitle:''),r.sourceLabel,r.status],r.route,r.clientId)),count:partial?null:records.length,partial};
+ return {rows:records.slice(0,LIMIT).map(r=>({...row([r.title,r.sourceLabel,r.status],r.route,r.clientId),subtitle:distinct(r.title,r.subtitle),priority:r.priority,when:r.date})),count:partial?null:records.length,partial};
 }
 async function calendar(ctx){
  const now=ctx.now,day=root.SHAdminAlertsCore.dayInPacific(now),until=root.SHOperationsCore.shift(day,30),end=midnight(root.SHOperationsCore.shift(until,1)).toISOString();
@@ -79,7 +81,7 @@ async function calendar(ctx){
  const events=root.SHOperationsCore.build('company-calendar',raw,now.toISOString()).filter(r=>{const d=root.SHOperationsCore.keyDate(r.when);return d>=day&&d<=until});
  for(const c of raw.birthdays){const b=root.SHAdminAlertsCore.birthdayOccurrence(c.birthday,now);if(b&&b.days<=30)events.push({title:name(c),source:'Birthday',when:b.date,path:path('clients.html','client',c.id)})}
  events.sort((a,b)=>String(a.when).localeCompare(String(b.when)));
- return {count:results.some(r=>r.status==='rejected')?null:events.length,partial:results.some(r=>r.status==='rejected'),rows:events.slice(0,LIMIT).map(r=>row([r.title,r.source,date(r.when)],r.path))};
+ return {count:results.some(r=>r.status==='rejected')?null:events.length,partial:results.some(r=>r.status==='rejected'),rows:events.slice(0,LIMIT).map(r=>({...row([r.title,r.source,date(r.when)],r.path),when:r.when}))};
 }
 async function payments(ctx){
  const res=await read(ctx.c,'payments','id,customerid,crmid,squareid,status,amount,currency,created,paid',{order:'created'});
@@ -96,6 +98,13 @@ function midnight(day){
  const target=Date.parse(day+'T00:00:00Z');let t=target;
  for(let i=0;i<3;i++){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date(t));const get=k=>Number(parts.find(p=>p.type===k).value);const local=Date.UTC(get('year'),get('month')-1,get('day'),get('hour'),get('minute'),get('second'));t+=target-local;}return new Date(t);
 }
+function trendBins(start,end){
+ if(!start||!end)return [];
+ const span=Math.round((Date.parse(end)-Date.parse(start))/86400000)+1;if(!Number.isFinite(span)||span<2||span>366)return [];
+ const step=Math.ceil(span/7),bins=[];
+ for(let i=0;i<span;i+=step)bins.push({start:root.SHOperationsCore.shift(start,i),end:root.SHOperationsCore.shift(start,Math.min(span-1,i+step-1))});
+ return bins;
+}
 async function analytics(ctx){
  const days=root.SHOperationsCore.period(ctx.period,root.SHAdminAlertsCore.dayInPacific(ctx.now),ctx.from,ctx.to);if(!days)throw Error('Select a valid date range');
  const range={start:days[0]?midnight(days[0]):null,end:days[1]?midnight(root.SHOperationsCore.shift(days[1],1)):null};
@@ -106,14 +115,17 @@ async function analytics(ctx){
   ['Completed Square payments',()=>read(ctx.c,'payments','id',{filter:q=>filter(q.eq('status','COMPLETED'),'paid'),count:true,limit:1})],
   ['New clients',()=>read(ctx.c,'admin_client_records','id',{filter:q=>filter(active(q),'created_at'),count:true,limit:1})]
  ];
- const results=await Promise.allSettled(jobs.map(([,fn])=>fn()));
- return {rows:jobs.map(([label],i)=>row([label,results[i].status==='fulfilled'&&results[i].value.count!=null?results[i].value.count.toLocaleString():'Unavailable'],'company-analytics.html')),partial:results.some(r=>r.status==='rejected')};
+ const bins=trendBins(days[0],days[1]);
+ const [results,trend]=await Promise.all([Promise.allSettled(jobs.map(([,fn])=>fn())),Promise.allSettled(bins.map(async b=>({...b,count:(await read(ctx.c,'callcenter_call_activity','id',{filter:q=>q.gte('created_at',midnight(b.start).toISOString()).lt('created_at',midnight(root.SHOperationsCore.shift(b.end,1)).toISOString()),count:true,limit:1})).count})))]);
+ const counts=results.map(r=>r.status==='fulfilled'?r.value.count:null);
+ const trendOK=trend.length>0&&trend.every(r=>r.status==='fulfilled'&&r.value.count!=null);
+ return {rows:jobs.map(([label],i)=>row([label,counts[i]],'company-analytics.html')),partial:counts.some(n=>n==null),trend:trendOK?trend.map(r=>r.value):[],trendUnavailable:bins.length>0&&!trendOK};
 }
 const panels={
  action:panel('Action Center','list-todo','action-center.html',['Issue','Source','Status'],ctx=>attention(ctx)),
  calendar:panel('Company Calendar','calendar-days','company-calendar.html',['Event','Type','Date · PT'],calendar),
  analytics:panel('Analytics','chart-no-axes-combined','company-analytics.html',['Metric','Recorded'],analytics),
- clients:panel('All Clients','briefcase-business','clients.html',['Name / business','Email','Status'],basic('admin_client_records','id,company_name,contact_name,email,site_status,updated_at',{filter:active,order:'updated_at'},r=>row([name(r)+(r.company_name&&r.contact_name?' · '+r.company_name:''),r.email,pretty(r.site_status)],path('clients.html','client',r.id)))),
+ clients:panel('All Clients','briefcase-business','clients.html',['Name / business','Email','Status'],basic('admin_client_records','id,company_name,contact_name,email,site_status,updated_at',{filter:active,order:'updated_at'},r=>({...row([identity(r).primary,distinct(identity(r).primary,r.email),pretty(r.site_status)],path('clients.html','client',r.id)),subtitle:distinct(identity(r).primary,r.company_name)}))),
  requests:panel('Client & Website Requests','inbox','requests.html',['Request','Status','Date · PT'],async ctx=>{const [a,b]=await Promise.all([read(ctx.c,'website_requests','id,company_name,status,created_at',{filter:active,order:'created_at'}),read(ctx.c,'portal_service_requests','id,company_name,title,status,created_at',{filter:active,order:'created_at'})]);return {count:a.count!=null&&b.count!=null?a.count+b.count:null,rows:[...a.records.map(r=>({...r,type:'website'})),...b.records.map(r=>({...r,type:'portal'}))].sort((a,b)=>byDate({when:a.created_at},{when:b.created_at})).slice(0,LIMIT).map(r=>row([r.company_name||r.title||'Website request',pretty(r.status),date(r.created_at)],path('requests.html','record',r.type+':'+r.id)))}}),
  developer:panel('Developer Requests','message-square','developer-requests.html',['Business / site','Status','Date · PT'],basic('preview_developer_requests','id,business_name,site_slug,status,created_at',{filter:active,order:'created_at'},r=>row([r.business_name||r.site_slug,pretty(r.status),date(r.created_at)],path('developer-requests.html','record',r.id)))),
  support:panel('Support Tickets','life-buoy','support-tickets.html',['Ticket','Website','Priority','Status'],basic('sh_email_support_tickets','id,support_code,app_key,operation,priority,status,created_at',{filter:active,order:'created_at'},r=>row([r.support_code,pretty(r.app_key),pretty(r.priority),pretty(r.status)],path('support-tickets.html','code',r.support_code)))),
@@ -129,7 +141,7 @@ const panels={
  deals:panel('Deals','handshake','deals.html',['Client / business','Associate','Sale','Status'],ctx=>dealPanel(ctx)),
  follow:panel('Follow-ups','calendar-clock','follow-ups.html',['Issue','Source','Status'],ctx=>attention(ctx,['follow-ups.html'])),
  dnc:panel('Do Not Call','phone-off','dnc.html',['Registry','Count'],async ctx=>{const r=(await edge(ctx,'admin-dnc-registry',{action:'stats'})).result;if(!r)throw Error('Registry unavailable');return {rows:[['All unique numbers',r.total],['Internal DNC',r.dnc],['Not registered',r.unregistered],['Needs review',r.review]].map(x=>row(x,'dnc.html'))}}),
- quality:panel('Data Management','database','data-management.html',['Check','Count'],async ctx=>{const r=(await edge(ctx,'admin-dnc-registry',{action:'quality'})).result;if(!r)throw Error('Data unavailable');return {rows:[['CRM records',r.crm_records],['Duplicate phone numbers',r.duplicate_numbers],['DNC numbers',r.suppressed],['Unassigned',r.unassigned]].map(x=>row(x,'data-management.html'))}}),
+ quality:panel('Data Management','database','data-management.html',['Check','Count'],async ctx=>{const r=(await edge(ctx,'admin-dnc-registry',{action:'quality'})).result;if(!r)throw Error('Data unavailable');return {rows:[['CRM records',r.crm_records],['Duplicate phone numbers',r.duplicate_numbers],['Unassigned',r.unassigned]].map(x=>row(x,'data-management.html'))}}),
  calls:panel('Call Management','phone-call','call-management.html',['Associate','Outcome','Date · PT'],async ctx=>{const people=await teamMap(ctx);return basic('callcenter_call_activity','id,user_id,outcome,created_at',{order:'created_at',count:false},r=>row([people.get(String(r.user_id))||'—',pretty(r.outcome),date(r.created_at)],path('call.html','id',r.id)))(ctx)}),
  phones:panel('Phone Numbers','phone-forwarded','phones.html',['Number','Label','Status'],basic('callcenter_phone_numbers','id,phone_number,label,active,twilio_status,created_at',{order:'created_at'},r=>row([root.SHPhone.format(r.phone_number),r.label,r.active?'Active':'Inactive'],'phones.html'))),
  users:panel('Users & Access','user-round-cog','users.html',['Account','Email','Source'],ctx=>directory(ctx,'users')),
@@ -160,44 +172,103 @@ const panels={
  secrets:panel('Secrets','lock-keyhole','secrets.html',[],null)
 };
 const groups={
- dashboard:{label:'Dashboard',keys:['action','calendar','analytics','clients','deals','finance','requests','support','websites','tasks','email','payouts']},
- requests:{label:'Requests & Support',keys:['requests','developer','support']},
- team:{label:'Team',keys:['associates','status','performance','hours','tasks','onboarding','agreements']},
- sales:{label:'Sales & CRM',keys:['leads','pipeline','deals','follow','dnc','quality','calls','phones']},
- clients:{label:'Clients',keys:['clients','users','unlinked','websites','integrations','bookings','documents']},
- communications:{label:'Communications',keys:['email','automations','newsletters','welcome','policies','mailboxes']},
- finance:{label:'Finance',keys:['finance','payments','subscriptions','expenses','payouts','merchants']},
- development:{label:'Development',keys:['develop','preview']},
- settings:{label:'System & Settings',keys:['systemIntegrations','emailIntegrations','login','audit','system','secrets']}
+ dashboard:{label:'Dashboard',layout:[['analytics'],['action','calendar'],['finance']]},
+ requests:{label:'Requests & Support',layout:[['support'],['requests','developer']]},
+ team:{label:'Team',layout:[['tasks'],['associates','status'],['onboarding','agreements'],['hours']],shortcuts:['performance']},
+ sales:{label:'Sales & CRM',layout:[['leads','pipeline'],['follow'],['deals'],['dnc','quality'],['calls','phones']]},
+ clients:{label:'Clients',layout:[['clients'],['websites'],['users','unlinked'],['bookings','documents'],['integrations']]},
+ communications:{label:'Communications',layout:[['email'],['automations','newsletters'],['welcome','policies'],['mailboxes']]},
+ finance:{label:'Finance',layout:[['finance'],['payments'],['subscriptions'],['expenses','payouts'],['merchants']]},
+ development:{label:'Development',layout:[['develop','preview']]},
+ settings:{label:'System & Settings',layout:[['system','systemIntegrations'],['emailIntegrations'],['login'],['audit']],shortcuts:['secrets']}
 };
-root.SHCategoryHubsCore={read,all,groups,panels,complete,attention,calendar,analytics,midnight};
-if(!root.document||!root.document.getElementById('shHub'))return;
-const doc=root.document,$=id=>doc.getElementById(id);
+for(const g of Object.values(groups))g.keys=[...g.layout.flat(),...(g.shortcuts||[])];
 const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon=n=>'<i data-lucide="'+n+'" aria-hidden="true"></i>';
+const statusTone=v=>{
+ const s=String(v??'').toLowerCase().replace(/[_-]/g,' ').trim();
+ if(['completed','resolved','signed','published','active','enabled','connected','paid','live','up','up · recorded','confirmed','approved','won','sold','responded','sent'].includes(s))return 'good';
+ if(['failed','error','high','critical','overdue','expired','down','rejected','conflicting links'].includes(s))return 'danger';
+ if(['pending','due','new','open','draft','needs review','awaiting payment','awaiting connection','upcoming','scheduled','in progress','follow up','needs scheduling'].includes(s))return 'warn';
+ return 'neutral';
+};
+const statusCell=(v)=>v==null||v===''||v==='—'?'—':'<span class="sh-hub-badge tone-'+statusTone(v)+'">'+esc(v)+'</span>';
+const isStatus=c=>/^(status|priority|stage|health|access|completion|onboarding|agreement|publication|recorded status|outcome)$/i.test(c);
+const listKeys=new Set(['action','follow','calendar']);
+const statKeys=new Set(['finance','dnc','quality','systemIntegrations','system']);
+const subhead={finance:'All time',calendar:'Next 30 days'};
+const metricIcons=['contact-round','phone-call','receipt','briefcase-business'];
+const statIcons={finance:['credit-card','wallet','banknote'],dnc:['phone','phone-off','circle-minus','circle-alert'],quality:['database','copy','user-round'],systemIntegrations:['plug','credit-card'],system:['database','shield-check']};
+const shortDate=k=>new Date(k+'T12:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',month:'short',day:'numeric'});
+const dateKey=v=>root.SHOperationsCore.keyDate(v);
+function recordLink(x,p,content){return x.href&&x.href!==p.href?'<a class="sh-hub-record" href="'+esc(x.href)+'">'+content+'</a>':content}
+function clientLink(x){const href=x.clientId?path('clients.html','client',x.clientId):null;return href&&href!==x.href?'<a class="sh-hub-client" title="Open linked client" aria-label="Open linked client" href="'+esc(href)+'">'+icon('user-round')+'</a>':''}
+function tableMarkup(p,rows){
+ const hasClients=rows.some(x=>clientLink(x));
+ return '<div class="sh-hub-scroll"><table><thead><tr>'+p.columns.map(c=>'<th scope="col">'+esc(c)+'</th>').join('')+(hasClients?'<th scope="col"><span class="sr-only">Client</span></th>':'')+'</tr></thead><tbody>'+rows.map(x=>'<tr>'+x.cells.map((c,i)=>{
+ const col=p.columns[i],value=c==null?'—':c;
+ const markup=i===0?recordLink(x,p,esc(value||'—'))+(x.subtitle?'<small>'+esc(x.subtitle)+'</small>':''):isStatus(col)?statusCell(value):esc(value);
+ return '<td'+(/^(amount|sale|count)$/i.test(col)?' class="sh-hub-number"':'')+'>'+markup+'</td>';
+ }).join('')+(hasClients?'<td class="sh-hub-client-cell">'+clientLink(x)+'</td>':'')+'</tr>').join('')+'</tbody></table></div>';
+}
+function listMarkup(key,p,rows){return '<ul class="sh-hub-list">'+rows.map(x=>{
+ const day=key==='calendar'&&dateKey(x.when),details=key==='calendar'?x.cells[1]+(String(x.when).includes('T')?' · '+new Date(x.when).toLocaleTimeString('en-US',{timeZone:tz,hour:'numeric',minute:'2-digit'})+' PT':''):([x.subtitle,key==='action'?x.cells[1]:''].filter(Boolean).join(' · '));
+ const marker=day?'<span class="sh-hub-day"><strong>'+esc(Number(day.slice(8)))+'</strong><span>'+esc(shortDate(day).split(' ')[0])+'</span></span>':'<span class="sh-hub-list-icon '+(x.priority==='high'?'urgent':'')+'">'+icon(key==='calendar'?'calendar-days':x.priority==='high'?'circle-alert':'list-todo')+'</span>';
+ return '<li>'+marker+'<div class="sh-hub-list-text">'+recordLink(x,p,esc(x.cells[0]||'—'))+(details?'<small>'+esc(details)+'</small>':'')+'</div>'+(key==='calendar'?'':statusCell(x.cells[2]))+clientLink(x)+'</li>';
+ }).join('')+'</ul>'}
+function statMarkup(key,p,rows){return '<div class="sh-hub-stats">'+rows.map((x,i)=>{
+ const glyph=key==='finance'?({'Completed Square payments':'credit-card','Manual payments':'wallet','Recorded expenses':'banknote'}[x.cells[0]]||p.icon):(statIcons[key]?.[i]||p.icon);
+ const value=typeof x.cells[1]==='number'?x.cells[1].toLocaleString():x.cells[1]??'Unavailable';
+ return '<div class="sh-hub-stat"><span class="sh-hub-stat-icon">'+icon(glyph)+'</span><div><span>'+recordLink(x,p,esc(x.cells[0]))+'</span><strong>'+esc(value)+'</strong></div></div>';
+ }).join('')+'</div>'}
+const emptyText={action:'No items require attention',follow:'No follow-ups require attention',calendar:'No upcoming events'};
+function notice(key,r){
+ if(!r)return '<p class="sh-hub-message" role="status">Loading…</p>';
+ if(r.error||r.partial||r.trendUnavailable)return '<div class="sh-hub-message sh-hub-warning" role="status">'+(r.error?'Unavailable':r.partial?'Some data unavailable':'Call trend unavailable')+' <button class="ops-btn" type="button" data-retry="'+key+'">Retry</button></div>';
+ return '';
+}
+function panelMarkup(key,r){
+ const p=panels[key],count=!r?.partial&&Number.isSafeInteger(r?.count)?'<span class="sh-hub-count" title="Total records">'+r.count.toLocaleString()+'</span>':'';
+ const link='<a class="sh-hub-link" href="'+esc(p.href)+'" aria-label="Open '+esc(p.title)+'">View all '+icon('arrow-up-right')+'</a>';
+ const head='<header class="sh-hub-panel-head"><h2>'+icon(p.icon)+esc(p.title)+count+'</h2><div class="sh-hub-panel-actions">'+(subhead[key]?'<span class="sh-hub-context">'+subhead[key]+'</span>':'')+link+'</div></header>';
+ const rows=r?.rows||[];
+ const content=notice(key,r)+(!r||r.error?'':rows.length?(listKeys.has(key)?listMarkup(key,p,rows):statKeys.has(key)?statMarkup(key,p,rows):tableMarkup(p,rows)):'<p class="sh-hub-empty">'+icon(key==='action'||key==='follow'?'check-circle-2':'inbox')+esc(r.partial?'No available records':emptyText[key]||'No records')+'</p>');
+ return '<section class="sh-hub-panel sh-hub-panel-'+key+'">'+head+content+'</section>';
+}
+function analyticsMarkup(r){
+ if(!r||r.error)return notice('analytics',r);
+ const tiles='<div class="sh-hub-analytics-tiles">'+(r.rows||[]).map((x,i)=>'<div class="sh-hub-stat"><span class="sh-hub-stat-icon">'+icon(metricIcons[i]||'chart-column')+'</span><div><span>'+esc(x.cells[0])+'</span><strong>'+esc(x.cells[1]==null?'Unavailable':Number(x.cells[1]).toLocaleString())+'</strong></div></div>').join('')+'</div>';
+ const trend=r.trend||[],max=Math.max(1,...trend.map(x=>x.count));
+ const chart=trend.length?'<div class="sh-hub-chart"><h3>Call activity</h3><div class="sh-hub-bars" role="list" aria-label="Recorded calls by date">'+trend.map(b=>{
+  const label=shortDate(b.start)+(b.end===b.start?'':' – '+shortDate(b.end));
+  return '<div role="listitem" class="sh-hub-bar-item" aria-label="'+esc(label+': '+b.count+' calls')+'"><span class="sh-hub-bar-number">'+b.count.toLocaleString()+'</span><div class="sh-hub-bar-track"><span style="height:'+Math.max(0,Math.min(100,b.count/max*100))+'%"></span></div><span class="sh-hub-bar-label">'+esc(label)+'</span></div>';
+ }).join('')+'</div></div>':'';
+ return notice('analytics',r)+tiles+chart;
+}
+root.SHCategoryHubsCore={read,all,groups,panels,complete,attention,calendar,analytics,midnight,trendBins,identity,statusTone,tableMarkup,panelMarkup,analyticsMarkup};
+if(!root.document||!root.document.getElementById('shHub'))return;
+const doc=root.document,$=id=>doc.getElementById(id);
 const id=doc.documentElement.dataset.adminPage==='index'?'dashboard':new URLSearchParams(location.search).get('group');
 const group=groups[id];if(!group){$('shHub').textContent='Category unavailable.';return}
 $('shHubTitle').textContent=group.label;document.title=group.label+' • Steady Hands Admin';
-let generation=0,actor='',timer,keys=[],results=new Map(),context;
+let actor='',timer,keys=[],results=new Map(),tokens=new Map(),lastRefresh=0;
 const activeSession=()=>root.steadyHandsAdminSession?.permission?.active===true&&String(root.steadyHandsAdminSession.permission.role).toUpperCase()==='ADMIN'&&root.steadyHandsAdminSession.user.id===actor;
-function panelMarkup(key){const p=panels[key],r=results.get(key);
- const link='<a class="ops-btn sh-hub-link" href="'+esc(p.href)+'">'+(p.load?'View all':'Open')+icon('chevron-right')+'</a>';
- const head='<div class="sh-hub-panel-head"><h2>'+icon(p.icon)+esc(p.title)+(r?.count!=null?' <span class="sh-hub-count">'+Number(r.count).toLocaleString()+'</span>':'')+'</h2>'+link+'</div>';
- if(!p.load)return '<section class="sh-hub-panel sh-hub-shortcut">'+head+'</section>';
- const content=!r?'<p class="sh-hub-message" role="status">Loading…</p>':r.error?'<div class="sh-hub-message" role="status">Unavailable <button class="ops-btn" type="button" data-retry="'+key+'">Retry</button></div>':
- (r.partial?'<p class="sh-hub-message" role="status">Some sources unavailable <button class="ops-btn" type="button" data-retry="'+key+'">Retry</button></p>':'')+(r.rows?.length?'<div class="sh-hub-scroll"><table><thead><tr>'+p.columns.map(c=>'<th scope="col">'+esc(c)+'</th>').join('')+'<th scope="col"><span class="sr-only">Client</span></th></tr></thead><tbody>'+r.rows.slice(0,LIMIT).map(x=>'<tr>'+x.cells.map((c,i)=>'<td>'+(i===0&&x.href?'<a href="'+esc(x.href)+'">'+esc(c==null||c===''?'—':c)+'</a>':esc(c==null||c===''?'—':c))+'</td>').join('')+'<td>'+(x.clientId?'<a class="sh-hub-client" title="Open linked client" aria-label="Open linked client" href="'+esc(path('clients.html','client',x.clientId))+'">'+icon('user-round')+'</a>':'')+'</td></tr>').join('')+'</tbody></table></div>':'<p class="sh-hub-message">'+(r.partial?'No available records.':r.count===0?'No records.':'No records in this preview.')+'</p>');
- return '<section class="sh-hub-panel">'+head+content+'</section>';
-}
-function render(key){if(!activeSession())return;if(key){const host=doc.querySelector('[data-hub-panel="'+key+'"]');if(host)host.innerHTML=panelMarkup(key)}else $('shHubPanels').innerHTML=keys.map(k=>'<div data-hub-panel="'+k+'">'+panelMarkup(k)+'</div>').join('');
- $('shHubMetrics').innerHTML=keys.filter(k=>!['analytics','finance','quality','dnc','system','systemIntegrations','hours','calls','leads','performance','secrets'].includes(k)).slice(0,4).map(k=>'<a href="'+esc(panels[k].href)+'" class="sh-hub-metric"><span>'+icon(panels[k].icon)+esc(panels[k].title)+'</span><strong>'+(results.get(k)?.count==null?'—':results.get(k).count.toLocaleString())+'</strong></a>').join('');
+function render(key){if(!activeSession())return;
+ if(key==='analytics')$('shHubAnalyticsBody').innerHTML=analyticsMarkup(results.get(key));
+ else {const host=doc.querySelector('[data-hub-panel="'+key+'"]');if(host)host.innerHTML=panelMarkup(key,results.get(key))}
  root.lucide?.createIcons();
 }
-async function run(key,g){if(!panels[key].load)return;try{const r=await panels[key].load(context);if(g!==generation||!activeSession())return;results.set(key,r)}catch(e){if(g!==generation||!activeSession())return;results.set(key,{error:true});console.warn('Category source unavailable:',key,e?.message)}render(key)}
-function refresh(only=null){if(!activeSession())return;const g=++generation;context={actor,c:root.steadyHandsCRMClient,now:new Date(),cache:new Map(),period:$('shHubPeriod').value,from:$('shHubFrom').value,to:$('shHubTo').value};results=new Map();render();Promise.all(keys.map(k=>run(k,g)));}
-function start(){if(actor)return;actor=root.steadyHandsAdminSession?.user?.id;if(!actor||!activeSession())return;keys=group.keys.filter(k=>k!=='secrets'||root.steadyHandsAdminSession.user.email?.toLowerCase()==='kiara@steadyhandsop.com');$('shHubTools').hidden=false;$('shHubDateTools').hidden=id!=='dashboard';$('shHubPeriod').innerHTML=root.SHOpsPeriod.options();$('shHubPeriod').value='month';refresh();}
-$('shHubRefresh').onclick=()=>refresh();$('shHub').addEventListener('click',e=>{const b=e.target.closest('[data-retry]');if(b)refresh()});
-$('shHubPeriod').onchange=()=>{$('shHubCustom').hidden=$('shHubPeriod').value!=='custom';if($('shHubPeriod').value!=='custom')refresh()};
-$('shHubApply').onclick=()=>refresh();
+function layout(){
+ $('shHubAnalytics').hidden=id!=='dashboard';
+ $('shHubShortcuts').innerHTML=(group.shortcuts||[]).filter(k=>keys.includes(k)).map(k=>'<a class="ops-btn" href="'+esc(panels[k].href)+'">'+icon(panels[k].icon)+esc(panels[k].title)+'</a>').join('');
+ $('shHubPanels').innerHTML=group.layout.map(row=>row.filter(k=>k!=='analytics'&&keys.includes(k))).filter(row=>row.length).map(row=>'<div class="sh-hub-row" data-cols="'+row.length+'">'+row.map(k=>'<div data-hub-panel="'+k+'">'+panelMarkup(k)+'</div>').join('')+'</div>').join('');
+}
+async function run(key,ctx,token){try{const r=await panels[key].load(ctx);if(tokens.get(key)!==token||!activeSession())return;results.set(key,r)}catch(e){if(tokens.get(key)!==token||!activeSession())return;results.set(key,{error:true});console.warn('Category source unavailable:',key,e?.message)}render(key)}
+function refresh(only=null){if(!activeSession())return;const targets=(only?[only]:keys).filter(k=>keys.includes(k)&&panels[k].load);const ctx={actor,c:root.steadyHandsCRMClient,now:new Date(),cache:new Map(),period:$('shHubPeriod').value,from:$('shHubFrom').value,to:$('shHubTo').value};if(!only)lastRefresh=Date.now();for(const k of targets){const token=Symbol(k);tokens.set(k,token);results.delete(k);render(k);run(k,ctx,token)}}
+function start(){if(actor)return;actor=root.steadyHandsAdminSession?.user?.id;if(!actor||!activeSession())return;keys=group.keys.filter(k=>k!=='secrets'||root.steadyHandsAdminSession.user.email?.toLowerCase()==='kiara@steadyhandsop.com');$('shHubTools').hidden=false;$('shHubPeriod').innerHTML=root.SHOpsPeriod.options();$('shHubPeriod').value='month';layout();refresh();}
+$('shHubRefresh').onclick=()=>refresh();$('shHub').addEventListener('click',e=>{const b=e.target.closest('[data-retry]');if(b)refresh(b.dataset.retry)});
+$('shHubPeriod').onchange=()=>{$('shHubCustom').hidden=$('shHubPeriod').value!=='custom';if($('shHubPeriod').value!=='custom')refresh('analytics')};
+$('shHubApply').onclick=()=>refresh('analytics');
 root.addEventListener('steadyhands:admin-ready',start,{once:true});if(root.steadyHandsAdminSession)start();
-root.addEventListener('focus',()=>{clearTimeout(timer);timer=setTimeout(()=>refresh(),250)});
+root.addEventListener('focus',()=>{clearTimeout(timer);if(Date.now()-lastRefresh>30000)timer=setTimeout(()=>refresh(),250)});
 })(typeof window==='undefined'?globalThis:window);

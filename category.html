@@ -15,16 +15,19 @@
   <link rel="apple-touch-icon" sizes="192x192" href="images/icon-192.png" />
   <title>Category • Steady Hands Admin</title>
   
-  <link rel="stylesheet" href="styles.css?v=20261230-category-hubs-v1">
+  <link rel="stylesheet" href="styles.css?v=20261230-visual-hubs-v2">
 <script src="https://unpkg.com/lucide@latest"></script>
   <script src="theme.js?v=20261228-workspace-v1"></script>
 </head>
 <body class="page-admin-category">
 <div class="app">
-  <header class="topbar"><div class="topbar-row"><h1 id="shHubTitle">Category</h1><div id="shHubTools" class="ops-tools" hidden><button id="shHubRefresh" class="ops-btn" type="button"><i data-lucide="refresh-cw"></i> Refresh</button></div></div></header>
+  <header class="topbar"><div class="topbar-row"><h1 id="shHubTitle">Category</h1><div id="shHubTools" class="ops-tools" hidden><div id="shHubShortcuts" class="sh-hub-shortcuts"></div><button id="shHubRefresh" class="ops-btn" type="button"><i data-lucide="refresh-cw"></i> Refresh</button></div></div></header>
   <main class="content sh-hub" id="shHub">
-    <div id="shHubMetrics" class="sh-hub-metrics"></div>
-    <div id="shHubDateTools" class="sh-hub-date" hidden><label for="shHubPeriod">Analytics period</label><select id="shHubPeriod"></select><div id="shHubCustom" hidden><label>From <input id="shHubFrom" type="date"></label><label>To <input id="shHubTo" type="date"></label><button id="shHubApply" class="ops-btn" type="button">Apply</button></div></div>
+    <section id="shHubAnalytics" class="sh-hub-panel sh-hub-analytics" hidden>
+      <header class="sh-hub-panel-head"><h2><i data-lucide="chart-no-axes-combined"></i> Analytics</h2>
+        <div class="sh-hub-analytics-tools"><div id="shHubDateTools" class="sh-hub-date"><select id="shHubPeriod" aria-label="Analytics period"></select><div id="shHubCustom" hidden><label>From <input id="shHubFrom" type="date"></label><label>To <input id="shHubTo" type="date"></label><button id="shHubApply" class="ops-btn" type="button">Apply</button></div></div><a href="company-analytics.html" class="sh-hub-link" aria-label="Open Analytics">View all <i data-lucide="arrow-up-right"></i></a></div>
+      </header><div id="shHubAnalyticsBody" aria-live="polite"></div>
+    </section>
     <div id="shHubPanels" class="sh-hub-panels" aria-live="polite"><p class="sh-hub-message">Loading category…</p></div>
       </main>
   <nav class="bottom-nav"></nav>
@@ -40,7 +43,7 @@
 <script src="admin-phone-format.js?v=20261230-category-hubs-v1"></script>
 <script src="team-learning-data.js?v=20261230-category-hubs-v1"></script>
 <script src="communications-presets.js?v=20261230-category-hubs-v1"></script>
-<script src="admin-category-hubs.js?v=20261230-category-hubs-v1"></script>
+<script src="admin-category-hubs.js?v=20261230-visual-hubs-v2"></script>
 
 </body>
 </html>

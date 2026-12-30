@@ -66,7 +66,7 @@ function render(data){
  }).join('')||'<tr><td colspan="7" class="ops-empty">No matching records.</td></tr>';
  $('directoryCount').textContent=all?'Up to 10 per source. Choose a tab for the full list.':(state.items.length?(state.offset+1)+'–'+(state.offset+state.items.length):'0')+(data.total!=null?' of '+data.total:' records');
  $('directoryPrev').disabled=all||state.offset===0;$('directoryNext').disabled=all||!state.more;
- $('directoryStatus').textContent=(data.warnings||[]).length?'Some sources were unavailable. '+data.warnings.join(' · '):state.items.length+' shown · Shift selects a range. Ctrl or ⌘ toggles individual rows.'+(user&&!state.owner?' Only the owner can review spam.':'');
+ $('directoryStatus').textContent=(data.warnings||[]).length?'Some sources were unavailable. '+data.warnings.join(' · '):(user&&!state.owner?'Only the owner can review spam.':'');
  $('directoryRows').querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>review(state.items[Number(b.dataset.review)]));
  $('directoryScroll').scrollTop=0;
  syncSelection();window.lucide?.createIcons();
@@ -77,7 +77,7 @@ function showSource(){
  $('directoryStaffLabel').hidden=!all&&!user||user&&$('directoryFilter').value==='team';
  $('directorySync').hidden=!['all','unlinked','square'].includes(state.source);
  $('directoryTitle').textContent=user?'Registered accounts':params.has('linkClient')?'Link to this client':'Add or link a client';
- $('directoryHint').textContent=user?'Review up to 100 users at a time. Flags are suggestions. Only the owner can remove unverified accounts with no activity.':'Choose a source, review a match, then confirm which client to link. Original records stay in place.';
+ $('directoryHint').textContent=user?'Review flags are suggestions. Only the owner can remove unverified accounts with no activity.':'';
  document.querySelectorAll('[data-source]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.source===state.source)));
 }
 async function load(allowSync=true){

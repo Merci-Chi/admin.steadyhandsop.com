@@ -49,7 +49,7 @@ async function setup({rows=records,related={},clients=[{id:'existing',company_na
 test('both directory pages include a cache-busted bulk link action',()=>{
  for(const path of ['client-directory.html','users.html']){
   assert.match(load(path),/id="directoryLinkSelected"/);
-  assert.match(load(path),/client-directory\.js\?v=20261229-directory-bulk-link-v1/);
+  assert.match(load(path),/client-directory\.js\?v=20261230-visual-hubs-v2/);
  }
 });
 test('one reviewed group creates one profile using the strongest source, then attaches the remaining records',async()=>{
