@@ -7286,3 +7286,27 @@ body.sh-unified-design>.app>.topbar .ops-btn svg{width:16px;height:16px}
 .page-admin-clients #clientBack{margin-bottom:8px}
 @media(max-width:940px){.page-admin-clients .cp-contact-grid{grid-template-columns:1fr}}
 @media(max-width:720px){.page-admin-clients #clientProfile .ops-split{grid-template-columns:1fr}.page-admin-clients #clientProfile .client-profile-list{max-height:172px;overflow:auto}}
+
+/* Website registry: rows keep their natural height; editor is a scrollable
+   modal instead of an extra grid track squeezed beneath the inventory. */
+.page-admin-websites .content.ops-content{display:flex;flex-direction:column;align-items:stretch}
+.page-admin-websites .content.ops-content>*{flex:0 0 auto;min-width:0}
+.page-admin-websites #webNotice:empty,.page-admin-websites #webFormNotice:empty,.page-admin-websites #rdapStatus:empty{display:none}
+.page-admin-websites #webEditor[hidden],.page-admin-websites #webEditor:not([open]){display:none!important}
+.page-admin-websites #webEditor{position:fixed;inset:0;margin:auto;width:min(720px,calc(100% - 28px));max-width:none;max-height:calc(100% - 28px);padding:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card);color:var(--text);box-shadow:0 16px 64px #10294540;display:flex;flex-direction:column;gap:0}
+.page-admin-websites #webEditor::backdrop{background:rgba(16,41,69,.46)}
+.page-admin-websites .web-dialog-head{flex:0 0 auto;padding:12px 16px;gap:8px;flex-wrap:wrap}
+.page-admin-websites .web-dialog-head h2{font-size:18px;overflow-wrap:anywhere;margin:0}
+.page-admin-websites .web-dialog-form{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.page-admin-websites .web-dialog-body{overflow-y:auto;overscroll-behavior:contain;min-height:0;display:grid;gap:10px;padding:14px 16px}
+.page-admin-websites .web-dialog-body .ops-section{padding:12px}
+.page-admin-websites .web-dialog-body input,.page-admin-websites .web-dialog-body select,.page-admin-websites .web-dialog-body textarea{width:100%;min-width:0}
+.page-admin-websites .web-dialog-body input[type=checkbox]{width:18px}
+.page-admin-websites .web-advanced summary{font-size:13px;font-weight:650;cursor:pointer}
+.page-admin-websites .web-advanced summary svg{width:16px;height:16px;vertical-align:middle}
+.page-admin-websites .web-advanced[open] summary{margin-bottom:12px}
+.page-admin-websites .web-dialog-footer{flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--line);background:var(--card)}
+.page-admin-websites #webFormNotice{flex:1 1 150px;font-size:12px;margin:0;overflow-wrap:anywhere}
+.page-admin-websites #webFormNotice.ops-error{color:#b42318}
+html[data-theme=dark] .page-admin-websites #webFormNotice.ops-error{color:#ff9b9b}
+@media(max-width:540px){.page-admin-websites #webEditor{width:calc(100% - 14px);max-height:calc(100% - 14px)}.page-admin-websites .web-dialog-body .ops-form{grid-template-columns:minmax(0,1fr)}.page-admin-websites .web-dialog-footer .ops-actions{width:100%;justify-content:flex-end}}

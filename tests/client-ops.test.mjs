@@ -4,19 +4,19 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8');
 const settle=()=>new Promise(r=>setImmediate(r));
-function harness(tables,script){
+function harness(tables,script,config={}){
  const nodes=new Map(),events={},log=[];
- function node(id){if(!nodes.has(id)){const n={id,innerHTML:'',textContent:'',value:['webFilter','ciProvider','ciStatus'].includes(id)?'all':'',hidden:false,disabled:false,listeners:{},classList:{toggle(){}},addEventListener(k,f){n.listeners[k]=f},setAttribute(){},querySelector:()=>({focus(){},disabled:false}),replaceChildren(){n.innerHTML=''},scrollIntoView(){}};nodes.set(id,n);}return nodes.get(id);}
+ function node(id){if(!nodes.has(id)){const n={id,innerHTML:'',textContent:'',value:['webFilter','ciProvider','ciStatus'].includes(id)?'all':'',hidden:false,disabled:false,listeners:{},classList:{toggle(){}},addEventListener(k,f){n.listeners[k]=f},setAttribute(){},querySelector:()=>({focus(){},disabled:false}),replaceChildren(){n.innerHTML=''},scrollIntoView(){},showModal(){n.open=true},close(){n.open=false}};nodes.set(id,n);}return nodes.get(id);}
  const client={auth:{getUser:async()=>({data:{user:{id:'admin'}}})},from(table){
   let rows=tables[table]||[],operation='',payload=null;
   const q={select(){return q},order(){return q},or(){rows=rows.filter(r=>r.role==='SALES'||r.sales_enabled===true);return q},in(k,v){rows=rows.filter(r=>v.includes(r[k]));return q},eq(k,v){rows=rows.filter(r=>r[k]===v);return q},update(v){operation='update';payload=v;return q},insert(v){operation='insert';payload=v;return q},
    async range(a,b){log.push(['read',table]);return {data:rows.slice(a,b+1)}},async maybeSingle(){return {data:rows[0]||null}},
-   async single(){return {data:run()[0]||null}},then(resolve){return Promise.resolve({data:run()}).then(resolve)}};
+   async single(){if(config.failSave&&['insert','update'].includes(operation))return {error:{message:config.failSave}};return {data:run()[0]||null}},then(resolve){return Promise.resolve({data:run()}).then(resolve)}};
    function run(){if(operation==='update'){log.push(['update',table,payload]);for(const r of rows)Object.assign(r,payload);return rows;}if(operation==='insert'){log.push(['insert',table,payload]);const r={id:'new',...payload};(tables[table]??=[]).push(r);return [r];}return rows;}
    return q;
  }};
  const window={steadyHandsCRMClient:client,addEventListener(k,f){events[k]=f;}};
- const ctx={document:{getElementById:node},window,Date,URL,URLSearchParams,FormData:class{constructor(f){this.f=f.fields;}get(k){return this.f[k]??null}has(k){return k in this.f;}},AbortSignal,fetch:async()=>({ok:true,json:async()=>({events:[{eventAction:'expiration',eventDate:'2028-01-01T00:00:00Z'}]})})};
+ const ctx={document:{getElementById:node},window,location:config.location?new URL(config.location):undefined,Date,URL,URLSearchParams,FormData:class{constructor(f){this.f=f.fields;}get(k){return this.f[k]??null}has(k){return k in this.f;}},AbortSignal,fetch:async()=>({ok:true,json:async()=>({events:[{eventAction:'expiration',eventDate:'2028-01-01T00:00:00Z'}]})})};
  vm.runInNewContext(read(script),ctx);
  return {node,events,log,tables,async ready(){window.steadyHandsAdminSession={};await events['steadyhands:admin-ready']();await settle();}};
 }
@@ -47,4 +47,25 @@ test('legacy Other Actions link resolves to merged questionnaires, with query in
  assert.equal(window.SteadyHandsRoutes.normalize('other-actions.html?user=abc'),'agreement-actions.html?user=abc#questionnaires');
  assert.equal(window.SteadyHandsRoutes.normalize('client-websites.html'),'client-websites.html');
  assert.equal(window.SteadyHandsRoutes.normalize('client-integrations.html'),'client-integrations.html');
+});
+
+test('website editor opens as a modal, accepts a bare domain, links a preselected client and clears filters after saving',async()=>{
+ const h=harness({admin_client_websites:[],portal_website_projects:[],admin_client_records:[{id:'cl',company_name:'Example Company',contact_name:'Example Person'}]},'client-websites.js',{location:'https://admin.steadyhandsop.com/client-websites.html?client=cl&add=1'});
+ await h.ready();const editor=h.node('webEditor');assert.equal(editor.open,true);assert.equal(editor.hidden,false);assert.match(editor.innerHTML,/value="cl" selected/);assert.match(editor.innerHTML,/name="site_url" type="text"/);assert.match(editor.innerHTML,/web-dialog-footer/);
+ h.node('webSearch').value='old search';h.node('webFilter').value='expired';
+ const form={id:'webForm',fields:{site_url:'example.com',client_id:'cl'},querySelector:()=>({disabled:false})};
+ editor.listeners.submit({target:form,preventDefault(){}});await settle();await settle();
+ const record=h.tables.admin_client_websites[0];assert.equal(record.site_url,'https://example.com/');assert.equal(record.domain_name,'example.com');assert.equal(record.company_name,'example.com');assert.equal(record.client_id,'cl');assert.equal(record.health_status,'unknown');assert.equal(record.auto_renew,'unknown');
+ assert.equal(editor.open,false);assert.equal(editor.hidden,true);assert.equal(h.node('webSearch').value,'');assert.equal(h.node('webFilter').value,'all');assert.match(h.node('webList').innerHTML,/example.com/);assert.match(h.node('webNotice').textContent,/Website saved/);
+});
+test('website errors remain inside the open dialog without claiming success',async()=>{
+ const h=harness({admin_client_websites:[],portal_website_projects:[],admin_client_records:[]},'client-websites.js',{failSave:'Database save rejected'});
+ await h.ready();h.node('webAdd').onclick();const editor=h.node('webEditor');const submit={disabled:false};
+ const form={id:'webForm',fields:{site_url:'not a URL'},querySelector:()=>submit};
+ editor.listeners.submit({target:form,preventDefault(){}});await settle();assert.match(h.node('webFormNotice').textContent,/valid website URL/);assert.equal(editor.open,true);
+ form.fields.site_url='example.com';editor.listeners.submit({target:form,preventDefault(){}});await settle();assert.match(h.node('webFormNotice').textContent,/Database save rejected/);assert.equal(submit.disabled,false);assert.equal(editor.open,true);assert.equal(h.tables.admin_client_websites.length,0);
+});
+test('website page contains an accessible dialog and prevents inventory panel clipping',()=>{
+ assert.match(read('client-websites.html'),/<dialog id="webEditor"[^>]*aria-labelledby="webEditorTitle"/);
+ const css=read('styles.css');assert.match(css,/page-admin-websites \.content\.ops-content>\*\{flex:0 0 auto/);assert.match(css,/web-dialog-body\{overflow-y:auto/);
 });
