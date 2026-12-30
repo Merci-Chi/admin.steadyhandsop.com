@@ -293,7 +293,7 @@ function renderProfileBody(){
   '<div class="cp-contact-grid">'+section('Contact', (fullName(c)?'<div class="cp-line"><div class="cp-line-info">'+icon('user-round')+'<span><small>Full name</small><strong>'+esc(fullName(c))+'</strong></span></div>'+copyBtn(fullName(c),'name')+'</div>':'')+(businessOf(c)?'<div class="cp-line"><div class="cp-line-info">'+icon('building-2')+'<span><small>Business</small><strong>'+esc(businessOf(c))+'</strong></span></div>'+copyBtn(businessOf(c),'business')+'</div>':'')+(!fullName(c)&&!businessOf(c)?msg('No name saved'):'')+'<button class="ops-btn" id="clientQuickEdit">'+icon('pencil')+' Edit contact</button>')+
   phoneSection(c)+'</div>'+emailSection(c)+websiteSection(c)+linkedSection(c)+(c.notes?section('Notes','<p class="client-profile-notes">'+esc(c.notes)+'</p>'):'');
  }else if(state.tab==='websites'){
-  html=websiteSection(c,true)+(extras.projects?.length?section('Portal projects',extras.projects.map(p=>row(p.display_name||'Project',p.status||'')).join('')):'');
+  html=websiteSection(c,true)+(extras.projects?.length?section('Portal projects',extras.projects.map(p=>{const mapping=extras.projectWebsiteLinks?.find(l=>l.project_id===p.id),site=extras.projectWebsites?.find(w=>w.id===mapping?.website_id);return '<div class="cp-line"><div class="cp-line-info">'+icon('folder')+'<span><strong>'+esc(p.display_name||'Project')+'</strong><small>'+esc(p.status||'')+(mapping?' · '+esc(site?.domain_name||'Website in Trash / unavailable'):'')+'</small></span></div><a class="ops-btn" href="client-websites.html?project='+encodeURIComponent(p.id)+'&amp;client='+encodeURIComponent(c.id)+'">'+icon('link-2')+' '+(extras.projectLinksUnavailable?'Review links':mapping?'Manage link':'Link website')+'</a></div>';}).join('')):'');
  }else if(state.tab==='billing'){
   if(!state.loaded.billing)html=msg('Loading Square billing records…');
   else {
@@ -346,7 +346,18 @@ async function loadProfileTab(){
  }else if(['overview','websites'].includes(tab)&&extras.websites===undefined&&!extras.loadingWeb){
   extras.loadingWeb=true;try{const {data,error}=await db().from('admin_client_websites').select('id,client_id,parent_website_id,domain_name,site_url,registrar,domain_expires_on,expiry_source,hosting_provider,hosting_renews_on,ssl_expires_on,health_status,health_checked_at').eq('client_id',c.id).order('domain_name');extras.websites=data||[];extras.websiteError=error?.message;
    try{const archived=[];for(let offset=0;;offset+=100){const r=await db().functions.invoke('admin-secret-vault',{body:{action:'website-trash-list',clientId:c.id,offset}});if(r.error||!Array.isArray(r.data?.items))throw Error('Website Trash unavailable.');archived.push(...r.data.items);if(!r.data.more)break;}extras.websiteTrash=archived;}catch{extras.websiteTrash=null;}
-   const projects=usersFor(c).size?await readRows('portal_website_projects','id,user_id,display_name,status','id',q=>q.in('user_id',[...usersFor(c)])):{data:[]};extras.projects=projects.data||[];extras.projectError=projects.error?.message;}catch(e){extras.websites=[];extras.websiteError=e.message;}finally{extras.loadingWeb=false;}
+   const projects=usersFor(c).size?await readRows('portal_website_projects','id,user_id,display_name,status','id',q=>q.in('user_id',[...usersFor(c)])):{data:[]};extras.projects=projects.data||[];extras.projectError=projects.error?.message;
+   try{
+    const ids=[...new Set([...(extras.projects||[]).map(p=>p.id),...(state.recordLinks||[]).filter(l=>l.record_type==='portal_website_projects'&&l.client_id===c.id).map(l=>l.record_id)])],websiteIds=(extras.websites||[]).map(w=>w.id);
+    const [byProject,byWebsite]=await Promise.all([ids.length?readRows('admin_website_project_links','project_id,website_id','project_id',q=>q.in('project_id',ids)):{data:[]},websiteIds.length?readRows('admin_website_project_links','project_id,website_id','project_id',q=>q.in('website_id',websiteIds)):{data:[]}]);
+    if(byProject.error||byWebsite.error)throw Error('Project links unavailable.');
+    extras.projectWebsiteLinks=[...new Map([...byProject.data,...byWebsite.data].map(l=>[l.project_id,l])).values()];
+    const missingProjects=[...new Set([...ids,...extras.projectWebsiteLinks.map(l=>l.project_id)])].filter(id=>!extras.projects.some(p=>p.id===id));
+    if(missingProjects.length){const r=await readRows('portal_website_projects','id,user_id,display_name,status','id',q=>q.in('id',missingProjects));if(!r.error)extras.projects.push(...r.data);}
+    extras.projectWebsites=[...extras.websites];const missingSites=[...new Set(extras.projectWebsiteLinks.map(l=>l.website_id))].filter(id=>!extras.projectWebsites.some(w=>w.id===id));
+    if(missingSites.length){const r=await readRows('admin_client_websites','id,domain_name','id',q=>q.in('id',missingSites));if(!r.error)extras.projectWebsites.push(...r.data);}
+   }catch{extras.projectLinksUnavailable=true;}
+}catch(e){extras.websites=[];extras.websiteError=e.message;}finally{extras.loadingWeb=false;}
  }else if(tab==='integrations'&&extras.integrations===undefined&&!extras.loadingIntegrations){
   extras.loadingIntegrations=true;try{if(!usersFor(c).size)extras.integrations=[];else{const {data,error}=await readRows('portal_integration_acceptances','id,provider,choice,accepted_at,connected_at,disconnected_at','id',q=>q.in('user_id',[...usersFor(c)]));extras.integrations=data||[];extras.integrationError=error?.message;}}catch(e){extras.integrations=[];extras.integrationError=e.message;}finally{extras.loadingIntegrations=false;}
  }

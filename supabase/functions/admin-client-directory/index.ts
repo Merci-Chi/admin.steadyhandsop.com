@@ -295,6 +295,12 @@ Deno.serve(async req=>{
    if(error)return response({error:"Client Trash unavailable."},503);
    return response({items:data,more:data.length===100});
   }
+  if(b.action==="website-project-link"){
+   if(!uuid.test(str(b.projectId))||(b.websiteId!==null&&!uuid.test(str(b.websiteId)))||(b.expectedWebsiteId!==null&&!uuid.test(str(b.expectedWebsiteId))))return response({error:"Select a valid project and website."},400);
+   const result=await db.rpc("sh_admin_set_website_project",{p_actor:user.id,p_project:b.projectId,p_website:b.websiteId,p_expected:b.expectedWebsiteId});
+   if(result.error)return response({error:result.error.code==="P0001"?result.error.message:"Website project link could not be confirmed."},409);
+   return response({ok:true,link:result.data});
+  }
   if(["record-context","record-link","record-unlink"].includes(b.action)){
    const params={p_actor:user.id,p_type:str(b.type),p_id:str(b.id)};
    if(!params.p_type||!params.p_id)return response({error:"Select a source record."},400);

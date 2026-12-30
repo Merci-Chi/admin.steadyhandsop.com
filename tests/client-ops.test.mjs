@@ -15,9 +15,18 @@ function harness(tables,script,config={}){
    function run(){if(operation==='update'){log.push(['update',table,payload]);for(const r of rows)Object.assign(r,payload);return rows;}if(operation==='insert'){log.push(['insert',table,payload]);const r={id:'new',...payload};(tables[table]??=[]).push(r);return [r];}return rows;}
    return q;
  }};
- if(config.vault)client.functions={invoke:async(name,{body})=>{
+ if(config.vault||config.project)client.functions={invoke:async(name,{body})=>{
   log.push(['vault',name,{...body,masterPassword:body.masterPassword?'[entered]':undefined}]);
   const sites=tables.admin_client_websites||[];
+  if(body.action==='website-project-link'){
+   const links=tables.admin_website_project_links??=[],prior=links.find(l=>l.project_id===body.projectId);
+   if(config.projectError)return {data:{error:config.projectError}};
+   if((prior?.website_id||null)!==body.expectedWebsiteId)return {data:{error:'Link changed'}};
+   if(prior)links.splice(links.indexOf(prior),1);
+   const link={project_id:body.projectId,website_id:body.websiteId};if(body.websiteId)links.push(link);
+   return {data:{ok:true,link}};
+  }
+
   if(body.action==='website-trash-list')return {data:{items:sites.filter(r=>r.deleted_at),more:false}};
   if(body.masterPassword!=='correct test password')return {data:{error:'Incorrect master password.'}};
   const restore=body.action==='website-restore';
@@ -136,4 +145,36 @@ test('Delete a single subdomain from its client profile route leaves the main do
  await h.ready();assert.match(h.node('webEditor').innerHTML,/Delete website/);assert.doesNotMatch(h.node('webEditor').innerHTML,/2 websites/);
  h.node('webEditor').listeners.submit({target:{id:'webTrashForm',fields:{secret:'correct test password'},querySelector:()=>({disabled:false})},preventDefault(){}});await settle();await settle();
  assert.ok(child.deleted_at);assert.equal(root.deleted_at,undefined);assert.match(h.node('webList').innerHTML,/data-site="root"/);
+});
+
+test('portal projects offer verified matching websites, link without adding a duplicate, and can switch or unlink',async()=>{
+ const sites=[{id:'main',client_id:'c1',company_name:'Vacation',domain_name:'example.test',site_url:'https://example.test/'},{id:'sub',client_id:'c1',parent_website_id:'main',company_name:'Admin',domain_name:'admin.example.test',site_url:'https://admin.example.test/'},{id:'wrong',client_id:'c2',company_name:'Other',domain_name:'other.test',site_url:'https://other.test/'}];
+ const tables={admin_client_websites:sites,portal_website_projects:[{id:'p',user_id:'u',display_name:'Vacation',status:'awaiting_payment'}],admin_client_records:[{id:'c1',company_name:'Vacation',portal_user_id:'u'},{id:'c2',company_name:'Other'}],admin_website_project_links:[]};
+ const h=harness(tables,'client-websites.js',{project:true});await h.ready();
+ assert.match(h.node('webProjects').innerHTML,/Match available/);
+ h.node('webProjects').listeners.click(action({project:'p'}));
+ assert.match(h.node('webEditor').innerHTML,/Link portal project/);
+ const choices=h.node('webProjectChoice');assert.match(choices.innerHTML,/Same verified client/);
+ assert.ok(choices.innerHTML.indexOf('value="main"')<choices.innerHTML.indexOf('value="sub"'));
+ assert.doesNotMatch(choices.innerHTML,/value="wrong"/);
+ assert.equal(choices.value,'');
+ const form={id:'webProjectForm',querySelector:()=>({disabled:false})};choices.value='main';
+ h.node('webEditor').listeners.submit({target:form,preventDefault(){}});await settle();await settle();
+ assert.equal(tables.admin_website_project_links[0].website_id,'main');assert.equal(sites.length,3);assert.match(h.node('webProjects').innerHTML,/Linked/);assert.match(h.node('webProjects').innerHTML,/data-linked-site="main"/);
+ h.node('webProjects').listeners.click(action({project:'p'}));choices.value='sub';
+ h.node('webEditor').listeners.submit({target:form,preventDefault(){}});await settle();await settle();
+ assert.equal(tables.admin_website_project_links[0].website_id,'sub');assert.match(h.node('webProjects').innerHTML,/data-linked-site="sub"/);
+ h.node('webProjects').listeners.click(action({project:'p'}));h.node('webEditor').listeners.click(action({},['data-project-unlink']));await settle();await settle();
+ assert.equal(tables.admin_website_project_links.length,0);assert.equal(sites.length,3);
+});
+test('new project website creation automatically links the exact saved record, without using an already-tracked URL',async()=>{
+ const sites=[{id:'main',client_id:'c',company_name:'Existing',domain_name:'example.test',site_url:'https://example.test/'}];
+ const tables={admin_client_websites:sites,portal_website_projects:[{id:'p',user_id:'u',display_name:'New project'}],admin_client_records:[{id:'c',company_name:'Example',site_url:'https://example.test/',portal_user_id:'u'}],admin_website_project_links:[]};
+ const h=harness(tables,'client-websites.js',{project:true,location:'https://admin.steadyhandsop.com/client-websites.html?project=p&client=c'});await h.ready();
+ assert.match(h.node('webEditor').innerHTML,/Link portal project/);
+ h.node('webEditor').listeners.click(action({},['data-project-create']));
+ assert.match(h.node('webEditor').innerHTML,/name="site_url"[^>]+value=""/);
+ const form={id:'webForm',fields:{site_url:'new.example.test',client_id:'c'},querySelector:()=>({disabled:false})};
+ h.node('webEditor').listeners.submit({target:form,preventDefault(){}});await settle();await settle();
+ assert.equal(sites.length,2);assert.equal(tables.admin_website_project_links[0].website_id,'new');assert.match(h.node('webNotice').textContent,/Website saved and project linked/);
 });

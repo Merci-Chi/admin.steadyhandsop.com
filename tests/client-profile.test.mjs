@@ -16,6 +16,6 @@ test('client deep link uses the real linked website registry and keeps client pr
  assert.match(node('#clientProfile').innerHTML,/Websites & domains/);
  assert.match(node('#clientProfileBody').innerHTML,/example\.com/);
  assert.doesNotMatch(node('#clientProfileBody').innerHTML,/other\.com/);
- assert.deepEqual(queries,[['admin_client_websites','client_id','c1'],['portal_website_projects','user_id',['p1']]]);
+ assert.deepEqual(queries,[['admin_client_websites','client_id','c1'],['portal_website_projects','user_id',['p1']],['admin_website_project_links','website_id',['w1']]]);
  assert.equal(data.admin_client_records.length,2);
 });
