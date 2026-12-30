@@ -7310,3 +7310,13 @@ body.sh-unified-design>.app>.topbar .ops-btn svg{width:16px;height:16px}
 .page-admin-websites #webFormNotice.ops-error{color:#b42318}
 html[data-theme=dark] .page-admin-websites #webFormNotice.ops-error{color:#ff9b9b}
 @media(max-width:540px){.page-admin-websites #webEditor{width:calc(100% - 14px);max-height:calc(100% - 14px)}.page-admin-websites .web-dialog-body .ops-form{grid-template-columns:minmax(0,1fr)}.page-admin-websites .web-dialog-footer .ops-actions{width:100%;justify-content:flex-end}}
+
+/* Subdomains keep the registered domain visibly locked beside the DNS prefix. */
+.page-admin-websites .web-domain-input{display:grid;grid-template-columns:minmax(90px,1fr) minmax(0,auto);align-items:stretch;min-width:0}
+.page-admin-websites .web-domain-input input{border-radius:8px 0 0 8px;margin:0}
+.page-admin-websites .web-domain-suffix{display:flex;align-items:center;padding:8px 12px;background:var(--bg,#f2f5f8);border:1px solid var(--line);border-left:0;border-radius:0 8px 8px 0;color:var(--muted,#5d6e83);font-weight:600;overflow-wrap:anywhere;min-width:0}
+.page-admin-websites .web-parent-domain{display:block;overflow-wrap:anywhere;margin-top:4px}
+.page-admin-websites .web-subdomain-row td:first-child{padding-left:30px}
+.page-admin-websites .web-subdomain-row td:first-child strong svg{width:14px;height:14px;vertical-align:middle;color:var(--muted,#5d6e83)}
+.page-admin-websites #webList td:last-child{white-space:normal}
+@media(max-width:400px){.page-admin-websites .web-domain-input{grid-template-columns:minmax(72px,.8fr) minmax(0,1.2fr)}.page-admin-websites .web-domain-suffix{padding:8px 6px;font-size:12px}}

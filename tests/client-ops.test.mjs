@@ -69,3 +69,34 @@ test('website page contains an accessible dialog and prevents inventory panel cl
  assert.match(read('client-websites.html'),/<dialog id="webEditor"[^>]*aria-labelledby="webEditorTitle"/);
  const css=read('styles.css');assert.match(css,/page-admin-websites \.content\.ops-content>\*\{flex:0 0 auto/);assert.match(css,/web-dialog-body\{overflow-y:auto/);
 });
+
+test('Add subdomain locks the registered suffix, inherits the client, and stores independent site details',async()=>{
+ const root={id:'root',client_id:'cl',company_name:'Example',site_url:'https://example.com/',domain_name:'example.com',domain_expires_on:'2027-12-19',health_status:'up'};
+ const child={id:'admin',parent_website_id:'root',client_id:'cl',company_name:'Admin',site_url:'https://admin.example.com/',domain_name:'admin.example.com',health_status:'unknown'};
+ const h=harness({admin_client_websites:[child,root],portal_website_projects:[],admin_client_records:[{id:'cl',company_name:'Example Company',contact_name:'Example Person'}]},'client-websites.js');await h.ready();
+ const list=h.node('webList').innerHTML;
+ assert.ok(list.indexOf('data-site="root"')<list.indexOf('data-site="admin"'));
+ assert.match(list,/Shared domain/);assert.match(list,/data-subdomain="root"/);assert.doesNotMatch(list,/data-subdomain="admin"/);
+ h.node('webFilter').value='unknown';h.node('webFilter').onchange();assert.match(h.node('webList').innerHTML,/No websites match/);
+ h.node('webList').listeners.click(action({subdomain:'root'}));
+ const editor=h.node('webEditor');assert.match(editor.innerHTML,/Add subdomain/);
+ assert.match(editor.innerHTML,/name="subdomain_prefix"/);assert.match(editor.innerHTML,/web-domain-suffix[^>]*>\.example.com<\/span>/);
+ assert.match(editor.innerHTML,/value="cl" selected/);assert.doesNotMatch(editor.innerHTML,/name="domain_name"|name="domain_expires_on"|name="site_url"/);
+ const form={id:'webForm',fields:{subdomain_prefix:'admin',client_id:'cl',company_name:'Email site',hosting_provider:'Independent host',ssl_expires_on:'2027-06-01'},querySelector:()=>({disabled:false})};
+ editor.listeners.submit({target:form,preventDefault(){}});await settle();assert.match(h.node('webFormNotice').textContent,/already tracked/);
+ form.fields.subdomain_prefix='https://email.evil.test/';editor.listeners.submit({target:form,preventDefault(){}});await settle();assert.match(h.node('webFormNotice').textContent,/only the subdomain prefix/);
+ form.fields.subdomain_prefix='email.example.com';editor.listeners.submit({target:form,preventDefault(){}});await settle();assert.match(h.node('webFormNotice').textContent,/only the first part/);
+ form.fields.subdomain_prefix='Email';editor.listeners.submit({target:form,preventDefault(){}});await settle();await settle();
+ const saved=h.tables.admin_client_websites.find(w=>w.id==='new');
+ assert.equal(saved.parent_website_id,'root');assert.equal(saved.client_id,'cl');assert.equal(saved.site_url,'https://email.example.com/');
+ assert.equal(saved.domain_name,'email.example.com');assert.equal(saved.domain_expires_on,null);assert.equal(saved.hosting_provider,'Independent host');assert.equal(saved.ssl_expires_on,'2027-06-01');assert.equal(root.domain_expires_on,'2027-12-19');
+ assert.match(h.node('webList').innerHTML,/email.example.com/);assert.equal(editor.open,false);
+});
+test('A linked subdomain can be opened from a client deep link and its saved prefix is editable',async()=>{
+ const root={id:'root',client_id:'cl',company_name:'Root',site_url:'https://example.com/',domain_name:'example.com'};
+ const child={id:'child',parent_website_id:'root',client_id:'cl',company_name:'Portal',site_url:'https://portal.example.com/',domain_name:'portal.example.com'};
+ const tables={admin_client_websites:[root,child],portal_website_projects:[],admin_client_records:[{id:'cl',company_name:'Company'}]};
+ const h=harness(tables,'client-websites.js',{location:'https://admin.steadyhandsop.com/client-websites.html?parent=root&client=cl'});
+ await h.ready();assert.match(h.node('webEditor').innerHTML,/Add subdomain/);assert.match(h.node('webEditor').innerHTML,/value="cl" selected/);
+ h.node('webList').listeners.click(action({site:'child'}));assert.match(h.node('webEditor').innerHTML,/name="subdomain_prefix"[^>]*value="portal"/);
+});
