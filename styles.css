@@ -7180,3 +7180,42 @@ body.sh-unified-design>.app>.topbar .ops-btn svg{width:16px;height:16px}
 .expense-form-notice:empty{display:none}
 @media(max-width:699px){.expense-table{min-width:0}.expense-table td:last-child{grid-column:3;text-align:right}.expense-table td:nth-child(5){grid-column:2}.expense-detail .ac-detail-grid{grid-template-columns:1fr}.expense-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.expense-metrics .task-metric{padding:9px}.expense-metrics strong{font-size:16px}.expense-metrics .task-metric span{font-size:10px}}
 @media(max-width:380px){.expense-metrics{grid-template-columns:1fr 1fr}.expense-metrics>.task-metric:first-child{grid-column:1/-1}.expense-dialog .task-form-grid{grid-template-columns:1fr}}
+
+/* Calendar, follow-ups and document library: compact shared operations workspace. */
+.ow-workspace{display:grid;gap:12px;align-content:start;min-width:0}
+.ow-workspace [hidden]{display:none!important}
+.ow-workspace .ops-panel-head{padding:11px 15px}
+.ow-workspace .ops-panel-head h2{margin:0;font-size:17px}
+.ow-workspace .ops-tools{padding:9px 15px;gap:8px}
+.ow-workspace .ow-filters .ops-search{min-width:190px;flex:1 1 210px}
+.ow-workspace .ow-filters select{max-width:205px;min-height:33px}
+.ow-range{display:flex;gap:8px;flex-wrap:wrap}
+.ow-range label{display:flex;align-items:center;gap:5px}
+.ow-workspace .ow-bulk{min-height:0;color:var(--muted);font-size:12px}
+.ow-workspace .ow-bulk .ops-btn{min-height:30px;padding:5px 9px}
+.ow-workspace .ow-table{table-layout:fixed;min-width:870px;width:100%}
+.ow-workspace .ow-check-col{width:38px}.ow-workspace .ow-record-col{width:29%}.ow-workspace .ow-source-col{width:16%}.ow-workspace .ow-date-col{width:18%}.ow-workspace .ow-owner-col{width:19%}.ow-workspace .ow-status-col{width:15%}.ow-workspace .ow-open-col{width:48px}
+.ow-workspace .ow-table :is(td,th){padding:9px 10px;overflow-wrap:break-word;word-break:normal;max-width:none}
+.ow-workspace .ow-table :is(td,th):last-child{width:48px}
+.ow-workspace .ow-table th button,.ow-name{border:0;background:none;text-align:left;color:inherit;font:inherit;cursor:pointer;padding:0;max-width:100%}
+.ow-workspace .ow-name{font-weight:700;line-height:1.35;overflow-wrap:break-word;color:var(--text)}
+.ow-workspace .ow-name:hover{text-decoration:underline}
+.ow-workspace .ow-table td small{line-height:1.3;margin-top:3px;overflow-wrap:break-word;max-width:100%}
+.ow-workspace .ow-table .ops-badge{white-space:normal}
+.ow-workspace .ow-icon{padding:6px;min-width:30px;min-height:30px}
+.ow-workspace .ow-table tr.ow-selected,.ow-workspace .ow-table tr.ow-open{background:var(--blue-soft)}
+.ow-workspace .ow-paging{justify-content:flex-end;border:0;font-size:12px;color:var(--muted)}
+.ow-workspace .ow-paging>label{margin-right:auto}
+.ow-calendar-scroll{overflow:auto;padding:12px}
+.ow-calendar{display:grid;grid-template-columns:repeat(7,minmax(95px,1fr));border:1px solid var(--line);border-radius:8px;overflow:hidden;min-width:665px}
+.ow-weekday{padding:8px;text-align:center;background:var(--blue-soft);font-size:12px;font-weight:700;color:var(--muted);border-bottom:1px solid var(--line)}
+.ow-day{display:flex;flex-direction:column;align-items:stretch;gap:3px;min-height:74px;padding:7px;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--card);color:var(--text);text-align:left;cursor:pointer;font:inherit;min-width:0}
+.ow-day:nth-child(7n){border-right:0}.ow-day:nth-last-child(-n+7){border-bottom:0}
+.ow-day.outside{background:var(--page);color:var(--muted)}.ow-day.today>strong{color:#1769c5}.ow-day.active,.ow-day:hover{background:var(--blue-soft)}.ow-day.active{box-shadow:inset 0 0 0 2px #1769c5}
+.ow-day>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px;padding:3px 5px;background:var(--blue-soft);border-radius:4px;border-left:3px solid #1769c5;color:var(--text)}
+.ow-day>small{font-size:10px;color:var(--muted)}
+.ow-detail-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.ow-document{margin-top:16px;min-width:0}.ow-document img{max-width:100%;max-height:450px;object-fit:contain;background:white;border:1px solid var(--line);border-radius:8px}
+.ow-document pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:460px;overflow:auto;border:1px solid var(--line);padding:12px;border-radius:8px;font:inherit;margin:0 0 8px}
+.ow-workspace .ops-row strong{overflow-wrap:anywhere}
+@media(max-width:700px){.ow-workspace .ow-filters select{flex:1 1 130px;max-width:none}.ow-workspace .ow-range{width:100%}.ow-workspace .ow-range input{max-width:145px}.ow-calendar-scroll{padding:8px}.ow-workspace .ops-panel-head,.ow-workspace .ops-tools{padding:9px 11px}}

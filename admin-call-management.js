@@ -3,9 +3,22 @@ const e=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g
 const $=id=>document.getElementById(id);
 const fmt=s=>s?new Date(s).toLocaleString():'—';
 let profiles=[],leads=[],locks=[],scheduled=[],matches=[];
+let allProfiles=[];
+let requestedLead=new URLSearchParams(location.search).get('lead')||'';
+const suppressed=l=>!l||l.do_not_call===true||l.admin_archived===true||['dnc','donotcall','donotcontact','sold','closed','converted','archived'].includes(String(l.stage||'').toLowerCase().replace(/[^a-z]/g,''))||['dnc','donotcall','donotcontact'].includes(String(l.outcome||'').toLowerCase().replace(/[^a-z]/g,''));
+const eligible=p=>p?.active===true&&p.listed!==false&&(p.role==='SALES'||(p.sales_enabled===true&&!['ADMIN','MOD'].includes(p.role)));
+async function verifiedLead(c,id){
+ const {data,error}=await c.from('crm').select('id,company,name,phone,stage,outcome,do_not_call,admin_archived,callback_owner_id,assigned_user_id').eq('id',id).maybeSingle();
+ if(error)throw error;if(suppressed(data))throw Error('This lead is unavailable, archived, closed, or suppressed.');return data;
+}
+async function preselect(c){
+ if(!requestedLead)return;const id=requestedLead;requestedLead='';
+ if(!/^[0-9a-f-]{36}$/i.test(id)){msg('Invalid lead reference.');return;}
+ try{const item=await verifiedLead(c,id);matches=[item];$('newFollowupSearch').value=item.company||item.name||item.phone||'';$('newFollowupLeadId').value=item.id;$('newFollowupSelected').textContent='Selected: '+(item.company||item.name||item.phone||item.id);const o=item.callback_owner_id||item.assigned_user_id;if(profiles.some(p=>p.user_id===o))$('newFollowupOwner').value=o;render();$('newFollowupSearch').scrollIntoView({block:'center'});}catch(err){msg(err.message);}
+}
 function msg(s){$('callManageMessage').textContent=s;}
 function render(){
- const people=new Map(profiles.map(p=>[String(p.user_id),p]));
+ const people=new Map(allProfiles.map(p=>[String(p.user_id),p]));
  $('activeLocks').innerHTML=locks.length?locks.map(l=>{const p=people.get(String(l.user_id));return '<div class="admin-user-card" style="display:flex;justify-content:space-between;gap:12px;align-items:center"><div><strong>Lead '+e(l.lead_id)+'</strong><small style="display:block">'+e(p?.display_name||p?.email||l.user_id)+'</small><small>Expires '+e(fmt(l.expires_at))+'</small></div><button type="button" data-release="'+e(l.lead_id)+'">Release</button></div>'}).join(''):'<div class="cc-empty">No active calls reserved.</div>';
  const query=($('callbackSearch')?.value||'').toLowerCase();
  const visible=leads.filter(l=>[l.company,l.name,l.phone].some(v=>String(v||'').toLowerCase().includes(query)));
@@ -21,11 +34,13 @@ async function load(){
  msg('Loading…');
  const {data,error}=await c.rpc('callcenter_admin_management_snapshot');
  if(error){msg('Unable to load: '+error.message);return;}
- profiles=data?.profiles||[];locks=data?.locks||[];leads=data?.callbacks||[];
+ allProfiles=data?.profiles||[];locks=data?.locks||[];leads=data?.callbacks||[];
+ const ids=allProfiles.map(p=>p.user_id);profiles=[];
+ try{for(let i=0;i<ids.length;i+=100){const chunk=ids.slice(i,i+100);const [perms,people]=await Promise.all([c.from('team_permissions').select('user_id,role,active,listed,sales_enabled').in('user_id',chunk),c.from('callcenter_profiles').select('user_id,disabled_at').in('user_id',chunk)]);if(perms.error||people.error)throw perms.error||people.error;const allowed=new Set(perms.data.filter(eligible).map(p=>p.user_id));const enabled=new Set(people.data.filter(p=>!p.disabled_at).map(p=>p.user_id));profiles.push(...allProfiles.filter(p=>allowed.has(p.user_id)&&enabled.has(p.user_id)));}}catch(err){profiles=[];msg('Sales associate records unavailable: '+err.message);}
  const scheduleR=await c.rpc('admin_outreach_schedules');
  if(scheduleR.error){msg('Callback data loaded. Schedule data needs the provided SQL: '+scheduleR.error.message);scheduled=[];}
  else scheduled=scheduleR.data||[];
- msg(scheduleR.error?'SQL required for schedule transfers':'Updated '+new Date().toLocaleTimeString());render();
+ msg(scheduleR.error?'SQL required for schedule transfers':!profiles.length?'No eligible sales associates loaded.':'Updated '+new Date().toLocaleTimeString());render();await preselect(c);
 }
 document.addEventListener('click',async ev=>{
  const btn=ev.target.closest('[data-release],[data-save],[data-transfer-schedule],[data-transfer-lead],[data-pick-lead]');if(!btn)return;
@@ -63,10 +78,16 @@ $('newFollowupCreate')?.addEventListener('click',async()=>{
  if(new Date(date).getTime()<=Date.now()){msg('Choose a future follow-up time.');return;}
  if(!confirm('Assign this follow-up to the selected salesperson?'))return;
  const btn=$('newFollowupCreate');btn.disabled=true;
- const {error}=await window.steadyHandsCRMClient.rpc('admin_assign_outreach_followup',{p_lead_id:id,p_user_id:user,p_starts_at:new Date(date).toISOString(),p_note:$('newFollowupNote').value||''});
- btn.disabled=false;
- if(error){msg(error.message);return;}
- $('newFollowupLeadId').value='';$('newFollowupSearch').value='';$('newFollowupWhen').value='';$('newFollowupNote').value='';matches=[];
+ try{
+ const c=window.steadyHandsCRMClient;await verifiedLead(c,id);
+ const [p,cp,existing]=await Promise.all([c.from('team_permissions').select('role,active,listed,sales_enabled').eq('user_id',user).maybeSingle(),c.from('callcenter_profiles').select('disabled_at').eq('user_id',user).maybeSingle(),c.from('callcenter_scheduled_calls').select('id').eq('crm_id',id).eq('active',true).gt('starts_at',new Date().toISOString()).limit(1)]);
+ if(p.error||cp.error||existing.error)throw p.error||cp.error||existing.error;
+ if(!eligible(p.data)||!cp.data||cp.data.disabled_at)throw Error('Pick an active sales associate.');
+ if(existing.data?.length)throw Error('This lead already has an upcoming active schedule. Review or transfer it under Upcoming scheduled calls instead.');
+ const {error}=await c.rpc('admin_assign_outreach_followup',{p_lead_id:id,p_user_id:user,p_starts_at:new Date(date).toISOString(),p_note:$('newFollowupNote').value||''});
+ if(error)throw error;
+ }catch(err){msg(err.message);btn.disabled=false;return;}btn.disabled=false;
+ $('newFollowupLeadId').value='';$('newFollowupSearch').value='';$('newFollowupWhen').value='';$('newFollowupNote').value='';$('newFollowupSelected').textContent='';matches=[];
  await load();
  msg('Follow-up assigned successfully.');
 });
