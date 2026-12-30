@@ -20,7 +20,7 @@ const typeMap={
  manual:['portal_manual_payments','id,user_id,project_id,purpose,amount,currency,paid_at,notes','id'],
  square:['square','id,userid,customerid,crmid,subscriptionid,checkoutid,name,company,plan,amount,currency,cadence,status,startdate,chargedthrough,lastpayment,created,updated','id'],
  expenses:['admin_expenses','id,expense_date,merchant,category,amount_cents,currency,notes,created_at','id',q=>q.is('deleted_at',null)],
- commissions:['callcenter_commissions','id,status,commission_amount_cents,created_at,completed_at','id'],
+ commissions:['callcenter_commissions','id,client_name,status,commission_amount_cents,created_at,completed_at,admin_deleted_at','id',q=>q.is('admin_deleted_at',null)],
  agreements:['agreements','id,userid,crmid,name,company,plan,accepted,signed,created','id'],
  portal:['portal_agreement_signatures','id,user_id,agreement_title,agreement_version,signed_at','id'],
  projects:['portal_project_agreements','id,project_id,user_id,website_name,agreement_title,agreement_version,signed_at','id'],
@@ -58,7 +58,7 @@ function build(){
  if(mode==='follow-ups')return [...leadRows(),...scheduledRows()];
  if(mode==='company-calendar')return [...taskRows(true).filter(x=>x.when),...leadRows().filter(x=>x.when),...scheduledRows(),...renewalRows(),...raw('booked').filter(x=>!cancelled(x.status)).map(x=>record('Booking',x.business_name||x.customer_name,x.customer_name,x.start_at,x.status,'bookings.html')),...subscriptionRows().filter(x=>x.original.chargedthrough&&String(x.status).toUpperCase()==='ACTIVE').map(x=>record('Subscription billing period',x.title,'Recorded charged-through date (not a guaranteed next charge)',x.original.chargedthrough,'Recorded','finance-subscriptions.html?record='+encodeURIComponent(x.original.subscriptionid)))];
  if(mode==='finance-subscriptions')return subscriptionRows();
- if(mode==='finance-overview')return [...paymentRows(),...expenseRows(),...subscriptionRows(),...raw('commissions').map(x=>record('Commission','Recorded commission',x.id,x.completed_at||x.created_at,x.status,'payouts.html',{amount:x.commission_amount_cents,currency:'USD',original:x}))];
+ if(mode==='finance-overview')return [...paymentRows(),...expenseRows(),...subscriptionRows(),...raw('commissions').map(x=>record('Commission',clientName(explicitClient('callcenter_commissions',x.id))||x.client_name||'Unlinked commission','',x.completed_at||x.created_at,x.status,'payouts.html?record='+encodeURIComponent(x.id),{amount:x.commission_amount_cents,currency:'USD',original:x}))];
  if(mode==='client-documents')return [
  ...raw('agreements').map(x=>record('CRM agreement',x.company||x.name||'Client agreement',x.plan,x.signed||x.created,x.signed?'Signed':x.accepted?'Accepted':'Pending',clientPath(clientFor('crm',x.crmid)||clientFor('auth_user',x.userid)),{documentSource:'agreements',id:x.id})),
  ...raw('portal').map(x=>record('Portal agreement',x.agreement_title||'Portal agreement',name(x.user_id)+' · Version '+(x.agreement_version||'—'),x.signed_at,'Signed',clientPath(clientFor('auth_user',x.user_id)),{documentSource:'portal_agreement_signatures',id:x.id})),

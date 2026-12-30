@@ -1,42 +1,15 @@
-<!doctype html>
-<html lang="en" data-admin-page="deals">
-<head>
-<script src="workspace-routes.js?v=20261229-unified-v1"></script>
-<script src="admin-entry.js?v=20261228-workspace-v1"></script>
-
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#102945" />
-  <meta name="apple-mobile-web-app-title" content="Steady Hands Admin" />
-  <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="apple-touch-icon" sizes="192x192" href="images/icon-192.png" />
-  <title>Deals • Steady Hands Admin</title>
-  
-  <link rel="stylesheet" href="styles.css?v=20261229-subscriptions-v1">
-<script src="https://unpkg.com/lucide@latest"></script>
-  <script src="theme.js?v=20261228-workspace-v1"></script>
-</head>
-<body class="page-admin-deals">
-<div class="app">
-  <header class="topbar"><div class="topbar-row"><div><span class="admin-kicker">STEADY HANDS ADMIN</span><h1>Deals</h1></div></div></header>
-  <main class="content admin-finance-content">
-    <section class="admin-finance-toolbar">
-      <div class="admin-user-search"><i data-lucide="search"></i><input id="adminDealSearch" type="search" placeholder="Search client or team member…" autocomplete="off" /></div>
-      <select id="adminDealUserFilter"><option value="">All users</option></select>
-      <select id="adminDealStatusFilter"><option value="">All statuses</option><option value="waiting_client_payment">Waiting on client payment</option><option value="pending">Pending</option><option value="complete">Complete</option></select>
-    </section>
-    <section class="admin-finance-summary" id="adminDealSummary"></section>
-    <section class="admin-dashboard-section">
-      <div class="admin-dashboard-head"><div><span class="admin-kicker">SALES</span><h2>All Deals</h2></div><span class="admin-list-count" id="adminDealCount">0</span></div>
-      <div class="admin-finance-list" id="adminDealList"><div class="cc-empty">Loading deals…</div></div>
-    </section>
-  </main>
-  <nav class="bottom-nav"></nav>
-</div>
-<div class="admin-finance-drawer-overlay" id="adminFinanceDrawerOverlay" hidden><aside class="admin-finance-drawer" id="adminFinanceDrawer"></aside></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-<script src="auth-guard.js?v=20261229-support-workspace-v8"></script>
-<script src="admin-shell.js?v=20261229-subscriptions-v1"></script>
-<script src="admin-deals.js?v=20261011-user-filter-20261005-batch6"></script>
-</body>
-</html>
+<!doctype html><html lang="en" data-admin-page="deals"><head>
+<script src="workspace-routes.js?v=20261229-unified-v1"></script><script src="admin-entry.js?v=20261228-workspace-v1"></script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102945"><title>Deals • Steady Hands Admin</title><link rel="stylesheet" href="styles.css?v=20261230-deals-v1"><script src="https://unpkg.com/lucide@latest"></script><script src="theme.js?v=20261228-workspace-v1"></script></head>
+<body><div class="app"><header class="topbar"><div class="topbar-row"><h1>Deals</h1><div class="task-header-actions"><a class="task-btn" href="payouts.html"><i data-lucide="circle-dollar-sign"></i> Payouts</a><button class="task-btn task-primary" id="dp-new"><i data-lucide="plus"></i> New deal</button><button class="task-btn" id="dp-refresh"><i data-lucide="refresh-cw"></i> Refresh</button></div></div></header>
+<main class="content ops-content task-workspace deals-workspace"><div class="task-metrics" id="dp-metrics"></div><section class="task-panel"><div class="ops-panel-head"><h2 id="dp-title">Deal records</h2><a class="ops-btn" href="clients.html"><i data-lucide="users"></i> Clients</a></div>
+<nav class="task-tabs" aria-label="Records"><button data-dp-tab="deal" aria-pressed="true"><i data-lucide="handshake"></i> Active deals</button><button id="dp-trash-toggle" aria-pressed="false"><i data-lucide="trash-2"></i> Trash</button></nav>
+<div class="task-filters"><label class="task-search">Search<input id="dp-search" type="search" placeholder="Client, associate, reference…" autocomplete="off"></label><label>Status<select id="dp-status"></select></label><label>Associate<select id="dp-owner"></select></label><label>Client link<select id="dp-link"><option value="">All links</option><option value="linked">Linked</option><option value="unlinked">Not linked</option><option value="conflict">Conflicting links</option><option value="unavailable">Unavailable</option></select></label><label>Created<select id="dp-period"></select></label><button class="task-btn" id="dp-reset"><i data-lucide="filter-x"></i> Reset</button></div>
+<div id="dp-custom" class="task-custom" hidden><label>From<input id="dp-from" type="date"></label><label>To<input id="dp-to" type="date"></label></div>
+<p class="task-notice" id="dp-notice" role="status">Checking administrator access…</p>
+<div class="task-selection" id="dp-scope" hidden><span>Showing connected records</span><button class="task-btn" id="dp-all">Show all</button></div>
+<div class="task-selection" id="dp-bulk" hidden><strong id="dp-count"></strong><button class="task-btn" id="dp-clear">Clear</button><div class="task-bulk-actions"><button class="task-btn task-primary" id="dp-link-bulk"><i data-lucide="link-2"></i> Link to client</button><button class="task-btn" id="dp-copy"><i data-lucide="copy"></i> Copy IDs</button><button class="task-btn" id="dp-trash"><i data-lucide="trash-2"></i> Move to Trash</button><button class="task-btn" id="dp-restore"><i data-lucide="undo-2"></i> Restore</button></div></div>
+<section id="dp-detail" class="ac-detail dp-detail" hidden></section>
+<div class="task-table-wrap"><table class="task-table dp-table"><thead><tr id="dp-head"></tr></thead><tbody id="dp-list"></tbody></table></div>
+<footer class="task-footer"><span id="dp-page"></span><label>Rows <select id="dp-size"><option>25</option><option>50</option><option>100</option></select></label><button class="task-btn" id="dp-prev"><i data-lucide="chevron-left"></i> Previous</button><button class="task-btn" id="dp-next">Next <i data-lucide="chevron-right"></i></button></footer></section></main><nav class="bottom-nav"></nav></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script><script src="auth-guard.js?v=20261229-support-workspace-v8"></script><script src="admin-shell.js?v=20261230-deals-v1"></script><script src="ops-period.js?v=20261229-support-workspace-v8"></script><script src="bulk-selection.js?v=20261229-support-workspace-v8"></script><script src="client-record-links.js?v=20261230-deals-v1"></script><script src="admin-deals.js?v=20261230-deals-v1"></script></body></html>
