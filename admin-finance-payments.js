@@ -48,7 +48,7 @@ function payerIdentity(candidates,client){
 }
 const sourceLabel=s=>({square_webhook:'Square webhook',payment_history:'Payment history'}[s]||norm(s).replaceAll('_',' ')||'Source not recorded');
 function buildRows(data,available={}){
- const links=relationshipIndex(data.links,data.clients),linkAvailable=available.links!==false&&available.clients!==false&&available.squares!==false&&available.shop!==false&&available.payments!==false;
+ const links=relationshipIndex([...(data.links||[]),...(data.recordLinks||[]).map(l=>({source:'record:'+l.record_type,external_id:l.record_id,client_id:l.client_id}))],data.clients),linkAvailable=available.recordLinks!==false&&available.links!==false&&available.clients!==false&&available.squares!==false&&available.shop!==false&&available.payments!==false;
  const squares=new Map((data.squares||[]).map(s=>[String(s.id),s])),customerDirectory=new Map((data.directory||[]).filter(r=>r.source==='square_customer').map(r=>[norm(r.id),r])),accountDirectory=new Map((data.accounts||[]).filter(r=>r.source==='auth_user').map(r=>[norm(r.id),r])),latestCustomer=new Map();
  for(const x of data.squares||[]){const id=norm(x.customerid);if(!id)continue;const old=latestCustomer.get(id);if(!old||String(x.updated||x.created||'')>String(old.updated||old.created||''))latestCustomer.set(id,x);}
  const customerCandidates=(id,s)=>{id=norm(id);const direct=s&&(!id||!norm(s.customerid)||norm(s.customerid)===id)?s:null;return [{source:'Square customer',record:customerDirectory.get(id)},{source:'Square record',record:direct},{source:'Square customer record',record:latestCustomer.get(id)}];};
@@ -60,7 +60,7 @@ function buildRows(data,available={}){
  function relatedProvider(p){return [p.provider_id,p.sourceid].filter(Boolean)}
  function relatedOrders(p){const ids=new Set(relatedProvider(p));return orders.filter(o=>o.payment_ref&&ids.has(o.payment_ref)||p.order_id&&o.square_order_id===p.order_id)}
  const base=(type,r,refs,meta={},candidates=[])=>{
-  const relationship=links.resolve(refs,linkAvailable);
+  const types={payments:'payments',manual:'portal_manual_payments',checkout:'square',shop:'resource_orders'};const relationship=links.resolve([...refs,...(types[type]?[['record:'+types[type],r.id]]:[])],linkAvailable);
   // Conflicting explicit customer IDs must never create a verified client link.
   if(meta.customerConflict){relationship.link='conflict';relationship.client=null;}
   return {key:key(type,r.id),type,id:String(r.id),status:upper(r.status)||'NOT_RECORDED',amount:null,currency:r.currency,date:r.created_at||r.created||null,source:labels[type],raw:r,...relationship,...meta,identity:payerIdentity(candidates,relationship.client)};
@@ -122,6 +122,7 @@ const reviewReady=()=>ready()&&!errors.payments&&!errors.reviews;
 const matched=()=>filterRows(rows,f,root.SHOpsPeriod),visible=()=>matched().slice(page*+f.size,(page+1)*+f.size);
 const tableSource={payments:'payments',review:'reviews',manual:'manual',checkout:'squares',shop:'shop',invoices:'invoices'};
 const sourceDefs={
+ recordLinks:['admin_client_record_links','record_type,record_id,client_id','record_type'],
  payments:['payments','id,crmid,squareid,source,sourceid,customerid,status,amount,currency,paid,card,lastfour,receipt,created,updated,provider_id:original->>id,order_id:original->>orderid,subscription_id:original->>subscription_id','id'],
  squares:['square','id,crmid,userid,customerid,subscriptionid,checkoutid,plan,amount,currency,status,created,updated,portal_project_id,portal_agreement_id,portal_agreement_signature_id,agreementid,name,company,email,order_id:original->>orderid,payment_link_id:original->>paymentlinkid','id'],
  manual:['portal_manual_payments','id,user_id,project_id,purpose,amount,currency,paid_at,notes','id'],
@@ -130,7 +131,7 @@ const sourceDefs={
  clients:['admin_client_records','id,company_name,contact_name,portal_user_id,site_url,email','id'],
  reviews:['admin_action_payment_reviews','payment_id,reviewed_at,reviewed_by,restored_at,restored_by','payment_id']
 };
-async function all([table,fields,order]){const out=[];for(let offset=0;;offset+=500){let q=client.from(table).select(fields).order(order);if(table==='admin_client_links')q=q.order('source').order('client_id');const r=await q.range(offset,offset+499);if(r.error||!Array.isArray(r.data))throw Error('Source unavailable');out.push(...r.data);if(r.data.length<500)return out}}
+async function all([table,fields,order]){const out=[];for(let offset=0;;offset+=500){let q=client.from(table).select(fields).order(order);if(table==='admin_client_links')q=q.order('source').order('client_id');if(table==='admin_client_record_links')q=q.order('record_id');const r=await q.range(offset,offset+499);if(r.error||!Array.isArray(r.data))throw Error('Source unavailable');out.push(...r.data);if(r.data.length<500)return out}}
 async function edge(action){const r=await client.functions.invoke('admin-finance-invoices',{body:{action}});if(r.error||!r.data)throw Error('Finance integration unavailable. Retry.');if(!r.data.ok||!Array.isArray(r.data.items))throw Error(r.data.message||'Finance integration unavailable.');return r.data}
 const accountCache=new Map();
 async function directoryPage(source,query='',offset=0){
@@ -251,6 +252,7 @@ function detail(r,scroll=true){
  const email=r.client&&templates.length?'<div class="task-header-actions"><label>Template <select id="fp-template">'+templates.map(([v,l])=>'<option value="'+v+'">'+l+'</option>').join('')+'</select></label><button type="button" class="task-btn" id="fp-compose">'+icon('mail')+' Compose in Email Center</button></div><p class="ops-muted">Contact addresses are rechecked before sending. No email is sent from this page.</p>':'';
  const requests=r.type==='invoices'&&p.requests?.length?'<div class="fp-invoice-requests"><strong>Provider payment requests</strong>'+p.requests.map(q=>'<div><span>'+esc(statusName(q.type))+' · '+esc(date(q.due_date))+'</span><span>'+esc(money(q.amount,r.currency))+' requested · '+esc(money(q.paid,r.currency))+' paid</span></div>').join('')+'</div>':'';
  host.innerHTML='<div class="ac-detail-head"><div><h2>'+esc(customerLabel(r))+' · '+esc(statusName(r.status))+'</h2><p>'+esc(p.invoice_number||r.provider||r.id)+'</p></div><button type="button" class="task-icon" id="fp-detail-close" aria-label="Close details">'+icon('x')+'</button></div><div class="ac-detail-content"><div class="ac-detail-grid">'+fields+'</div>'+requests+'<p class="task-detail-info">'+esc(messages[r.eligible?'review':r.type])+'</p><div class="task-header-actions">'+actions+'</div>'+email+'</div>';
+ const type={payments:'payments',manual:'portal_manual_payments',checkout:'square',shop:'resource_orders',invoices:'square_customer'}[r.type];if(type)root.SHClientLinks?.mount(host.querySelector('.task-header-actions'),{type,id:r.type==='invoices'?r.customerId:r.id,onChange:()=>load('Client link updated.')});
  $('fp-detail-close').onclick=()=>{detailKey='';host.hidden=true};if($('fp-detail-review'))$('fp-detail-review').onclick=()=>mutate([r.key],r.reviewed);
  host.querySelectorAll('[data-fp-copy-ref]').forEach(b=>b.onclick=()=>copy(b.dataset.fpCopyRef));
  if($('fp-compose'))$('fp-compose').onclick=()=>compose(r,$('fp-template').value);

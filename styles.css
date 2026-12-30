@@ -7230,3 +7230,22 @@ body.sh-unified-design>.app>.topbar .ops-btn svg{width:16px;height:16px}
 .finance-payments-workspace .fp-customer .task-title{white-space:normal;word-break:normal;overflow-wrap:break-word;line-height:1.35;text-align:left}
 .finance-payments-workspace .fp-customer small{overflow-wrap:anywhere;word-break:normal;line-height:1.35;margin-top:3px}
 .finance-payments-workspace .fp-link svg{flex:none}
+
+/* Shared client record actions and protected agreement Trash. */
+.sh-link-inline{display:inline-flex;align-items:center;gap:6px;margin:4px 0}
+.sh-link-inline .ops-btn{white-space:nowrap}
+.sh-link-dialog{border:1px solid #d7e1eb;border-radius:12px;padding:0;width:min(540px,calc(100vw - 28px));max-height:85vh;color:#14283c;background:#fff;box-shadow:0 16px 48px #10294533}
+.sh-link-dialog::backdrop{background:#10294566}
+.sh-link-panel{display:flex;flex-direction:column}
+.sh-link-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid #e0e7ef}
+.sh-link-header h2{margin:0;font-size:19px}
+.sh-link-body{padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.sh-link-body label,.sh-link-password label{display:grid;gap:6px;font-weight:600}
+.sh-link-body input,.sh-link-body select,.sh-linked-list+input,#clientRecordLinks>input{border:1px solid #d5dfe9;border-radius:7px;padding:8px;width:100%;font:inherit;color:inherit;background:#fff}
+.sh-link-body select option{padding:6px}
+.sh-link-current{display:grid;gap:5px;background:#edf5ff;padding:10px;border-radius:7px}
+.sh-link-status{padding:0 18px 12px;margin:0;color:#526b83;min-height:1em;font-size:13px}
+.sh-link-password{display:grid;gap:12px}
+.sh-linked-list .ops-row>div:first-child{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.sh-linked-list small{color:#61748a}
+#clientRecordLinks{display:grid;gap:10px}

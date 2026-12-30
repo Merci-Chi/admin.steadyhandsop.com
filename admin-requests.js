@@ -226,7 +226,8 @@ function openRequest(id){
   </div>`;
  overlay.hidden=false;document.body.style.overflow='hidden';window.lucide?.createIcons();
  if(!r.deleted_at)previewDelivery(r,drawer);
- const address=r.email||(r.preferred_contact_method==='email'?r.preferred_contact_value:'');
+ const address=r.email||(r.preferred_contact_method==='email'?r.preferred_contact_value:'');if(!r.deleted_at)window.SHClientLinks?.mount(drawer,{type:'portal_service_requests',id:r.id});
+ if(!r.deleted_at)window.SHClientLinks?.mount(drawer,{type:r._source==='portal'?'portal_service_requests':'website_requests',id:r.id});
  if(!r.deleted_at&&validEmail(address))window.SHContextEmail?.mount(drawer,{source:'manual',id:address,email:address,name:r.contact_name,company:r.company_name,phone:r.phone},'requests.html');
  drawer.querySelector('.request-close')?.addEventListener('click',closeDrawer);
  drawer.querySelectorAll('[data-set-status]').forEach(btn=>{btn.disabled=!!r.deleted_at;btn.addEventListener('click',()=>setStatus(keyOf(r),btn.dataset.setStatus))});

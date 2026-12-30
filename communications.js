@@ -566,7 +566,8 @@ function inspect(j){
  (editable||j.status==='failed'?B('cancel','ban','Cancel message','sc-danger',j.id):'');
  modal('Message details',`<div>${badge(jobStatus(j))}${help(j.mailbox_email+' → '+j.recipient)}${help('Created '+stamp(j.created_at)+' · Due '+stamp(j.due_at))}${j.error?`<p class="sc-danger">${esc(j.error)}</p>`:''}
  ${j.status==='uncertain'?help('Delivery could not be confirmed. Check Sent mail and the provider before sending another copy.'):''}</div>
- ${j.branded?preview(j,{},j.newsletter):`<h3>${esc(j.subject)}</h3><div>${esc(j.body).replace(/\n/g,'<br>')}</div>`}`,B('close','x','Close')+`<div class="sc-line">${tools}</div>`);
+  ${j.branded?preview(j,{},j.newsletter):`<h3>${esc(j.subject)}</h3><div>${esc(j.body).replace(/\n/g,'<br>')}</div>`}<div id="shJobClientLink"></div>`,B('close','x','Close')+`<div class="sc-line">${tools}</div>`);
+ window.SHClientLinks?.mount(document.getElementById('shJobClientLink'),{type:'sh_email_jobs',id:j.id});
 }
 function editJob(j){
  const f=modal('Edit message',input('To','recipient',j.recipient,'email',j.auto_reply||j.newsletter?'readonly':'required')+

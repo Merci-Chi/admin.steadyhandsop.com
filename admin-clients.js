@@ -13,7 +13,7 @@ const linksFor=c=>state.links.filter(l=>String(l.client_id)===String(c.id));
 const idsFor=(c,source)=>new Set(linksFor(c).filter(l=>l.source===source).map(l=>String(l.external_id)));
 const usersFor=c=>{const a=idsFor(c,'auth_user');if(c.portal_user_id)a.add(String(c.portal_user_id));return a;};
 const related=c=>state.requests.filter(r=>usersFor(c).has(String(r.user_id)));
-const signed=c=>state.signatures.filter(r=>usersFor(c).has(String(r.user_id)));
+const signed=c=>state.signatures.filter(r=>usersFor(c).has(String(r.user_id))||state.recordLinks?.some(l=>l.record_type==='portal_agreement_signatures'&&l.record_id===r.id&&l.client_id===c.id));
 const latest=c=>related(c)[0];
 const subscriptionsFor=c=>{const users=usersFor(c),square=idsFor(c,'square_customer'),records=idsFor(c,'square_record'),crm=idsFor(c,'crm');return state.subscriptions.filter(r=>users.has(String(r.userid))||square.has(String(r.customerid))||records.has(String(r.id))||crm.has(String(r.crmid)));};
 const paymentsFor=c=>{const subs=subscriptionsFor(c),ids=new Set(subs.map(s=>s.id)),customers=idsFor(c,'square_customer'),crm=idsFor(c,'crm');subs.forEach(s=>{if(s.customerid)customers.add(String(s.customerid));});return state.payments.filter(p=>ids.has(p.squareid)||customers.has(String(p.customerid))||crm.has(String(p.crmid)));};
@@ -22,13 +22,13 @@ const linkURL=c=>'client-directory.html?source=all&linkClient='+encodeURICompone
 async function readRows(table,fields,order,configure=q=>q){
  const all=[];for(let offset=0;;){let query=configure(db().from(table).select(fields)).order(order);
  if(table==='admin_client_emails')query=query.order('email');
- if(table==='admin_client_links')query=query.order('source');
+ if(table==='admin_client_links')query=query.order('source');if(['admin_client_record_links','admin_agreement_trash'].includes(table))query=query.order('record_id');
  const {data,error}=await query.range(offset,offset+499);if(error)return {data:null,error};if(!data?.length)return {data:all,error:null};all.push(...data);offset+=data.length;}
 }
 const currency=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format((Number(n)||0)/100);
 
 const picker=window.SHSelection?.create();
-const tabsIcon={overview:'layout-dashboard',websites:'globe',billing:'credit-card',requests:'inbox',agreements:'file-signature',integrations:'plug'};
+const tabsIcon={records:'link',overview:'layout-dashboard',websites:'globe',billing:'credit-card',requests:'inbox',agreements:'file-signature',integrations:'plug'};
 const normalize=email=>String(email||'').trim().toLowerCase();
 const savedEmails=c=>[...new Set([normalize(c.email),...state.emails.filter(r=>r.client_id===c.id).map(r=>normalize(r.email))].filter(Boolean))];
 const contactOptions=c=>[...new Set([...savedEmails(c),...(state.clientExtras[c.id]?.addresses||[]).map(r=>normalize(r.email)).filter(Boolean)])];
@@ -200,7 +200,7 @@ function attachForm(c){
  };
 }
 function edit(c){drawer(c?.id?'Edit Client':'New Client',form(c));attachForm(c)}
-const tabs=[['overview','Overview'],['websites','Websites & domains'],['billing','Billing'],['requests','Requests'],['agreements','Agreements'],['integrations','Integrations & access']];
+const tabs=[['overview','Overview'],['websites','Websites & domains'],['billing','Billing'],['requests','Requests'],['agreements','Agreements'],['integrations','Integrations & access'],['records','Connected records']];
 const badge=(value,kind='')=>'<span class="ops-badge '+kind+'">'+esc(value)+'</span>';
 const section=(title,body)=>'<section class="ops-section"><h3>'+esc(title)+'</h3>'+body+'</section>';
 const row=(label,value,copy=false)=>'<div class="ops-row"><span>'+esc(label)+'</span><div class="client-profile-value"><strong>'+esc(value||'Not recorded')+'</strong>'+(copy&&value?'<button type="button" class="ops-btn" data-copy="'+esc(value)+'" aria-label="Copy '+esc(label)+'">'+icon('copy')+'</button>':'')+'</div></div>';
@@ -248,12 +248,16 @@ function renderProfileBody(){
   html=section('Client requests',requestsUnavailable?msg(requestsUnavailable):requests.length?requests.map(r=>row(displayDate(r.created_at),r.title||r.request_type||'Service request')).join(''):msg('No linked requests on file.'))+navLink('requests.html','Open requests')+navLink('support-tickets.html','Open support tickets');
  }else if(state.tab==='agreements'){
   html=section('Signed agreements',signatureUnavailable?msg(signatureUnavailable):signatures.length?signatures.map((s,i)=>'<div class="ops-row"><span>'+esc(s.agreement_title||s.agreement_version||'Agreement')+'<small> · '+esc(displayDate(s.signed_at))+'</small></span><button class="ops-btn" data-signature="'+i+'">View signature</button></div>').join(''):msg('No signature recorded. Client status is independent of signatures.'));
+ }else if(state.tab==='records'){html='<div id="clientRecordLinks"></div>';
  }else if(state.tab==='integrations'){
   const records=extras.integrations;
   html=section('Portal access',row('Linked registered accounts',String(usersFor(c).size))+navLink('users.html','Manage users & access'))+
   linkedSection(c)+emailSection(c)+'<div id="clientLinkedProviders" data-client-id="'+esc(c.id)+'"></div>'+section('Recorded integration authorizations',records===undefined?msg('Loading authorizations…'):extras.integrationError?msg('Integration records unavailable: '+extras.integrationError):records.length?records.map(r=>{const status=r.disconnected_at&&(!r.connected_at||Date.parse(r.disconnected_at)>=Date.parse(r.connected_at))?'Disconnected':r.connected_at?'Connected (recorded)':'Awaiting connection';return '<div class="ops-row"><span>'+esc(r.provider||'Provider')+' · '+esc(r.choice||'')+'</span>'+badge(status,r.connected_at&&status.startsWith('Connected')?'good':'')+'</div>';}).join(''):msg('No authorization records linked to this account.'))+navLink('client-integrations.html','Manage integrations');
  }
+ const manualTypes={billing:['payments','portal_manual_payments','square','resource_orders','subscription'],requests:['requests','website_requests','portal_service_requests','preview_developer_requests','sh_email_support_tickets','development_requests','sh_consultation_bookings'],agreements:['agreements','portal_agreement_signatures','portal_project_agreements'],websites:['portal_website_projects','admin_client_websites']};
+ if(manualTypes[state.tab])html+='<div id="clientRecordLinks"></div>';
  body.innerHTML=html;wireContactActions(c,body);
+ if($('#clientRecordLinks'))window.SHClientLinks?.recordsFor(c.id,$('#clientRecordLinks'),manualTypes[state.tab]||null);
  const remove=$('#clientRemove');if(remove)remove.onclick=async()=>{if(prompt('Type REMOVE to remove '+nameOf(c)+' from the Clients list. Portal records remain unchanged.')!=='REMOVE')return;const result=await db().from('admin_client_records').delete().eq('id',c.id);if(result.error){$('#clientProfileNotice').textContent=result.error.message;return;}state.selected=null;setAddress();await load();toast('Client removed from the Clients list.');};
  body.querySelectorAll('[data-unlink-source]').forEach(b=>b.onclick=async()=>{if(!confirm('Unlink this record? The original account, customer and payments will remain.'))return;b.disabled=true;try{const {data,error}=await db().functions.invoke('admin-client-directory',{body:{action:'unlink',clientId:c.id,source:b.dataset.unlinkSource,id:b.dataset.unlinkId}});if(error||!data?.ok)throw Error(data?.error||error?.message||'Unlink failed');await load();}catch(err){$('#clientProfileNotice').textContent=err.message;b.disabled=false;}});
  body.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);$('#clientProfileNotice').textContent='Copied.';}catch{$('#clientProfileNotice').textContent='Could not copy. Select the text manually.';}});
@@ -289,11 +293,11 @@ async function load(){
  if(!state.ready){const p=new URLSearchParams(location.search);const id=p.get('client');if(state.clients.some(c=>String(c.id)===id)){state.selected=id;const tab=location.hash.slice(1);state.tab=tabs.some(([k])=>k===tab)?tab:'overview';}state.ready=true;}
  if(!profile())state.selected=null;
  render();
- const [r,s]=await Promise.all([
+ const [r,s,trash,recordLinks]=await Promise.all([
  readRows('portal_service_requests','*','id'),
- readRows('portal_agreement_signatures','id,user_id,agreement_title,agreement_version,signed_at','id')
+ readRows('portal_agreement_signatures','id,user_id,agreement_title,agreement_version,signed_at','id'),readRows('admin_agreement_trash','record_type,record_id,restored_at','record_type'),readRows('admin_client_record_links','record_type,record_id,client_id','record_type')
  ]);
- state.requests=(r.data||[]).filter(r=>!r.deleted_at).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at));state.signatures=(s.data||[]).sort((a,b)=>Date.parse(b.signed_at)-Date.parse(a.signed_at));state.loaded.requests=state.loaded.signatures=true;state.errors.requests=r.error;state.errors.signatures=s.error;
+ state.requests=(r.data||[]).filter(r=>!r.deleted_at).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at));state.recordLinks=recordLinks.data||[];state.signatures=(trash.error?[]:(s.data||[]).filter(x=>!(trash.data||[]).some(t=>t.record_type==='portal_agreement_signatures'&&t.record_id===x.id&&!t.restored_at))).sort((a,b)=>Date.parse(b.signed_at)-Date.parse(a.signed_at));state.loaded.requests=state.loaded.signatures=true;state.errors.requests=r.error;state.errors.signatures=s.error||trash.error||recordLinks.error;
  toast(r.error||s.error||links.error||emails.error?'Some related records could not be loaded. Client records are still available.':'');render();if(profile())loadProfileTab();
 }
 $('#clientSearch').oninput=e=>{state.query=e.target.value;state.page=0;picker?.clear();render()};

@@ -289,6 +289,13 @@ Deno.serve(async req=>{
   if(!req.headers.has("origin")&&b.action!=="resolve-recipients")return response({error:"Origin required"},403);
   if(["review-users","preview-delete","delete-users"].includes(b.action))return await moderate(db,user,b);
   if(["add-email","remove-email","primary-email","primary-square"].includes(b.action))return await contactAction(db,user.id,b);
+  if(["record-context","record-link","record-unlink"].includes(b.action)){
+   const params={p_actor:user.id,p_type:str(b.type),p_id:str(b.id)};
+   if(!params.p_type||!params.p_id)return response({error:"Select a source record."},400);
+   const result=b.action==="record-context"?await db.rpc("sh_admin_record_context",params):await db.rpc("sh_admin_set_record_link",{...params,p_client:b.clientId,p_unlink:b.action==="record-unlink"});
+   if(result.error)return response({error:result.error.code==="P0001"?result.error.message:"Record relationship could not be verified."},409);
+   return response({ok:true,context:result.data});
+  }
   if(b.action==="profile-addresses"&&uuid.test(str(b.id)))return response({items:await linkedAddresses(db,user.id,b.id)});
   if(b.action==="sync-square")return response(await syncSquare(db));
   const links=await rows(db,"admin_client_links","client_id,source,external_id","external_id"),byKey=new Map(links.map(l=>[l.source+":"+l.external_id,l.client_id]));

@@ -70,6 +70,7 @@
       ${['new','in_progress','completed'].map(s=>`<option value="${s}" ${r.status===s?'selected':''}>${({new:'New',in_progress:'In Progress',completed:'Completed'})[s]}</option>`).join('')}
     </select></label><button data-view="${r.id}" ${r.viewed_at?'disabled':''}>${r.viewed_at?'Viewed':'Mark viewed'}</button></div>
    </article>`).join('')||'<p>No development requests found.</p>';
+  for(const el of list.querySelectorAll('[data-id]'))window.SHClientLinks?.mount(el.querySelector('.development-controls'),{type:'development_requests',id:el.dataset.id});
  }
  async function update(id,patch){
   const {error}=await client().from('development_requests').update(patch).eq('id',id);

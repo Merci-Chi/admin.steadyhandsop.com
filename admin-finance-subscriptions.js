@@ -13,7 +13,7 @@ const newest=(a,b)=>str(b.updated||b.created).localeCompare(str(a.updated||a.cre
 function buildRows(data,available={},verification={}){
  const groups=new Map(),squareMap=new Map(),clientMap=new Map((data.clients||[]).map(c=>[str(c.id),c])),refs=new Map();
  const add=(s,v,id)=>{if(!v||!id)return;const key=s+':'+v;if(!refs.has(key))refs.set(key,new Set());refs.get(key).add(str(id))};
- for(const l of data.links||[])add(l.source,l.external_id,l.client_id);
+ for(const l of data.links||[])add(l.source,l.external_id,l.client_id);for(const l of data.recordLinks||[])add('record:'+l.record_type,l.record_id,l.client_id);
  for(const c of data.clients||[])add('auth_user',c.portal_user_id,c.id);
  for(const s of data.squares||[]){if(!norm(s.subscriptionid))continue;const id=norm(s.subscriptionid);if(!groups.has(id))groups.set(id,[]);groups.get(id).push(s);squareMap.set(str(s.id),id)}
  const attached=new Map(),payConflicts=new Set();
@@ -29,9 +29,10 @@ function buildRows(data,available={},verification={}){
   const v=verification[id],provider=v?.ok&&v.id===id&&(!customerIds.length||customerIds.includes(v.customer_id))?v:null;
   const providerError=v&&!provider?(v.ok?'Square customer reference does not match stored records.':v.message||'Verification unavailable.'):null;
   const allRefs=snapshots.flatMap(x=>[['square_record',x.id],['square_customer',x.customerid],['crm',x.crmid],['auth_user',x.userid]]);
+  allRefs.push(['record:subscription',id]);for(const x of snapshots)allRefs.push(['record:square',x.id]);
   if(provider?.customer_id)allRefs.push(['square_customer',provider.customer_id]);
   const clients=new Set();for(const [k,val] of allRefs)if(val)for(const cid of refs.get(k+':'+val)||[])clients.add(cid);
-  const link=available.links===false||available.clients===false?'unknown':clients.size>1?'conflict':clients.size===1?(clientMap.has([...clients][0])?'matched':'unknown'):'unmatched';
+  const link=available.recordLinks===false||available.links===false||available.clients===false?'unknown':clients.size>1?'conflict':clients.size===1?(clientMap.has([...clients][0])?'matched':'unknown'):'unmatched';
   const client=link==='matched'?clientMap.get([...clients][0]):null;
   const payments=(attached.get(id)||[]).sort((a,b)=>str(b.paid||b.created).localeCompare(str(a.paid||a.created))||str(a.id).localeCompare(str(b.id)));
   const completed=payments.filter(p=>upper(p.status)==='COMPLETED'),lastPayment=completed.find(p=>p.paid||p.created);
@@ -63,6 +64,7 @@ const query=new URLSearchParams(root.location.search);let f={...defaults,record:
 const fields=['period','search','status','link','sort','from','to','size'],selection=root.SHSelection.create();
 let db,actor,rows=[],raw={},available={},verification={},loading=false,verifying=false,loaded=false,detailId='',page=0,message='',deep=!!f.record;
 const defs={
+ recordLinks:['admin_client_record_links','record_type,record_id,client_id','record_type'],
  squares:['square','id,crmid,userid,customerid,subscriptionid,name,company,plan,amount,currency,cadence,status,startdate,canceled,chargedthrough,lastpayment,created,updated,portal_project_id,portal_agreement_id','id'],
  payments:['payments','id,squareid,customerid,status,amount,currency,paid,created,subscription_id:original->>subscription_id','id'],
  clients:['admin_client_records','id,company_name,contact_name,portal_user_id,site_url','id'],
@@ -72,7 +74,7 @@ const defs={
 };
 const ready=()=>loaded&&!loading&&!verifying&&available.squares!==false&&root.steadyHandsAdminSession?.user?.id===actor;
 const matched=()=>filterRows(rows,f,root.SHOpsPeriod),visible=()=>matched().slice(page*Number(f.size),(page+1)*Number(f.size));
-async function all([table,fields,order]){const out=[];for(let n=0;;n+=500){let q=db.from(table).select(fields).order(order);if(table==='square')q=q.not('subscriptionid','is',null);if(table==='admin_client_links')q=q.order('source').order('client_id');const r=await q.range(n,n+499);if(r.error||!Array.isArray(r.data))throw Error('Source unavailable');out.push(...r.data);if(r.data.length<500)return out}}
+async function all([table,fields,order]){const out=[];for(let n=0;;n+=500){let q=db.from(table).select(fields).order(order);if(table==='square')q=q.not('subscriptionid','is',null);if(table==='admin_client_links')q=q.order('source').order('client_id');if(table==='admin_client_record_links')q=q.order('record_id');const r=await q.range(n,n+499);if(r.error||!Array.isArray(r.data))throw Error('Source unavailable');out.push(...r.data);if(r.data.length<500)return out}}
 function sync(){
  const statuses=[['all','All statuses'],...uniq(rows.map(r=>r.status)).sort().map(s=>[s,statusName(s)])];if(!statuses.some(([k])=>k===f.status))f.status='all';
  $('sub-status').innerHTML=statuses.map(([k,l])=>'<option value="'+esc(k)+'">'+esc(l)+'</option>').join('');
@@ -108,6 +110,7 @@ function detail(r,scroll=true){detailId=r.id;const host=$('sub-detail'),s=r.raw;
  if(r.payConflicts)history+='<p class="task-notice">Conflicting payment references excluded. Review in Payments &amp; Invoices.</p>';
  const email=r.client?'<div class="task-header-actions"><label>Template <select id="sub-template"><option value="subscription">Subscription activated</option><option value="subscription-failed">Subscription issue</option><option value="subscription-renew">Subscription renewed</option></select></label><button type="button" class="task-btn" id="sub-compose">'+icon('mail')+' Choose verified email</button></div>':'';
  host.innerHTML='<div class="ac-detail-head"><div><h2>'+esc(r.name)+'</h2>'+badge(r)+'</div><button class="task-icon" type="button" id="sub-close" aria-label="Close details">'+icon('x')+'</button></div><div class="ac-detail-content"><div class="ac-detail-grid">'+fields+'</div><div class="task-header-actions">'+actions+'</div>'+email+'<div class="sub-payment-history"><h3>Linked payment history</h3>'+history+'</div></div>';
+ root.SHClientLinks?.mount(host.querySelector('.task-header-actions'),{type:'subscription',id:r.id,onChange:load});
  $('sub-close').onclick=close;host.querySelectorAll('[data-sub-copy]').forEach(b=>b.onclick=()=>copy(b.dataset.subCopy));if($('sub-compose'))$('sub-compose').onclick=()=>chooseEmail(r,$('sub-template').value);icons();if(scroll)host.scrollIntoView({block:'nearest',behavior:'smooth'});
 }
 async function copy(v){try{await root.navigator.clipboard.writeText(v);message='Copied to clipboard.';render()}catch{root.prompt('Copy reference:',v)}}
