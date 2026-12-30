@@ -42,7 +42,7 @@ async function readRows(table,fields,order,configure=q=>q){
 const currency=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format((Number(n)||0)/100);
 
 const picker=window.SHSelection?.create();
-const tabsIcon={records:'link',overview:'layout-dashboard',websites:'globe',billing:'credit-card',requests:'inbox',agreements:'file-signature',integrations:'plug'};
+const tabsIcon={sales:'workflow',records:'link',overview:'layout-dashboard',websites:'globe',billing:'credit-card',requests:'inbox',agreements:'file-signature',integrations:'plug'};
 const normalize=email=>String(email||'').trim().toLowerCase();
 const savedEmails=c=>[...new Set([normalize(c.email),...state.emails.filter(r=>r.client_id===c.id).map(r=>normalize(r.email))].filter(Boolean))];
 const contactOptions=c=>[...new Set([...savedEmails(c),...(state.clientExtras[c.id]?.addresses||[]).map(r=>normalize(r.email)).filter(Boolean)])];
@@ -284,7 +284,7 @@ function attachForm(c){
  };
 }
 function edit(c){drawer(c?.id?'Edit Client':'New Client',form(c));attachForm(c)}
-const tabs=[['overview','Overview'],['websites','Websites & domains'],['billing','Billing'],['requests','Requests'],['agreements','Agreements'],['integrations','Integrations & access'],['records','Connected records']];
+const tabs=[['overview','Overview'],['websites','Websites & domains'],['billing','Billing'],['requests','Requests'],['agreements','Agreements'],['sales','Sales activity'],['integrations','Integrations & access'],['records','Connected records']];
 const badge=(value,kind='')=>'<span class="ops-badge '+kind+'">'+esc(value)+'</span>';
 const section=(title,body)=>'<section class="ops-section"><h3>'+esc(title)+'</h3>'+body+'</section>';
 const row=(label,value,copy=false)=>'<div class="ops-row"><span>'+esc(label)+'</span><div class="client-profile-value"><strong>'+esc(value||'Not recorded')+'</strong>'+(copy&&value?'<button type="button" class="ops-btn" data-copy="'+esc(value)+'" aria-label="Copy '+esc(label)+'">'+icon('copy')+'</button>':'')+'</div></div>';
@@ -335,6 +335,7 @@ function renderProfileBody(){
   const agreementRow=r=>'<div class="cp-line"><div class="cp-line-info">'+icon('file-signature')+'<span><strong>'+esc(r.title)+'</strong><small>'+esc([r.source,r.website,r.version==='sample-v1'?'Sample acknowledgment':null,displayDate(r.when)].filter(Boolean).join(' · '))+'</small></span></div><div class="ops-actions">'+badge(r.status,r.status==='Signed'?'good':'')+'<a class="ops-btn" href="client-documents.html?record='+encodeURIComponent(r.key)+'">'+icon('external-link')+' Open agreement</a></div></div>';
   const others=agreementsFor(c).filter(r=>r.status!=='Signed');
   html=section('Signed agreements',(signatures.length?signatures.map(agreementRow).join(''):msg(signatureUnavailable||'No signed agreements'))+(signatures.length&&signatureUnavailable?msg(signatureUnavailable):''))+(others.length?section('Other agreements',others.map(agreementRow).join('')):'')+navLink('client-documents.html','Client documents');
+ }else if(state.tab==='sales'){html='<div id="clientSalesPipeline"></div>'+navLink('leads.html','Open leads');
  }else if(state.tab==='records'){html=linkedSection(c)+'<div id="clientRecordLinks"></div>';
  }else if(state.tab==='integrations'){
   const records=extras.integrations;
@@ -344,6 +345,7 @@ function renderProfileBody(){
  const manualTypes={billing:['payments','portal_manual_payments','square','resource_orders','subscription'],requests:['requests','website_requests','portal_service_requests','preview_developer_requests','sh_email_support_tickets','development_requests','sh_consultation_bookings'],websites:['portal_website_projects','admin_client_websites']};
  if(manualTypes[state.tab])html+='<div id="clientRecordLinks"></div>';
  body.innerHTML=html;wireContactActions(c,body);
+ if($('#clientSalesPipeline'))window.SHPipeline?.profileRecords(c.id,$('#clientSalesPipeline'));
  if($('#clientRecordLinks'))window.SHClientLinks?.recordsFor(c.id,$('#clientRecordLinks'),manualTypes[state.tab]||null);
  const quick=$('#clientQuickEdit');if(quick)quick.onclick=()=>edit(c);
  const birthdayEdit=$('#clientBirthdayEdit');if(birthdayEdit)birthdayEdit.onclick=()=>{edit(c);$('#clientEditForm')?.elements?.birthday_month?.focus();};

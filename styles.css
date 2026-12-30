@@ -7327,3 +7327,27 @@ html[data-theme=dark] .page-admin-websites #webFormNotice.ops-error{color:#ff9b9
 .ow-agreement-part pre{max-height:none;line-height:1.65;background:#fff;color:#15263a;padding:18px}
 .ow-agreement-part .ow-signature-image{display:block;max-width:min(100%,600px);max-height:220px;background:#fff;margin-top:12px}
 .ow-agreement-pdf{display:block;width:100%;height:70vh;min-height:350px;margin-top:12px;border:1px solid var(--line);border-radius:8px}
+
+/* Sales Pipeline — compact table and selected prospect detail. No Performance selectors. */
+.sales-pipeline-workspace .sp-table{min-width:820px}
+.sales-pipeline-workspace .sp-col-name{width:25%}
+.sales-pipeline-workspace .sp-col-stage{width:17%}
+.sales-pipeline-workspace .sp-col-owner{width:17%}
+.sales-pipeline-workspace .sp-col-when{width:16%}
+.sales-pipeline-workspace .sp-col-client{width:18%}
+.sales-pipeline-workspace .sp-col-action{width:88px}
+.sales-pipeline-workspace .sp-name{font:inherit;font-weight:750;color:var(--text);background:transparent;border:0;padding:0;text-align:left;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+.sales-pipeline-workspace .sp-profile-link{display:inline-flex;align-items:center;gap:5px;overflow-wrap:anywhere}
+.sales-pipeline-workspace .sp-profile-link svg{width:15px;height:15px;flex-shrink:0}
+.sales-pipeline-workspace .sp-contact-summary{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0;overflow-wrap:anywhere}
+.sales-pipeline-workspace .sp-contact-summary>div{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.sales-pipeline-workspace .sp-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.sales-pipeline-workspace .sp-field{display:grid;gap:5px;min-width:0;font-weight:600;font-size:12px;color:var(--muted)}
+.sales-pipeline-workspace .sp-field :is(select,input,textarea){width:100%;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:7px;padding:9px;color:var(--text);font:inherit}
+.sales-pipeline-workspace #sp-follow-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;grid-column:1/-1}
+.sales-pipeline-workspace [hidden]{display:none!important}
+.sales-pipeline-workspace .sp-history{border-top:1px solid var(--line);padding-top:12px;margin-top:15px}
+.sales-pipeline-workspace .sp-history summary{font-weight:700;cursor:pointer}
+.sh-link-dialog .sp-link-confirm{display:flex;gap:8px;align-items:center}
+.sh-link-dialog .sp-link-confirm input{width:16px;height:16px;flex-shrink:0}
+@media(max-width:650px){.sales-pipeline-workspace .sp-table{min-width:0}.sales-pipeline-workspace .sp-form-grid,.sales-pipeline-workspace #sp-follow-fields{grid-template-columns:1fr}.sales-pipeline-workspace .sp-table td:last-child{grid-column:2/-1}}
