@@ -105,3 +105,15 @@ test('Customer and client profile columns are separate, and provider identity co
  const h=read('finance-payments.html'),s=read('admin-finance-payments.js');
  assert.match(h,/Customer \/ payer/);assert.match(h,/Client profile/);assert.match(s,/action:'list',source,query,offset,staff:'all'/);assert.match(s,/directoryPage\('square'/);assert.match(s,/r\.source==='square_customer'/);assert.match(s,/Customer not identified/);assert.match(s,/Customer email/);
 });
+
+test('Shared Payments scopes every record type to verified client and tracks a generated link without revenue',()=>{
+ const generated={id:'snew',source:'admin_payment_link',checkoutid:'link',order_id:'new-order',checkout_url:'https://square.link/u/example',status:'PENDING',amount:14900,currency:'USD'};
+ const rows=F.buildRows({...data,squares:[...data.squares,generated],links:[...data.links,{source:'square_record',external_id:'snew',client_id:'c1'}]});
+ const checkout=rows.find(r=>r.id==='snew');
+ assert.equal(checkout.client.id,'c1');assert.equal(checkout.checkoutUrl,generated.checkout_url);assert.equal(checkout.source,'Payment request');
+ assert.deepEqual(plain(F.totals(rows,'payments')),{count:1,sums:[['USD',2000]]});
+ const base={tab:'checkout',period:'all',status:'all',source:'all',link:'all',search:'',sort:'date-desc',record:'',client:'c1'};
+ assert.equal(F.filterRows(rows,base,ctx.SHOpsPeriod).length,2);
+ assert.equal(F.filterRows(rows,{...base,client:'c2'},ctx.SHOpsPeriod).length,0);
+ assert.deepEqual(plain(F.filterRows(rows,{...base,tab:'payments'},ctx.SHOpsPeriod).map(r=>r.id)).sort(),['p1','p4']);
+});

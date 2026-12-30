@@ -93,7 +93,7 @@ test('approved categories and links are grouped once, with exact active page',()
   for(const route of ['requests.html','developer-requests.html','support-tickets.html'])assert(request.includes('href="'+route+'"'));
   assert.match(markup,/admin-nav-footer[\s\S]*href="account.html"/);
   assert.doesNotMatch(markup,/href="secrets.html"/);
-  for(const [,href] of markup.matchAll(/href="([^"]+)"/g))assert(existsSync(new URL('../'+href.split('#')[0],import.meta.url)),href);
+  for(const [,href] of markup.matchAll(/href="([^"]+)"/g))assert(existsSync(new URL('../'+href.split(/[?#]/)[0],import.meta.url)),href);
 });
 test('desktop scroll and open section persist across a normal page navigation',()=>{
   const first=mount('admin.html');
@@ -181,4 +181,13 @@ test('icon rail opens hover menus, keeps the panel on hover, closes after one se
   assert.equal(h.doc.activeElement,panel('settings').children['a[href]']);
   h.handlers['doc:keydown'][0]({key:'Escape',preventDefault(){}});
   assert.equal(h.doc.activeElement,button('settings'));
+});
+
+test('Payments has one canonical page with exact Clients and Finance entry points',()=>{
+ const h=mount('finance-payments.html?section=clients&client=123');
+ const clients=h.rail.innerHTML.match(/data-rail-panel="clients"[\s\S]*?<\/section>/)[0];
+ const finance=h.rail.innerHTML.match(/data-rail-panel="finance"[\s\S]*?<\/section>/)[0];
+ assert.match(clients,/href="finance-payments.html\?section=clients" aria-current="page"/);
+ assert.doesNotMatch(finance,/href="finance-payments.html" aria-current="page"/);
+ assert.match(mount('finance-payments.html').rail.innerHTML,/href="finance-payments.html" aria-current="page"/);
 });

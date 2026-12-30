@@ -738,6 +738,7 @@ function compose(initial=null,records=[]){
  let draft={mailbox_email:mailboxes()[0][0],language:initial?.language||'en',template:initial?key(initial):'',...Object.fromEntries(variableFields.map(k=>[k,initial?.[k]??(k==='footer'?defaultFooter(initial?.language):k==='body'?'{{greeting}} {{first_name}},\n\n':'')]))};
  let recips=[],attachments=[],delivery='review',when='',personal={},general={},defaults={...initial?.field_defaults},batchId=crypto.randomUUID(),previewIndex=0,fieldScope='auto';
  // Finance context stays recipient-specific, never a shared variable or an automatic send.
+ let issued=null,paymentRequest=null;
  const financeTemplates=new Set(['paid','invoice','payment-reminder','payment-link-only']);
  const financeRecord=records.length===1&&records[0].source==='client'&&records[0].finance_context;
  const financeFields=financeRecord&&financeTemplates.has(financeRecord.template)&&initial?.preset_key===financeRecord.template?
@@ -875,11 +876,16 @@ function compose(initial=null,records=[]){
  const back=(action,text)=>B(action,'arrow-left',text);
  const summary=()=>`<div class="sc-pair">${badge(recips.length+' private '+(recips.length===1?'message':'messages'))}${duplicates?badge(duplicates+' duplicate addresses excluded'):''}${newsletter?badge('Subscribed only'):''}</div>`;
  function write(){
+  const recipient=recips.length===1?recips[0]:null;
+  const clientId=recipient&&(recipient.source==='client'?recipient.id:recipient.client_id);
+  const canGenerate=!newsletter&&!!clientId&&!financeFields.payment_link;
+  const paymentPanel=canGenerate?`<div class="sc-field-panel"><div class="sc-pair"><strong>${I('link')} Payment link</strong><span id="scPaymentStatus" role="status">${issued?badge('Link created · awaiting payment','sc-good'):''}</span></div><div class="sc-grid">${input('Amount (USD)','payment_amount',paymentRequest?String(paymentRequest.amount_cents/100):'','number','min="0.01" max="10000" step="0.01"'+(paymentRequest?' readonly':''))}${input('Payment for','payment_purpose',paymentRequest?.purpose||'','text','maxlength="120"'+(paymentRequest?' readonly':''))}</div><div class="sc-pair">${B('generatePaymentLink','link',issued?'Insert payment link again':'Generate payment link','sc-primary')}${issued?B('copyPaymentLink','copy','Copy link','sc-small'):''}</div><small>Square checkout · no charge until the client pays.</small></div>`:'';
   const choices=languageMenus(templates.filter(t=>!t.archived&&!auth(t)&&marketing(t)===newsletter));
   let activeGroup=choices.find(f=>f.id===familyKey(template(draft.template)||{}));
   const form=modal(newsletter?'Create newsletter':'Create message',summary()+
   `<div class="sc-grid"><div class="sc-stack">${mailboxOptions('From',draft.mailbox_email)}
   <div class="sc-grid">${select('Template','template_family',familyOptions(choices,'Write your own'),activeGroup?.id||'')}${select('Message language','message_language',languageOptions(activeGroup),draft.language)}</div><div id="scTranslationNotice" class="sc-help" role="status" hidden></div>
+  ${paymentPanel}
    <div class="sc-field-panel"><h3>Customize message fields</h3>${help('Each placeholder has its own box. Names and linked details come from the selected profile.')}<div>${select('Apply changes to','field_scope',[['auto','Shared fields and linked profile details'],['personal','Only the preview recipient']],fieldScope,'id="scFieldScope"')}</div><div id="scCustomFields" class="sc-stack"></div></div>
   ${contentEditor(draft)}
   <label class="sc-label">Attachments<input type="file" multiple id="scFiles"></label>
@@ -889,9 +895,41 @@ function compose(initial=null,records=[]){
   saveFoot('Personalize & review','arrow-right',back('people','Recipients')),async()=>{
    capture();validateButton(draft,true);
    if(!draft.subject.trim()||!draft.body.trim())throw Error('Enter a subject and a message.');
+   if(paymentRequest&&!issued)throw Error('Retry payment-link generation before continuing.');
    review();
   },true,async a=>{
-   if(a==='people'){capture();await people()}
+   if(a==='people'){if(paymentRequest)throw Error('This payment request is bound to the selected client. Close this draft to start a different recipient.');capture();await people()}
+   if(a==='copyPaymentLink'&&issued)await navigator.clipboard.writeText(issued.url);
+   if(a==='generatePaymentLink'){
+    if(!canGenerate)throw Error('Select one linked client first.');
+    capture();
+    if(!paymentRequest){
+     const amountText=form.elements.payment_amount.value,purpose=form.elements.payment_purpose.value.trim();
+     if(!/^\d+(?:\.\d{1,2})?$/.test(amountText)||!purpose||purpose.length>120)throw Error('Enter a payment amount and what it is for.');
+     const amount_cents=Math.round(Number(amountText)*100);
+     if(!Number.isSafeInteger(amount_cents)||amount_cents<1||amount_cents>1000000)throw Error('Enter an amount from $0.01 to $10,000.00.');
+     if(!confirm('Create a Square payment link for '+recipient.email+' for $'+(amount_cents/100).toFixed(2)+'? No email or charge yet.'))return;
+     paymentRequest={request_id:crypto.randomUUID(),client_id:clientId,email:recipient.email,amount_cents,purpose};
+     form.elements.payment_amount.readOnly=form.elements.payment_purpose.readOnly=true;
+    }
+    if(!issued){
+     const result=await call('create',paymentRequest,'admin-client-payment-link');
+     if(!result.url||result.request_id!==paymentRequest.request_id)throw Error('Payment link unavailable. Retry this request.');
+     issued={url:result.url,email:recipient.email,clientId,amount:paymentRequest.amount_cents};
+    }
+    const url=issued.url;
+    const payLabel=draft.language==='es'?'Pagar de forma segura':'Pay securely';
+    const button=form.elements.button_url.value.trim();
+    if(!button||button==='{{payment_link}}'||button===url){
+     form.elements.button_url.value=url;form.elements.button_label.value=payLabel;
+    }else if(!form.elements.body.value.includes(url)){
+     form.elements.body.value=form.elements.body.value.trimEnd()+'\n\n['+payLabel+']('+url+')';
+    }
+    personal[recipient.email]={...personal[recipient.email],payment_link:url,amount_due:new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(issued.amount/100)};
+    fieldSignature='';delivery='now';update();$('scPaymentStatus').innerHTML=badge('Link created · awaiting payment','sc-good');
+    form.querySelector('[data-sc="generatePaymentLink"]').innerHTML=I('link')+'Insert payment link again';
+    if(!form.querySelector('[data-sc="copyPaymentLink"]'))form.querySelector('[data-sc="generatePaymentLink"]').insertAdjacentHTML('afterend',B('copyPaymentLink','copy','Copy link','sc-small'));icons();
+   }
    if(a==='clearFiles'){attachments=[];$('scFiles').value='';attached()}
   });
   dirty=true;
@@ -1006,7 +1044,7 @@ function compose(initial=null,records=[]){
   ${previewSelect()}<div id="scPersonal" class="sc-stack"></div>
   </div><div class="sc-stack"><h3>Final preview</h3><div id="scRendered" class="sc-preview-scroll"></div>
   ${help('Addresses are checked again at delivery. Unsubscribed, blocked or unlinked recipients may be skipped.')}
-  ${B('test','flask-conical','Send a test to '+me)}</div></div>`,
+  ${issued?'':B('test','flask-conical','Send a test to '+me)}</div></div>`,
   saveFoot('Continue','check',back('write','Edit message')),()=>deliver(false),true,async a=>{
    if(a==='write')write();
    if(a==='test')await deliver(true);
@@ -1043,6 +1081,11 @@ function compose(initial=null,records=[]){
   wireEmojiChoices(form);method();renderFields();
  }
  async function deliver(test){
+  if(issued){
+   if(test||recips.length!==1||recips[0].email!==issued.email||(recips[0].source==='client'?recips[0].id:recips[0].client_id)!==issued.clientId)throw Error('Payment links can only be sent to their verified client recipient.');
+   const v=fieldsFor(recips[0]);
+   if(![fill(draft.body,v),fill(draft.button_url,v)].some(s=>s.includes(issued.url)))throw Error('Reinsert the generated payment link into the message before sending.');
+  }
   const audience=test?[current()]:recips;
   const status=test||delivery==='later'||delivery==='now'?'queued':delivery;
   const due_at=!test&&delivery==='later'?iso(when):null;

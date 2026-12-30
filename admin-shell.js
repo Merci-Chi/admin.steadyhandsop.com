@@ -21,7 +21,7 @@
     'dnc.html': { title:'Do Not Call', active:'more' },
     'data-management.html': { title:'Data Management', active:'more' },
     'finance-overview.html': { title:'Financial Overview', active:'more' },
-    'finance-payments.html': { title:'Payments & Invoices', active:'more' },
+    'finance-payments.html': { title:'Payments', active:'more' },
     'finance-subscriptions.html': { title:'Subscriptions', active:'more' },
     'finance-expenses.html': { title:'Expenses', active:'more' },
     'client-documents.html': { title:'Client Documents', active:'more' },
@@ -256,6 +256,7 @@
     ]},
     {id:'clients',label:'Clients',icon:'contact-round',items:[
       ['clients.html','briefcase-business','All Clients'],
+      ['finance-payments.html?section=clients','receipt','Payments'],
       ['users.html','user-round-cog','Users & Access'],
       ['client-directory.html','link-2','Unlinked Customers'],
       ['client-websites.html','globe','Websites & Domains'],
@@ -273,7 +274,7 @@
     ]},
     {id:'finance',label:'Finance',icon:'wallet',items:[
       ['finance-overview.html','chart-pie','Financial Overview'],
-      ['finance-payments.html','receipt','Payments & Invoices'],
+      ['finance-payments.html','receipt','Payments'],
       ['finance-subscriptions.html','repeat','Subscriptions'],
       ['finance-expenses.html','wallet','Expenses'],
       ['payouts.html','circle-dollar-sign','Payouts'],
@@ -294,7 +295,7 @@
   const navStateKey = 'steadyhands-admin-navigation-v2';
   const validGroup = id => groups.some(group => group.id === id);
   const categoryHref=id=>id==='dashboard'?'index.html':'category.html?group='+id;
-  const currentHref = () => page==='category.html'?categoryHref(categoryId()):page === 'merchant-integrations.html' &&
+  const currentHref = () => page==='finance-payments.html'&&/[?&]section=clients(?:[&#]|$)/.test(workspace?.current()||location.search)?'finance-payments.html?section=clients':page==='category.html'?categoryHref(categoryId()):page === 'merchant-integrations.html' &&
     (workspace ? workspace.current().endsWith('#email-integrations') : location.hash === '#email-integrations')
     ? 'merchant-integrations.html#email-integrations' : page;
   function activeGroup() {

@@ -42,7 +42,7 @@ async function readRows(table,fields,order,configure=q=>q){
 const currency=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format((Number(n)||0)/100);
 
 const picker=window.SHSelection?.create();
-const tabsIcon={sales:'workflow',records:'link',overview:'layout-dashboard',websites:'globe',billing:'credit-card',requests:'inbox',agreements:'file-signature',integrations:'plug'};
+const tabsIcon={sales:'workflow',records:'link',overview:'layout-dashboard',websites:'globe',billing:'credit-card',payments:'receipt',requests:'inbox',agreements:'file-signature',integrations:'plug'};
 const normalize=email=>String(email||'').trim().toLowerCase();
 const savedEmails=c=>[...new Set([normalize(c.email),...state.emails.filter(r=>r.client_id===c.id).map(r=>normalize(r.email))].filter(Boolean))];
 const contactOptions=c=>[...new Set([...savedEmails(c),...(state.clientExtras[c.id]?.addresses||[]).map(r=>normalize(r.email)).filter(Boolean)])];
@@ -284,7 +284,7 @@ function attachForm(c){
  };
 }
 function edit(c){drawer(c?.id?'Edit Client':'New Client',form(c));attachForm(c)}
-const tabs=[['overview','Overview'],['websites','Websites & domains'],['billing','Billing'],['requests','Requests'],['agreements','Agreements'],['sales','Sales activity'],['integrations','Integrations & access'],['records','Connected records']];
+const tabs=[['overview','Overview'],['websites','Websites & domains'],['billing','Billing'],['payments','Payments'],['requests','Requests'],['agreements','Agreements'],['sales','Sales activity'],['integrations','Integrations & access'],['records','Connected records']];
 const badge=(value,kind='')=>'<span class="ops-badge '+kind+'">'+esc(value)+'</span>';
 const section=(title,body)=>'<section class="ops-section"><h3>'+esc(title)+'</h3>'+body+'</section>';
 const row=(label,value,copy=false)=>'<div class="ops-row"><span>'+esc(label)+'</span><div class="client-profile-value"><strong>'+esc(value||'Not recorded')+'</strong>'+(copy&&value?'<button type="button" class="ops-btn" data-copy="'+esc(value)+'" aria-label="Copy '+esc(label)+'">'+icon('copy')+'</button>':'')+'</div></div>';
@@ -304,7 +304,7 @@ function renderProfile(){
  const emailButton=$('#clientEmail');if(emailButton)emailButton.onclick=()=>{const email=contactOptions(c)[0];if(email)composeClients([c],email);};
  $('#clientCopy').onclick=async()=>{try{await navigator.clipboard.writeText([fullName(c),businessOf(c),...contactOptions(c),displayPhone(c.phone),...phonesFor(c).map(p=>displayPhone(p.phone)),...new Set([...(state.clientExtras[c.id]?.websiteTrash?.some(w=>safeUrl(w.site_url)===safeUrl(c.site_url))?[]:[c.site_url]),...(state.clientExtras[c.id]?.websites||[]).map(w=>w.site_url)])].filter(Boolean).join('\n'));$('#clientProfileNotice').textContent='Copied.';}catch{$('#clientProfileNotice').textContent='Could not copy.';}};
  document.querySelectorAll('[data-select-client]').forEach(b=>b.onclick=()=>openClient(b.dataset.selectClient));
- document.querySelectorAll('[data-profile-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.profileTab;setAddress();renderProfile();loadProfileTab();});
+ document.querySelectorAll('[data-profile-tab]').forEach(b=>b.onclick=()=>{if(b.dataset.profileTab==='payments'){const path='finance-payments.html?section=clients&client='+encodeURIComponent(c.id);if(window.steadyHandsWorkspaceHost)window.steadyHandsWorkspaceHost.navigateFrom(window,path);else location.href=path;return;}state.tab=b.dataset.profileTab;setAddress();renderProfile();loadProfileTab();});
  $('#clientProfileSearch').oninput=e=>{state.query=e.target.value;$('#clientSearch').value=state.query;renderProfile();const s=$('#clientProfileSearch');s.focus();s.setSelectionRange(s.value.length,s.value.length);};
  renderProfileBody();window.lucide?.createIcons();
 }
@@ -320,13 +320,15 @@ function renderProfileBody(){
   phoneSection(c)+'</div>'+emailSection(c)+websiteSection(c)+linkedSection(c)+(c.notes?section('Notes','<p class="client-profile-notes">'+esc(c.notes)+'</p>'):'');
  }else if(state.tab==='websites'){
   html=websiteSection(c,true)+(extras.projects?.length?section('Portal projects',extras.projects.map(p=>{const mapping=extras.projectWebsiteLinks?.find(l=>l.project_id===p.id),site=extras.projectWebsites?.find(w=>w.id===mapping?.website_id);return '<div class="cp-line"><div class="cp-line-info">'+icon('folder')+'<span><strong>'+esc(p.display_name||'Project')+'</strong><small>'+esc(p.status||'')+(mapping?' · '+esc(site?.domain_name||'Website in Trash / unavailable'):'')+'</small></span></div><a class="ops-btn" href="client-websites.html?project='+encodeURIComponent(p.id)+'&amp;client='+encodeURIComponent(c.id)+'">'+icon('link-2')+' '+(extras.projectLinksUnavailable?'Review links':mapping?'Manage link':'Link website')+'</a></div>';}).join('')):'');
+ }else if(state.tab==='payments'){
+  html=navLink('finance-payments.html?section=clients&client='+encodeURIComponent(c.id),'Open payments');
  }else if(state.tab==='billing'){
   if(!state.loaded.billing)html=msg('Loading Square billing records…');
   else {
    const subs=subscriptionsFor(c),payments=paymentsFor(c).sort((a,b)=>new Date(b.paid||b.created||0)-new Date(a.paid||a.created||0));
    html=section('Hosting and billing',row('Hosting plan',c.hosting_plan)+row('Saved billing status',c.billing_status))+
    section('Square subscriptions',state.errors.subscriptions?msg('Subscription records unavailable.'):subs.length?subs.map(s=>row((s.plan||'Subscription')+' · '+(s.status||'Unknown')+' · '+(s.cadence||''),currency(s.amount))).join(''):msg('No subscriptions match the confirmed linked IDs.'))+
-   section('Payment history',state.errors.payments?msg('Payment records unavailable.'):payments.length?payments.map(p=>row(displayDate(p.paid||p.created)+' · '+(p.status||'Unknown'),currency(p.amount))).join(''):msg('No matched payments in the synced history.'))+
+   navLink('finance-payments.html?section=clients&client='+encodeURIComponent(c.id),'View payments')+
    section('Invoices & payment links',(requestsUnavailable?msg(requestsUnavailable):requests.flatMap(r=>['square_invoice_url','invoice_url','square_payment_url','payment_link','payment_url','checkout_url'].filter(k=>safeUrl(r[k])).map(k=>'<p>'+urlLink(r[k],k.replaceAll('_',' '))+'</p>')).join('')||msg('No recorded payment links.'))+'<a class="ops-btn" href="https://app.squareup.com/dashboard/invoices" target="_blank" rel="noopener noreferrer">'+icon('external-link')+' Open Square Invoices</a>');
   }
  }else if(state.tab==='requests'){
