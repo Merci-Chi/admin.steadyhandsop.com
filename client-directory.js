@@ -15,7 +15,7 @@ async function api(action,args={}){
 function syncStatus(s){$('directorySyncStatus').hidden=!s;$('directorySyncStatus').textContent=s;}
 async function sync(){
  if(state.syncing)return;state.syncing=true;$('directorySync').disabled=true;syncStatus('Refreshing Steady Hands Square customer directory…');
- try{const r=await api('sync-square');syncStatus(r.message||'Square refresh finished.');if(r.ok&&$('directoryReview').hidden)await load(false);}
+ try{const r=await api('sync-square');syncStatus(r.message||'Square refresh finished.');if(r.ok&&!state.busy&&$('directoryReview').hidden)await load(false);}
  catch(err){syncStatus('Square refresh unavailable: '+err.message);}
  finally{state.syncing=false;$('directorySync').disabled=false;}
 }
@@ -45,6 +45,8 @@ function syncSelection(){
   $(id).title=n>100?'Review up to 100 accounts at once.':'';
  }
  $('directoryEmail').disabled=state.busy||n>500||!n;
+ $('directoryLinkSelected').disabled=state.busy||n>100||!n;
+ $('directoryLinkSelected').title=n>100?'Select up to 100 records to link at once.':'';
  if(n>100&&moderate)$('directorySelected').textContent+=' · review up to 100 at once';
 }
 function clearSelection(){selection.clear();syncSelection();}
@@ -133,11 +135,11 @@ async function moderate(action){
  }catch(err){if(modal.open)panel.textContent=err.message;}
 }
 $('directoryConfirm').oncancel=ev=>{if(state.committing)ev.preventDefault();};
-$('directoryConfirm').onclose=()=>{state.busy=false;syncSelection();};
+$('directoryConfirm').onclose=()=>{state.busy=false;state.reviewSequence++;syncSelection();if(state.bulkRefresh){state.bulkRefresh=false;load(false);}};
 $('directoryCancel').onclick=()=>$('directoryConfirm').close();
 $('directoryDelete').onclick=()=>moderate('delete');$('directorySpam').onclick=()=>moderate('spam');$('directoryLegitimate').onclick=()=>moderate('legitimate');
 $('directoryPage').onclick=event=>{selection.setPage(pageIds(),event.currentTarget.checked);syncSelection();};
-$('directoryClear').onclick=clearSelection;$('directoryEmail').onclick=prepEmail;
+$('directoryClear').onclick=clearSelection;$('directoryEmail').onclick=prepEmail;$('directoryLinkSelected').onclick=bulkReview;
 $('directoryRows').onclick=event=>{
  if(event.target.closest('button,a'))return;
  const row=event.target.closest('[data-directory-key]');
@@ -153,6 +155,106 @@ async function clientsForLink(){
   clients.push(...data);offset+=data.length;
  }
  return clients;
+}
+// Review every selected source, including selections from earlier pages.
+// The existing server endpoint validates each write and its explicit related IDs.
+async function readBulkReviews(rows){
+ const results=[];
+ for(let i=0;i<rows.length;i+=4){
+  const batch=await Promise.all(rows.slice(i,i+4).map(async r=>{
+   const d=await api('review',{source:r.source,id:r.id});
+   if(!d?.candidate||key(d.candidate)!==key(r)||!Array.isArray(d.related))throw Error('A selected record is unavailable. Refresh the directory and review again.');
+   return d;
+  }));
+  results.push(...batch);
+ }
+ return results;
+}
+function bulkSnapshot(reviews){
+ return JSON.stringify(reviews.map(({candidate:r,related})=>[key(r),r.client_id||'',!!r.staff,r.company||'',r.name||'',r.email||'',r.phone||'',r.website||'',related.map(x=>[x.source,x.external_id,x.client_id||'']).sort()]));
+}
+function bulkLinked(reviews){
+ return [...new Set(reviews.flatMap(d=>[d.candidate.client_id,...d.related.map(x=>x.client_id)]).filter(Boolean))];
+}
+function bulkClientLabel(c){
+ return [...new Set([c.contact_name,c.company_name,c.email].filter(Boolean))].join(' · ')||c.id;
+}
+async function bulkReview(){
+ if(state.busy||!picked.size||picked.size>100)return;
+ const rows=[...picked.values()],modal=$('directoryConfirm'),panel=$('directoryConfirmation');
+ const token=++state.reviewSequence;state.busy=true;syncSelection();
+ $('directoryReview').hidden=true;
+ $('directoryConfirmTitle').textContent='Link '+rows.length+' selected record'+(rows.length===1?'':'s');
+ panel.innerHTML='<p role="status">Checking selected records and existing client links…</p>';modal.showModal();
+ try{
+  const [reviews,clients]=await Promise.all([readBulkReviews(rows),clientsForLink()]);
+  if(!modal.open||token!==state.reviewSequence)return;
+  const known=bulkLinked(reviews),forced=params.get('linkClient'),fixed=forced||known[0]||'';
+  const conflict=known.length>1||!!fixed&&known.some(id=>id!==fixed)||!!fixed&&!clients.some(c=>c.id===fixed);
+  const candidates=reviews.map(d=>d.candidate),staff=candidates.some(c=>c.staff);
+  const selectedKeys=new Set(candidates.map(key)),extra=new Map();
+  for(const d of reviews)for(const x of d.related){
+   const k=x.source+':'+x.external_id;
+   if(!selectedKeys.has(k))extra.set(k,x);
+  }
+  const summary='<ul class="directory-confirm-list">'+candidates.map(c=>'<li>'+icon('link-2')+' <strong>'+e(label(c))+'</strong><small>'+e([sourceName[c.source],c.email,c.phone,c.id].filter(Boolean).join(' · '))+(c.client_id?' · Linked':'')+'</small></li>').join('')+'</ul>'+
+   (extra.size?'<details><summary>'+extra.size+' additional explicit related record'+(extra.size===1?'':'s')+'</summary><ul class="directory-confirm-list">'+[...extra.values()].map(x=>'<li>'+e(sourceName[x.source]||x.source)+'<small>'+e(x.external_id)+'</small></li>').join('')+'</ul></details>':'');
+  if(conflict){
+   panel.innerHTML=summary+'<p role="alert">These records point to different or unavailable client profiles. No changes were made. Review the existing links separately before continuing.</p>';window.lucide?.createIcons();return;
+  }
+  panel.innerHTML=summary+'<form id="directoryBulkForm"><label class="ops-form-label">Client'+(!fixed?'<input type="search" id="directoryBulkSearch" placeholder="Find existing client…" aria-label="Search existing clients">':'')+'<select id="directoryBulkTarget" '+(fixed?'disabled':'')+' required></select></label>'+
+   '<div id="directoryBulkNew" hidden><label class="ops-form-label">Primary record for new profile<select id="directoryBulkPrimary">'+candidates.map(c=>'<option value="'+e(key(c))+'">'+e(label(c)+' · '+(c.email||sourceName[c.source])+' · '+c.id)+'</option>').join('')+'</select></label><label class="ops-form-label">Business name<input id="directoryBulkCompany" placeholder="Business name (optional)"></label></div>'+
+   (staff?'<label class="ops-check"><input type="checkbox" id="directoryBulkStaff"> I intend to link the selected team account(s) to this client.</label>':'')+
+   '<p class="ops-muted">Original records and existing contact details stay intact.</p><button type="submit" class="ops-btn primary" id="directoryBulkApply" disabled>'+icon('link-2')+' Link '+rows.length+' selected</button></form><p role="status" id="directoryBulkFeedback"></p><p id="directoryBulkResult"></p>';
+  const target=$('directoryBulkTarget'),find=$('directoryBulkSearch'),primary=$('directoryBulkPrimary'),company=$('directoryBulkCompany'),button=$('directoryBulkApply'),feedback=$('directoryBulkFeedback'),staffCheck=staff?$('directoryBulkStaff'):null;
+  const score=c=>Number(!!c.name)*8+Number(!!c.company)*4+Number(c.source==='square_customer')*2+Number(!!c.email)+Number(!!c.phone);
+  const best=[...candidates].sort((a,b)=>score(b)-score(a))[0];
+  primary.value=key(best);company.value=best.company||'';
+  function toggle(){
+   const create=target.value==='__new';
+   $('directoryBulkNew').hidden=!create;
+   const seed=candidates.find(c=>key(c)===primary.value);
+   const canCreate=!!seed&&!!(seed.name||seed.email||company.value.trim());
+   button.disabled=state.committing||!target.value||target.value==='__choose'||(!create&&!clients.some(c=>c.id===target.value))||(create&&!canCreate)||(staff&&!staffCheck.checked);
+   feedback.textContent=create&&!canCreate?'A new profile requires a business name, full name or email.':'';
+  }
+  function options(previous){
+   const q=fixed?'':find.value.trim().toLowerCase();
+   const matches=clients.filter(c=>fixed?c.id===fixed:!q||[c.company_name,c.email,c.contact_name,c.site_url,c.id].some(v=>String(v||'').toLowerCase().includes(q)));
+   target.innerHTML=(fixed?'':'<option value="__choose">Choose a client…</option><option value="__new">Create one new client</option>')+matches.map(c=>'<option value="'+e(c.id)+'">'+e(bulkClientLabel(c))+'</option>').join('');
+   target.value=fixed||(['__new','__choose'].includes(previous)||matches.some(c=>c.id===previous)?previous:'__choose');toggle();
+  }
+  if(!fixed)find.oninput=()=>options(target.value);
+  target.onchange=toggle;primary.onchange=()=>{company.value=candidates.find(c=>key(c)===primary.value)?.company||'';toggle();};company.oninput=toggle;
+  if(staffCheck)staffCheck.onchange=toggle;
+  options(fixed||'__choose');window.lucide?.createIcons();
+  $('directoryBulkForm').onsubmit=async event=>{
+   event.preventDefault();if(button.disabled||state.committing||!modal.open)return;
+   const creating=target.value==='__new',seed=primary.value,enteredCompany=company.value.trim(),confirmStaff=!!staffCheck?.checked;
+   let clientId=creating?null:target.value,confirmed=0,attempted=false;
+   const order=creating?[...candidates.filter(c=>key(c)===seed),...candidates.filter(c=>key(c)!==seed)]:candidates;
+   state.committing=true;button.disabled=true;$('directoryCancel').disabled=true;
+   for(const el of [target,find,primary,company,staffCheck])if(el)el.disabled=true;
+   feedback.textContent='Rechecking existing links…';
+   try{
+    const fresh=await readBulkReviews(rows);
+    if(bulkSnapshot(fresh)!==bulkSnapshot(reviews))throw Error('Selected records changed during review. Close and review again.');
+    for(const c of order){
+     feedback.textContent='Linking '+(confirmed+1)+' of '+rows.length+'…';attempted=true;
+     const result=await api('attach',{source:c.source,id:c.id,clientId,company:clientId?'':enteredCompany,confirmStaff:confirmStaff&&!!c.staff});
+     if(!result?.clientId||clientId&&result.clientId!==clientId)throw Error('The server did not confirm the expected client.');
+     if(!clientId&&clients.some(profile=>profile.id===result.clientId)){clientId=result.clientId;throw Error('The primary record now points to an existing profile. Review that profile before linking the remaining records.');}
+     clientId=result.clientId;confirmed++;
+    }
+    state.bulkRefresh=false;clearSelection();modal.close();go('clients.html?client='+encodeURIComponent(clientId));
+   }catch(err){
+    state.bulkRefresh=attempted;
+    feedback.textContent=(attempted?confirmed+' of '+rows.length+' confirmed. Links already confirmed are saved; remaining records need a fresh review. ':'No writes were attempted. ')+err.message;
+    if(attempted&&clientId)$('directoryBulkResult').innerHTML='<a class="ops-btn" href="clients.html?client='+encodeURIComponent(clientId)+'">'+icon('external-link')+' Open client</a>';
+    window.lucide?.createIcons();
+   }finally{state.committing=false;$('directoryCancel').disabled=false;}
+  };
+ }catch(err){if(modal.open&&token===state.reviewSequence)panel.textContent=err.message;}
 }
 async function review(r){
  if(!r)return;const token=++state.reviewSequence;state.selected=r;

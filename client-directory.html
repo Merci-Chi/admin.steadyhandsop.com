@@ -19,7 +19,8 @@
 <p id="directorySyncStatus" role="status" class="ops-footer" hidden></p><p id="directoryStatus" class="ops-footer" role="status">Loading records…</p>
 <div class="ops-tools directory-actionbar" id="directoryActions" hidden>
 <strong id="directorySelected" aria-live="polite"></strong>
-<button class="ops-btn primary" id="directoryEmail"><i data-lucide="mail"></i> Create message</button>
+<button type="button" class="ops-btn primary" id="directoryLinkSelected"><i data-lucide="link-2"></i> Link selected</button>
+<button class="ops-btn" id="directoryEmail"><i data-lucide="mail"></i> Create message</button>
 <button class="ops-btn" id="directoryLegitimate" hidden><i data-lucide="shield-check"></i> Mark legitimate</button>
 <button class="ops-btn" id="directorySpam" hidden><i data-lucide="shield-alert"></i> Mark spam</button>
 <button class="ops-btn ops-red" id="directoryDelete" hidden><i data-lucide="trash-2"></i> Review deletion</button>
@@ -31,4 +32,4 @@
 <footer class="ops-tools"><button id="directoryPrev" class="ops-btn"><i data-lucide="chevron-left"></i> Previous</button><span id="directoryCount" class="ops-muted"></span><button id="directoryNext" class="ops-btn">Next <i data-lucide="chevron-right"></i></button></footer></section>
 <section id="directoryReview" class="ops-panel" hidden></section>
 <dialog id="directoryConfirm" aria-labelledby="directoryConfirmTitle"><div class="ops-panel-head"><h2 id="directoryConfirmTitle">Review deletion</h2><button aria-label="Close" id="directoryCancel" class="ops-btn"><i data-lucide="x"></i></button></div><div id="directoryConfirmation" class="ops-detail"></div></dialog></main><nav class="bottom-nav"></nav></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script><script src="auth-guard.js?v=20261229-support-workspace-v8"></script><script src="admin-shell.js?v=20261229-subscriptions-v1"></script><script src="bulk-selection.js?v=20261229-support-workspace-v8"></script><script src="client-directory.js?v=20261229-client-profile-v2"></script></body></html>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script><script src="auth-guard.js?v=20261229-support-workspace-v8"></script><script src="admin-shell.js?v=20261229-subscriptions-v1"></script><script src="bulk-selection.js?v=20261229-support-workspace-v8"></script><script src="client-directory.js?v=20261229-directory-bulk-link-v1"></script></body></html>
