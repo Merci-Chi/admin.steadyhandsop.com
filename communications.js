@@ -169,6 +169,17 @@ function families(rows,language='en',archive=false){
  for(const t of rows){if(Boolean(t.archived)!==archive)continue;const k=familyKey(t);if(!map.has(k))map.set(k,[]);map.get(k).push(t)}
  return [...map].map(([id,variants])=>({id,variants,t:variants.find(t=>(t.language||'en')===language)||variants.find(t=>t.language==='en')||variants[0]}));
 }
+// Use a single English menu entry per template family. Keep each actual
+// language record (and its database ID) for preview, edits and delivery.
+const variantLanguage=t=>t?.language||'en';
+const languageName=lang=>lang==='es'?'Spanish':'English';
+const englishTemplate=f=>f?.variants.find(t=>variantLanguage(t)==='en')||(f?.t?.preset_key?presets.templates.find(t=>t.preset_key===f.t.preset_key&&variantLanguage(t)==='en'):null)||f?.t;
+const familyTitle=f=>englishTemplate(f)?.name||englishTemplate(f)?.subject||'Untitled template';
+const inLanguage=(f,language)=>f?.variants.find(t=>variantLanguage(t)===language);
+const chooseLanguage=(f,language='en')=>inLanguage(f,language)||inLanguage(f,'en')||f?.variants[0]||null;
+const languageOptions=f=>f?[...new Set(f.variants.map(variantLanguage))].sort().map(v=>[v,languageName(v)]):[['en','English'],['es','Spanish']];
+const languageMenus=rows=>families(rows,'en').map(f=>({...f,title:familyTitle(f)}));
+const familyOptions=(groups,first)=>[[ '',first],...groups.map(f=>[f.id,f.title])];
 function ranked(variant,term,tags=[]){
  const words=normal(term).split(/\s+/).filter(Boolean);
  if(!words.length)return 0;
@@ -283,7 +294,7 @@ async function refresh(message=''){
  if(!prefsLoaded){
   prefsLoaded=true;
   try{const stored=JSON.parse(window.localStorage?.getItem('sh.template.library.v1:'+window.steadyHandsAdminSession.user.id)||'{}');prefs={...defaultPrefs(),...stored,...organization(stored)};const sync=JSON.parse(window.localStorage?.getItem(prefSyncKey())||'{}');prefBase=organization(sync.base);prefRevision=Number(sync.revision)||0;
-   const v=prefs.views[page]||{};category=v.category||'';libraryMode=v.mode||'all';if(!params.has('lang'))lang=v.lang==='es'?'es':'en';term=String(v.term||'').slice(0,100);
+   const v=prefs.views[page]||{};category=v.category||'';libraryMode=v.mode||'all';term=String(v.term||'').slice(0,100);
   }catch{prefs=defaultPrefs()}
  }
  shell();
@@ -360,16 +371,15 @@ function storePrefs(){
 const collectionName=t=>prefs.placements[familyKey(t)]||t.category;
 const folderName=k=>catalogGroups[k]?.[0]||k;
 const folderIcon=k=>catalogGroups[k]?.[1]||'folder';
-const libraryFamilies=()=>families(templates.filter(available),lang,libraryMode==='archived');
+const libraryFamilies=()=>families(templates.filter(available),'en',libraryMode==='archived');
 function libraryView(){
  view.innerHTML=`<div class="sc-library-layout" id="scLibraryLayout"><section class="sc-panel">
  ${head(isWelcome?'Service letters':'Template library',B('newTemplate','plus','New template','sc-primary'))}
  <div class="sc-pad sc-stack">${search('scSearch','Search by task, subject, keyword or tag',term)}
- <div class="sc-library-controls"><div class="sc-library-filters" id="scLibraryFilters"></div><label class="sc-label sc-language-label">Preferred language<select aria-label="Preferred language" id="scLang">${opt(langs,lang)}</select></label></div>
+ <div class="sc-library-controls"><div class="sc-library-filters" id="scLibraryFilters"></div></div>
  <div class="sc-pair"><div id="scLibraryPath"></div><div id="scSyncStatus"></div></div><div id="scTotal" class="sc-count"></div><div id="scLibrary"></div></div>
  </section><section id="scPreview" class="sc-panel sc-template-drawer" hidden></section></div>`;
  $('scSearch').oninput=e=>{term=e.target.value;libraryPage=0;hideTemplate();storePrefs();listTemplates()};
- $('scLang').onchange=e=>{lang=e.target.value;libraryPage=0;hideTemplate();storePrefs();listTemplates()};
  const list=$('scLibrary');
  list.addEventListener('dragstart',ev=>{const row=ev.target.closest('[data-family]');if(!row)return;dragged=row.dataset.family;ev.dataTransfer.setData('text/plain',dragged);ev.dataTransfer.effectAllowed='move'});
  list.addEventListener('dragover',ev=>{if(dragged&&ev.target.closest('[data-family],[data-drop-folder]'))ev.preventDefault()});
@@ -389,9 +399,9 @@ function hideTemplate(){
 }
 const availableFolders=rows=>[...new Set([...Object.keys(catalogGroups).filter(k=>rows.some(f=>collectionName(f.t)===k)),...rows.map(f=>collectionName(f.t)),...prefs.folders])];
 function libraryRow(f){
- const t=f.t,m=metadata(t),favorite=prefs.favorites.includes(f.id),tags=prefs.tags[f.id]||[];
- return `<div class="sc-template-row" data-family="${esc(f.id)}" draggable="true" ${key(t)===selected?'data-selected="true"':''}>
- <button class="sc-template-open" type="button" data-sc="pick" data-value="${esc(key(t))}"><span class="sc-symbol">${I(m.icon)}</span><span class="sc-template-text"><strong>${esc(m.name)}</strong><small>${esc(t.subject)}</small><span class="sc-template-badges">${f.variants.map(v=>badge(v.language==='es'?'ES':'EN')).join('')}${t.id?badge('Saved'):''}${tags.map(v=>badge(v)).join('')}</span></span>${I('chevron-right')}</button>${B('favorite',favorite?'star':'star',favorite?'Remove favorite':'Favorite','sc-icon sc-star'+(favorite?' is-favorite':''),f.id,'title="'+(favorite?'Remove favorite':'Favorite')+'" aria-label="'+(favorite?'Remove favorite':'Favorite')+'"')}</div>`;
+ const t=f.t,english=englishTemplate(f),m=metadata(english),favorite=prefs.favorites.includes(f.id),tags=prefs.tags[f.id]||[];
+ return `<div class="sc-template-row" data-family="${esc(f.id)}" draggable="true" ${template(selected)&&familyKey(template(selected))===f.id?'data-selected="true"':''}>
+ <button class="sc-template-open" type="button" data-sc="pick" data-value="${esc(key(t))}"><span class="sc-symbol">${I(m.icon)}</span><span class="sc-template-text"><strong>${esc(m.name)}</strong><small>${esc(english.subject)}</small><span class="sc-template-badges">${t.id?badge('Saved'):''}${tags.map(v=>badge(v)).join('')}</span></span>${I('chevron-right')}</button>${B('favorite',favorite?'star':'star',favorite?'Remove favorite':'Favorite','sc-icon sc-star'+(favorite?' is-favorite':''),f.id,'title="'+(favorite?'Remove favorite':'Favorite')+'" aria-label="'+(favorite?'Remove favorite':'Favorite')+'"')}</div>`;
 }
 function listTemplates(){
  const all=libraryFamilies(),folders=availableFolders(all);
@@ -420,7 +430,7 @@ function showTemplate(t,record=true){
  if(!t){hideTemplate();return}
  if(record){previewTab='preview';const id=familyKey(t);prefs.recent=[id,...prefs.recent.filter(k=>k!==id)].slice(0,30);storePrefs()}
  selected=key(t);
- const family=families(templates.filter(x=>familyKey(x)===familyKey(t)),lang,Boolean(t.archived))[0],m=metadata(t);
+ const family=families(templates.filter(x=>familyKey(x)===familyKey(t)),'en',Boolean(t.archived))[0],m=metadata(englishTemplate(family));
  $('scPreview').hidden=false;$('scLibraryLayout').classList.toggle('has-preview',true);
  const sample={first_name:'Alex',company_name:'Acme Studio',email:'alex@example.com',mailbox_email:mailboxes()[0]?.[0]};
  const original=presets.templates.find(x=>key(x)===selected),rules=state.rules.filter(r=>t.id&&r.template_id===t.id||t.preset_key&&r.preset_key===t.preset_key);
@@ -429,7 +439,7 @@ function showTemplate(t,record=true){
  const body=previewTab==='content'?`<div class="sc-template-details"><strong>Subject</strong><p>${esc(t.subject)}</p><strong>Message</strong><p class="sc-pre">${esc(t.body)}</p><strong>Action button</strong><p>${esc(t.button_label||'None')} · ${esc(t.button_url||'')}</p><strong>Footer</strong><p class="sc-pre">${esc(t.footer??defaultFooter(t.language))}</p></div>${editable?B('editTemplate','pencil','Edit content','sc-primary'):''}`:previewTab==='fields'?`<div class="sc-template-details">${tokens(t).map(k=>`<div class="sc-row"><div class="sc-grow"><strong>${esc(label(k))}</strong><small>${esc(t.field_defaults?.[k]|| (identityFields.has(k)?'Linked address':nameKeys.includes(k)?'Linked name / fallback':'Fill when composing'))}</small></div></div>`).join('')||help('No customizable fields.')}</div>${editable?B('editFields','pencil','Edit field defaults','sc-primary'):''}`:previewTab==='automations'?`<div class="sc-stack">${rules.map(r=>row('workflow',r.name,r.enabled?'Enabled':'Disabled',A('email-automations.html','external-link','Manage','sc-small'))).join('')||help('No saved automation is using this language version.')}${A('email-automations.html','zap','Open Automations')}</div>`:previewTab==='organize'?`<div class="sc-stack">${select('Folder','organizeFolder',[...new Set([t.category,...availableFolders(libraryFamilies())])].map(k=>[k,folderName(k)]),collectionName(t),'id="scOrganizeFolder"')}${input('Tags (comma separated)','organizeTags',(prefs.tags[familyKey(t)]||[]).join(', '),'text','id="scOrganizeTags" maxlength="240"')}${B('saveOrganize','save','Save organization','sc-primary')}${help('Folders, tags, favorites, and order sync to your signed-in admin account.')}</div>`:`<div class="sc-preview-scroll">${preview(t,sample)}</div>`;
  $('scPreview').innerHTML=head(m.name,B('closePreview','x','Close','sc-small'))+`
  <div class="sc-pad sc-stack"><div class="sc-pair">${badge(folderName(t.category))}<small>Sample data</small></div>
- <div class="sc-pair">${select('Language','previewLanguage',family.variants.map(v=>[key(v),v.language==='es'?'Español':'English']),selected,'id="scPreviewLang"')}${B('favorite','star',prefs.favorites.includes(family.id)?'Unfavorite':'Favorite','sc-small',family.id)}</div>
+ <div class="sc-pair">${select('Message language','previewLanguage',family.variants.slice().sort((a,b)=>variantLanguage(a).localeCompare(variantLanguage(b))).map(v=>[key(v),languageName(variantLanguage(v))]),selected,'id="scPreviewLang"')}${B('favorite','star',prefs.favorites.includes(family.id)?'Unfavorite':'Favorite','sc-small',family.id)}</div>
  <div class="sc-preview-tabs">${tabButton('preview','Preview','eye')}${tabButton('content','Content','file-text')}${tabButton('fields','Fields','list')}${tabButton('automations','Automations','zap')}${tabButton('organize','Organize','folder-cog')}</div>
  ${body}${auth(t)?help('Protected sign-in template. Secure links and codes are managed separately by the authentication service.'):''}${marketing(t)?help('Only opted-in subscribers receive this message. Each copy includes an unsubscribe link.'):''}</div>`+
  (t.archived?`<div class="sc-foot">${!auth(t)?B('archive','archive-restore','Restore'):''}</div>`:`<div class="sc-foot"><div class="sc-line">${editable?B('editTemplate','pencil','Edit','sc-small')+B('duplicate','copy','Duplicate','sc-small')+B('archive','archive','Archive','sc-small')+(original&&t.id?B('reset','rotate-ccw','Reset','sc-small'):''):''}</div>${editable?B('use','mail-plus',marketing(t)?'Create newsletter':'Use template','sc-primary'):''}</div>`);
@@ -503,12 +513,12 @@ function editTemplate(t={},duplicate=false,focusFields=false){
  `<div class="sc-grid"><div class="sc-stack">
  ${input('Name','name',(duplicate?'Copy of ':'')+(t.name||''),'text','required maxlength="120"')}
  <div class="sc-grid">${fixed?input('Category','category',cat,'text','readonly'):select('Category','category',[...new Set(['General',...categories().map(([v])=>v),cat])].map(v=>[v,v]),cat)}
- ${t.preset_key&&!duplicate?input('Language','language',t.language,'text','readonly'):select('Language','language',langs,t.language||lang)}</div>${contentEditor(t)}<div class="sc-field-panel"><h3>Customizable fields</h3>${help('Save reusable defaults. Names from linked profiles take priority. Leave other fields blank to fill them for each message.')}<div id="scDefaultFields" class="sc-stack"></div></div></div>
+ ${t.preset_key&&!duplicate?input('Language','language',t.language,'text','readonly'):select('Language','language',langs,t.language||'en')}</div>${contentEditor(t)}<div class="sc-field-panel"><h3>Customizable fields</h3>${help('Save reusable defaults. Names from linked profiles take priority. Leave other fields blank to fill them for each message.')}<div id="scDefaultFields" class="sc-stack"></div></div></div>
  <div class="sc-stack"><h3>Preview</h3><div id="scRendered"></div>${help('Fields in double braces are filled for each recipient. Supabase supplies secure links and codes for authentication messages separately.')}</div></div>`,
  saveFoot('Save template'),async v=>{
   validateButton(v,true);
   const saved=await call('save_template',{...v,field_defaults:Object.fromEntries(tokens(v).filter(k=>optionalField(k)||defaults[k]).map(k=>[k,optionalField(k)?emojiValue(defaults[k]):defaults[k]])),id:duplicate?undefined:t.id,preset_key:duplicate?'':t.preset_key});
-  selected=t.preset_key&&!duplicate?key(t):saved.id;lang=v.language;term='';category='';libraryMode='all';storePrefs();
+  selected=t.preset_key&&!duplicate?key(t):saved.id;term='';category='';libraryMode='all';storePrefs();
   await done('Template saved.');
  },true);
  let signature='';
@@ -628,11 +638,13 @@ function rules(){
 function editRule(r={}){
  senderReady();
  const active=templates.filter(t=>!t.archived&&!restricted(t));
- const chosen=active.find(t=>t.id&&t.id===r.template_id||r.preset_key===t.preset_key&&r.preset_key&&t.language==='en');
+ const groups=languageMenus(active);
+ const chosen=active.find(t=>t.id&&t.id===r.template_id)||active.find(t=>r.preset_key===t.preset_key&&r.preset_key&&variantLanguage(t)==='en');
+ const selectedGroup=groups.find(f=>chosen&&f.id===familyKey(chosen));
  const number=(title,k,fallback=0,min=0,max=525600)=>input(title,k,r[k]??fallback,'number',`required min="${min}" max="${max}"`);
  const f=modal(r.id?'Edit automation':'Set up automation',
  `${input('Rule name','name',r.name,'text','required maxlength="120"')}<div class="sc-grid">${select('Trigger','trigger_type',triggers,r.trigger_type)}${mailboxOptions('Sending mailbox',r.mailbox_email)}</div>
- ${select('Template','template',[['','Choose a template'],...active.map(t=>[key(t),t.name+' · '+(t.language||'en').toUpperCase()])],chosen?key(chosen):'','required')}
+ <div class="sc-grid">${select('Template','template_family',familyOptions(groups,'Choose a template'),selectedGroup?.id||'','required')}${select('Message language','message_language',languageOptions(selectedGroup),variantLanguage(chosen))}</div>
  <div id="scRuleHelp"></div>
  <div class="sc-stack" data-trigger="incoming"><div class="sc-grid">${input('Sender contains','sender_match',r.sender_match)}${input('Subject contains','subject_match',r.subject_match)}</div>
  ${number('Reply cooldown in hours','cooldown_hours',24,1,8760)}${check('Reply only outside business hours','outside_hours',r.outside_hours)}
@@ -644,10 +656,11 @@ function editRule(r={}){
  ${input('Business hours timezone','timezone',r.timezone||'America/Los_Angeles','text','required')}
  <div class="sc-grid">${input('Active from','starts_at',local(r.starts_at),'datetime-local')}${input('Active until','ends_at',local(r.ends_at),'datetime-local')}</div>
  ${help('Saving pauses this rule. Enable it separately after checking your settings.') }`,saveFoot('Save disabled rule'),async v=>{
-  const chosen=template(v.template);
+  const group=groups.find(f=>f.id===v.template_family),chosen=inLanguage(group,v.message_language);
   if(!chosen||restricted(chosen))throw Error('Choose an active transactional template.');
   const template_id=await ensureId(chosen);
-  await call('save_rule',{...v,id:r.id,template_id,outside_hours:v.outside_hours==='on',starts_at:iso(v.starts_at),ends_at:iso(v.ends_at),next_run_at:iso(v.next_run_at)});
+  const {template_family,message_language,...settings}=v;
+  await call('save_rule',{...settings,id:r.id,template_id,outside_hours:v.outside_hours==='on',starts_at:iso(v.starts_at),ends_at:iso(v.ends_at),next_run_at:iso(v.next_run_at)});
   tab='saved';await done('Automation saved disabled.');
  });
  f.elements.trigger_type.onchange=()=>{
@@ -657,11 +670,17 @@ function editRule(r={}){
   }
  };
  f.elements.trigger_type.onchange();
- f.elements.template.onchange=()=>{
-  const t=template(f.elements.template.value);
+ const updateRuleHelp=()=>{
+  const group=groups.find(x=>x.id===f.elements.template_family.value),t=inLanguage(group,f.elements.message_language.value);
   $('scRuleHelp').innerHTML=t?help(t.subject+' · '+(tokens(t).length?'Required fields include '+tokens(t).join(', '):'No extra template fields')):'';
  };
- f.elements.template.onchange();
+ f.elements.template_family.onchange=()=>{
+  const group=groups.find(x=>x.id===f.elements.template_family.value),t=chooseLanguage(group,f.elements.message_language.value);
+  f.elements.message_language.innerHTML=opt(languageOptions(group),variantLanguage(t));
+  f.elements.message_language.value=variantLanguage(t);updateRuleHelp();
+ };
+ f.elements.message_language.onchange=updateRuleHelp;
+ updateRuleHelp();
 }
 
 
@@ -856,10 +875,11 @@ function compose(initial=null,records=[]){
  const back=(action,text)=>B(action,'arrow-left',text);
  const summary=()=>`<div class="sc-pair">${badge(recips.length+' private '+(recips.length===1?'message':'messages'))}${duplicates?badge(duplicates+' duplicate addresses excluded'):''}${newsletter?badge('Subscribed only'):''}</div>`;
  function write(){
-  const choices=templates.filter(t=>!t.archived&&!auth(t)&&marketing(t)===newsletter);
+  const choices=languageMenus(templates.filter(t=>!t.archived&&!auth(t)&&marketing(t)===newsletter));
+  let activeGroup=choices.find(f=>f.id===familyKey(template(draft.template)||{}));
   const form=modal(newsletter?'Create newsletter':'Create message',summary()+
   `<div class="sc-grid"><div class="sc-stack">${mailboxOptions('From',draft.mailbox_email)}
-  ${select('Template','template',[['','Write your own'],...choices.map(t=>[key(t),t.name+' · '+(t.language||'en').toUpperCase()])],draft.template)}
+  <div class="sc-grid">${select('Template','template_family',familyOptions(choices,'Write your own'),activeGroup?.id||'')}${select('Message language','message_language',languageOptions(activeGroup),draft.language)}</div><div id="scTranslationNotice" class="sc-help" role="status" hidden></div>
    <div class="sc-field-panel"><h3>Customize message fields</h3>${help('Each placeholder has its own box. Names and linked details come from the selected profile.')}<div>${select('Apply changes to','field_scope',[['auto','Shared fields and linked profile details'],['personal','Only the preview recipient']],fieldScope,'id="scFieldScope"')}</div><div id="scCustomFields" class="sc-stack"></div></div>
   ${contentEditor(draft)}
   <label class="sc-label">Attachments<input type="file" multiple id="scFiles"></label>
@@ -876,19 +896,58 @@ function compose(initial=null,records=[]){
   });
   dirty=true;
   function capture(){
-   for(const k of [...variableFields,'mailbox_email','template'])draft[k]=form.elements[k].value;
+   for(const k of [...variableFields,'mailbox_email'])draft[k]=form.elements[k].value;
    previewIndex=Number($('scWho').value);
   }
-  let previous=draft.template,fieldSignature='';
-  form.elements.template.onchange=e=>{
-   const chosenTemplate=template(e.target.value),t=chosenTemplate?editableTemplate(chosenTemplate):null;
-   if(previous===e.target.value)return;
-   if((form.elements.subject.value||(form.elements.body.value&&form.elements.body.value!=='{{greeting}} {{first_name}},\n\n'))&&!confirm('Replace the current subject, message and button?')){
-    e.target.value=previous;capture();return;
+  let previousFamily=activeGroup?.id||'',fieldSignature='';
+  const languageSelect=form.elements.message_language;
+  const blankBody=language=>language==='es'?'{{greeting}}, {{first_name}}:\n\n':'{{greeting}} {{first_name}},\n\n';
+  function translationNotice(message=''){
+   const out=$('scTranslationNotice');out.textContent=message;out.hidden=!message;
+  }
+  function replaceText(t,language,preserveLink=false){
+   const old=template(draft.template),next=t?editableTemplate(t):null;
+   const customLink=preserveLink&&draft.button_url!==String(old?.button_url||'')?draft.button_url:null;
+   for(const k of variableFields)form.elements[k].value=k==='button_url'&&customLink!==null?customLink:next?.[k]??(k==='footer'?defaultFooter(language):k==='body'?blankBody(language):'');
+   draft.language=language;draft.template=t?key(t):'';defaults={...next?.field_defaults};fieldSignature='';
+  }
+  function edited(){
+   const t=template(draft.template);
+   const original=t?editableTemplate(t):null;
+   return variableFields.some(k=>String(draft[k]??'')!==String(original?.[k]??(k==='footer'?defaultFooter(draft.language):k==='body'?blankBody(draft.language):'')));
+  }
+  form.elements.template_family.onchange=e=>{
+   capture();
+   if(previousFamily===e.target.value)return;
+   const group=choices.find(f=>f.id===e.target.value),t=chooseLanguage(group,draft.language);
+   if((draft.subject.trim()||edited())&&!confirm('Replace the current subject, message and button?')){
+    e.target.value=previousFamily;return;
    }
-   previous=e.target.value;
-   for(const k of variableFields)form.elements[k].value=t?.[k]??(k==='footer'?defaultFooter(t?.language):'');
-   draft.language=t?.language||'en';general={};personal={};defaults={...t?.field_defaults};fieldSignature='';
+   previousFamily=group?.id||'';activeGroup=group;
+   const language=t?variantLanguage(t):draft.language;
+   languageSelect.innerHTML=opt(languageOptions(group),language);languageSelect.value=language;
+   replaceText(t,language);general={};personal={};translationNotice();update();
+  };
+  languageSelect.onchange=e=>{
+   capture();
+   const language=e.target.value,previousLanguage=draft.language;
+   if(language===previousLanguage)return;
+   const t=inLanguage(activeGroup,language);
+   if(activeGroup&&!t){e.target.value=previousLanguage;return;}
+   if(t){
+    // Saved translation replaces template prose, not personalized recipient details.
+    // Warn on unsaved text edits; no automatic translation of arbitrary custom text.
+    if(edited()&&!confirm('Load the '+languageName(language)+' template? Edited message text will be replaced; recipient fields and custom button URL will be kept.')){
+     e.target.value=previousLanguage;return;
+    }
+    replaceText(t,language,true);translationNotice();
+   }else{
+    if(draft.body===blankBody(previousLanguage))form.elements.body.value=blankBody(language);
+    if(draft.footer===defaultFooter(previousLanguage))form.elements.footer.value=defaultFooter(language);
+    draft.language=language;fieldSignature='';
+    translationNotice('Write or paste your '+languageName(language)+' message. Custom text is not automatically translated.');
+   }
+   // User-provided data (names, codes, amounts, URLs, attachment list) is not translated.
    update();
   };
   function attached(){

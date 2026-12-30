@@ -55,7 +55,7 @@ test('All communication pages share site styles, authentication, navigation and 
 
 
 // Miniature form harness, no external services or browser dependencies.
-function workspace({page='email-center',search='',initial=[],sessionId='admin'}={}){
+function workspace({page='email-center',search='',initial=[],sessionId='admin',savedTemplates=[],savedRules=[]}={}){
  const nodes={},calls=[],removed=[];
  const attr=(s,k)=>s.match(new RegExp(k+'="([^"]*)"'))?.[1];
  class Element{
@@ -73,7 +73,7 @@ function workspace({page='email-center',search='',initial=[],sessionId='admin'}=
     const id=attr(args,'id'),name=attr(args,'name');
     const el=id?nodes[id]:new Element();
     if(!el)continue;
-    el.value=tag==='select'?(attr((inner.match(/<option\b[^>]*selected[^>]*>/)||[])[0]||inner,'value')||''):tag==='textarea'?inner:attr(args,'value')||'';
+    el.value=tag==='select'?(attr((inner.match(/<option\b[^>]*\sselected(?:\s[^>]*)?>/)||[])[0]||inner,'value')||''):tag==='textarea'?inner:attr(args,'value')||'';
     if(name)form.elements[name]=el;
    }
   }
@@ -90,7 +90,7 @@ function workspace({page='email-center',search='',initial=[],sessionId='admin'}=
   invoke:async(service,{body,headers})=>{
    calls.push({service,body,headers});
    const results={
-    state:{isAdmin:true,templates:[],rules:[],jobs:[],total:0,mailboxes:[{email:'owner@example.com',active:true}]},
+    state:{isAdmin:true,templates:savedTemplates,rules:savedRules,jobs:[],total:0,mailboxes:[{email:'owner@example.com',active:true}]},
     recipients:{items:people,more:false,total:2},
     'resolve-recipients':{items:people,missing:[]},
     subscribers:{items:[{name:'Alex',email:'member@example.org',status:'subscribed'}],total:1},
@@ -132,6 +132,48 @@ test('A rule setup saves its built-in template before saving a disabled rule, wi
  assert.equal(rule.template_id,'template-id');
  assert.equal(rule.delivery_mode,'review');assert.ok(!rule.enabled);
 });
+
+test('Composer shows one English option per template and sends the selected saved translation to review',async()=>{
+ const en=templates.find(t=>t.preset_key==='welcome'&&t.language==='en');
+ const es={...templates.find(t=>t.preset_key==='welcome'&&t.language==='es'),id:'saved-es',subject:'Bienvenida personalizada'};
+ const recipient={source:'client',id:'p1',name:'Alex Rivera',email:'alex@example.com'};
+ const app=workspace({search:'?compose=directory&draft=1&template=welcome',initial:[recipient],savedTemplates:[es]});
+ await app.refresh();
+ const markup=app.nodes.scDialog.innerHTML;
+ const menu=markup.match(/<select name="template_family"[^>]*>([\s\S]*?)<\/select>/)[1];
+ assert.equal((menu.match(/value="preset:welcome"/g)||[]).length,1);
+ assert.ok(menu.includes(en.name));assert.ok(!menu.includes(es.name));assert.ok(!menu.includes('· ES'));
+ const form=app.nodes.scForm;
+ assert.equal(form.elements.message_language.value,'en');
+ const lang=form.elements.message_language;lang.value='es';lang.onchange({target:lang});
+ assert.equal(form.elements.subject.value,es.subject);
+ assert.match(app.nodes.scRendered.innerHTML,/Bienvenida personalizada/);
+ await app.submit();
+ await app.local('write'); // A return from review retains the selected translation.
+ assert.equal(app.nodes.scForm.elements.message_language.value,'es');
+ assert.equal(app.nodes.scForm.elements.template_family.value,'preset:welcome');
+ await app.submit();await app.submit();
+ const batch=app.calls.find(x=>x.body.action==='queue_batch').body;
+ assert.equal(batch.language,'es');assert.equal(batch.template_id,'saved-es');
+ assert.equal(batch.subject,es.subject);assert.equal(batch.status,'review');
+ assert.equal(batch.recipients.length,1);assert.equal(batch.recipients[0].email,'alex@example.com');
+ assert.equal(batch.recipients[0].variables.first_name,'Alex');
+});
+test('Automation template names are English and language selects the matching variant without enabling or sending',async()=>{
+ const app=workspace({page:'email-automations',search:'?tab=incoming'});
+ await app.refresh();await app.handle('presetRule','ack');
+ const form=app.nodes.scForm,lang=form.elements.message_language;
+ assert.equal(lang.value,'en');
+ lang.value='es';lang.onchange({target:lang});
+ await app.submit();
+ const saved=app.calls.find(x=>x.body.action==='save_template').body;
+ assert.equal(saved.language,'es');assert.equal(saved.preset_key,'ack');
+ const rule=app.calls.find(x=>x.body.action==='save_rule').body;
+ assert.equal(rule.template_id,'template-id');assert.ok(!rule.enabled);
+ assert.ok(!('message_language' in rule));assert.ok(!('template_family' in rule));
+ assert.ok(!app.calls.some(x=>x.body.action==='queue_batch'));
+});
+
 test('A changed account cannot act in a stale communications tab',async()=>{
  const app=workspace({sessionId:'another'});
  await assert.rejects(app.refresh(),/sign-in changed/);
