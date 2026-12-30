@@ -72,6 +72,8 @@ function mount(path,storage=new Map(),{owner=false,interactive=false}={}){
 test('approved categories and links are grouped once, with exact active page',()=>{
   const h=mount('activity.html');
   const markup=h.rail.innerHTML;
+  assert.match(markup,/sh-rail-brand[^>]*><img src="assets\/logo\.png" alt="Steady Hands Operations"/);
+  assert.doesNotMatch(markup,/<strong>SH<\/strong>/);
   const ids=[...markup.matchAll(/data-nav-group="([^"]+)"/g)].map(m=>m[1]);
   assert.equal((markup.match(/data-rail-group=/g)||[]).length,9);
   assert.equal((h.overlay.innerHTML.match(/<summary><span>/g)||[]).length,9);

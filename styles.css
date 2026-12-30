@@ -7384,9 +7384,8 @@ html[data-theme=dark] .page-admin-websites #webFormNotice.ops-error{color:#ff9b9
   html:not(.admin-embedded) body.admin-app-shell.sh-icon-rail-enabled>.app{left:var(--sh-rail-width)!important}
   body.admin-app-shell .admin-desktop-sidebar.sh-icon-rail{width:var(--sh-rail-width);overflow:visible;background:#102945!important;border-right:1px solid #203e5c;z-index:90}
   body.admin-app-shell .sh-icon-rail .admin-desktop-brand{padding:10px 7px 8px}
-  .sh-icon-rail .sh-rail-brand{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;padding:7px 2px;text-decoration:none;background:#f5f9ff;color:#102945;border-radius:9px}
-  .sh-icon-rail .sh-rail-brand strong{font-family:Georgia,serif;font-size:26px;line-height:1;letter-spacing:-.03em;margin:0;color:#102945}
-  .sh-icon-rail .sh-rail-brand small{font-size:7px;font-weight:800;letter-spacing:.095em;color:#516b87}
+  .sh-icon-rail .sh-rail-brand{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:56px;padding:4px 2px;text-decoration:none;background:#f5f9ff;color:#102945;border-radius:9px}
+  .sh-icon-rail .sh-rail-brand img{display:block;width:48px;height:48px;max-width:100%;object-fit:contain;flex:none}
   body.admin-app-shell .sh-icon-rail .admin-desktop-links{display:flex;flex-direction:column;gap:3px;padding:3px 6px 8px;scrollbar-gutter:auto;scrollbar-width:thin}
   .sh-icon-rail .sh-rail-category{position:relative;display:flex;flex:none;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:58px;width:100%;border:1px solid transparent;border-radius:9px;background:transparent;color:#d8e5f3;cursor:pointer;font:inherit;padding:7px 1px;line-height:1.1}
   .sh-icon-rail .sh-rail-category>span{font-size:9.5px;font-weight:700;text-align:center;white-space:nowrap;letter-spacing:.02em}

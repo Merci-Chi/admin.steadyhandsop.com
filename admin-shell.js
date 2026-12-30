@@ -626,7 +626,7 @@
       const rail = document.createElement('aside');
       rail.className = 'admin-desktop-sidebar sh-icon-rail';
       rail.setAttribute('aria-label', 'Admin pages');
-      rail.innerHTML = '<div class="admin-desktop-brand"><a href="index.html" class="nav-item sh-rail-brand" aria-label="Steady Hands overview"><strong>SH</strong><small>OPERATIONS</small></a></div><nav class="admin-desktop-links" aria-label="Admin sections">'+railNav()+'</nav>'+accountFooter()+'<div class="sh-rail-flyouts">'+railPanels()+'</div>';
+      rail.innerHTML = '<div class="admin-desktop-brand"><a href="index.html" class="nav-item sh-rail-brand" aria-label="Steady Hands overview"><img src="assets/logo.png" alt="Steady Hands Operations" width="48" height="48"></a></div><nav class="admin-desktop-links" aria-label="Admin sections">'+railNav()+'</nav>'+accountFooter()+'<div class="sh-rail-flyouts">'+railPanels()+'</div>';
       document.body.insertBefore(rail, document.body.firstChild);
       document.body.classList.add('sh-icon-rail-enabled');
       bindNav(rail.querySelector('.admin-desktop-links'),'desktop');
