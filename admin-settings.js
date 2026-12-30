@@ -16,12 +16,7 @@
     return window.steadyHandsCRMClient;
   };
 
-  const formatPhone = value => {
-    const digits = String(value || '').replace(/\D/g,'');
-    const ten = digits.length === 11 && digits[0] === '1' ? digits.slice(1) : digits;
-    if (ten.length !== 10) return value || 'No phone';
-    return '(' + ten.slice(0,3) + ') ' + ten.slice(3,6) + '-' + ten.slice(6);
-  };
+  const formatPhone = value => window.SHPhone?.format(value) || value || 'No phone';
 
   const formatDate = value => {
     if (!value) return '';

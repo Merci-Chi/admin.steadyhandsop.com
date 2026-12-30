@@ -30,7 +30,7 @@ const one=(table,fields,id)=>result(client().from(table).select(fields).eq('user
 const rows=(ctx,table,fields,key='user_id',order='id')=>ctx.host.readRows(client(),table,fields,q=>q.eq(key,ctx.u.user_id),order);
 const latest=(list,key)=>list.reduce((a,r)=>r[key]&&(!a||new Date(r[key])>new Date(a[key]))?r:a,null);
 const done=t=>['done','completed'].includes(t.status);
-const phoneLabel=p=>p?.number?.phone_number?(p.number.phone_number+(p.number.active===false?' · Inactive':'')):p?.assignment?'Assigned number unavailable':'Unassigned';
+const phoneLabel=p=>p?.number?.phone_number?((window.SHPhone?.format||String)(p.number.phone_number)+(p.number.active===false?' · Inactive':'')):p?.assignment?'Assigned number unavailable':'Unassigned';
 const callingLabel=p=>p?.mode==='restricted'?'Blocked':p?.mode==='delayed'?'Allowed · preparation delay':'Allowed';
 const onboardLabel=r=>r?.completed_at||['complete','completed'].includes(r?.status)?'Complete':r?label(r.status||'Incomplete'):'Not started';
 const time=n=>Math.floor(n/3600)+'h '+Math.floor(n%3600/60)+'m';
@@ -71,7 +71,7 @@ function view(ctx,tab){
 }
 async function overview(ctx,update,version){
   const u=ctx.u,id=u.user_id;
-  const info=section('Associate information',field('Email',u.email||'Not recorded','',!!u.email)+(u.phone?field('Contact phone',u.phone):'')+field('Role',role(u))+field('Work agreement',agreement(u)));
+  const info=section('Associate information',field('Email',u.email||'Not recorded','',!!u.email)+(u.phone?field('Contact phone',(window.SHPhone?.format||String)(u.phone)):'')+field('Role',role(u))+field('Work agreement',agreement(u)));
   update(info+section('Activity',pending())+section('Work setup',pending()));
   const [calls,logins,assigned,access,onb,taskList]=await Promise.allSettled([
     rows(ctx,'callcenter_call_activity','duration_seconds,created_at'),
@@ -105,7 +105,7 @@ async function calling(ctx,update,version){
   const occupied=new Set(assignments.status==='fulfilled'?assignments.value.filter(x=>String(x.user_id)!==String(id)).map(x=>String(x.phone_number_id)):[]);
   const available=nums.status==='fulfilled'?nums.value.filter(n=>!occupied.has(String(n.id))):[];
   if(phoneOK&&a.value.number&&!available.some(n=>String(n.id)===assignedId))available.push(a.value.number);
-  const items=[['','Unassigned'],...available.map(n=>[n.id,n.phone_number+(n.label?' — '+n.label:'')+(n.active===false?' (inactive)':'')])];
+  const items=[['','Unassigned'],...available.map(n=>[n.id,(window.SHPhone?.format||String)(n.phone_number)+(n.label?' — '+n.label:'')+(n.active===false?' (inactive)':'')])];
   if(assignedId&&!items.some(([v])=>String(v)===assignedId))items.push([assignedId,'Assigned number unavailable']);
   const zones=['America/Detroit','America/New_York','America/Chicago','America/Denver','America/Los_Angeles','America/Phoenix','America/Anchorage','Pacific/Honolulu'];
   if(u.assigned_timezone&&!zones.includes(u.assigned_timezone))zones.push(u.assigned_timezone);

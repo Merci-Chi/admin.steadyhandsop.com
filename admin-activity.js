@@ -139,7 +139,7 @@
           <span class="admin-activity-main">
             <strong>${esc(associateLabel)}</strong>
             <b>${esc(label)}</b>
-            <small>${row.id?esc(fmtDate(row.created_at))+' · '+esc(fmtDuration(row.duration_seconds)):'No linked call'}${lead?.phone?' · '+esc(lead.phone):''}</small>
+            <small>${row.id?esc(fmtDate(row.created_at))+' · '+esc(fmtDuration(row.duration_seconds)):'No linked call'}${lead?.phone?' · '+esc((window.SHPhone?.format||String)(lead.phone)):''}</small>
             ${followup?`<small>Follow-up: ${esc(followup.follow_up_at?fmtDate(followup.follow_up_at):followup.callbackdate||'Date not set')}${!followup.follow_up_at&&followup.callbackat?' · '+esc(followup.callbackat):''}${followup.follow_up_category?' · '+esc(followup.follow_up_category):''}</small>`:''}
           </span>
           <span class="admin-activity-side">

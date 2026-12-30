@@ -161,7 +161,7 @@ function openBooking(id){
  const services=(Array.isArray(r.services)?r.services:[]).map(s=>typeof s==='string'?s:s?.title||s?.id||'').filter(Boolean);
  const mail=String(r.customer_email||''),phone=String(r.customer_phone||'');
  const safeMail=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)?`<a href="mailto:${encodeURIComponent(mail)}">${escape(mail)}</a>`:escape(mail);
- const safePhone=phone.replace(/[^+\d]/g,'');const phoneLink=safePhone?`<a href="tel:${escape(safePhone)}">${escape(phone)}</a>`:escape(phone);
+ const safePhone=phone.replace(/[^+\d]/g,'');const phoneLink=safePhone?`<a href="tel:${escape(safePhone)}">${escape((window.SHPhone?.format||String)(phone))}</a>`:escape((window.SHPhone?.format||String)(phone));
  $('#bkDrawerBody').innerHTML=`<div class="bk-details">
   ${row('Business',r.business_name)}${row('Customer',r.customer_name)}
   ${row('Appointment (Pacific)',formatTime(r.start_at))}

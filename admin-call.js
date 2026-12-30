@@ -69,7 +69,7 @@
         <section class="admin-call-detail-grid">
           <div><span>User</span><strong>${esc(user.display_name||user.email||'Unknown user')}</strong></div>
           <div><span>Lead</span><strong>${esc(label)}</strong></div>
-          <div><span>Phone</span><strong>${esc(lead.phone||transcript?.phone||'—')}</strong></div>
+          <div><span>Phone</span><strong>${esc((window.SHPhone?.format||String)(lead.phone||transcript?.phone)||'—')}</strong></div>
           <div><span>Duration</span><strong>${esc(fmtDuration(call.duration_seconds))}</strong></div>
           <div><span>Caller ID used</span><strong>${esc(call.caller_id_used||'Not captured')}</strong></div>
           <div><span>Connected</span><strong>${esc(fmtDate(call.connected_at||transcript?.started_at||call.created_at))}</strong></div>
