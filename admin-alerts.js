@@ -56,7 +56,7 @@ async function readSourceRows(client,def,now,user){
 }
 async function countSource(client,def,now,user){
  if(def.transform)return (await readSourceRows(client,def,now,user)).length;
- const r=await def.filter(client.from(def.table).select('id',{count:'exact',head:true}),now,user);
+ const r=await def.filter(client.from(def.table).select(def.fields.includes('!inner(')?def.fields:'id',{count:'exact',head:true}),now,user);
  if(r.error||countValue(r.count)===null)throw Error('Count unavailable');return r.count;
 }
 const paymentPage='finance-payments.html';
@@ -103,12 +103,15 @@ function render(){
  }
  for(const details of doc.querySelectorAll('.admin-nav-group')){
   const paths=[...details.querySelectorAll('[data-alert-page]')].map(el=>el.dataset.alertPage);
-  const result=aggregate(paths,known,stale),badge=details.querySelector('[data-alert-group]');
+  const result=aggregate(paths,known,stale),badges=[details.querySelector('[data-alert-group]')];
+  if(details.dataset.railPanel)badges.push(doc.querySelector('[data-rail-alert-group="'+details.dataset.railPanel+'"]'));
+  for(const badge of badges){
   if(!badge)continue;
   badge.textContent=result.count?display(result.count):'!';badge.hidden=result.count===0&&!result.stale;
   badge.title=result.count+' items need attention'+(result.stale?' · Some counts could not be refreshed':'');
   badge.classList.toggle('is-stale',result.stale);
   if(result.count||result.stale)badge.setAttribute('aria-label',badge.title);else badge.removeAttribute('aria-label');
+  }
  }
 }
 function set(path,n){const value=countValue(n);if(value===null||!root.steadyHandsAdminSession)return;known.set(path,value);stale.delete(path);render()}

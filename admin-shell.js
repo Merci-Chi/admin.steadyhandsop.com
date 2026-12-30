@@ -306,6 +306,7 @@
       return {
         expanded:Array.isArray(saved.expanded)?saved.expanded.filter(validGroup):['dashboard',saved.open].filter(validGroup),
         open: validGroup(saved.open) ? saved.open : null,
+        pinned: validGroup(saved.pinned) ? saved.pinned : null,
         desktop: Number.isFinite(saved.desktop) ? Math.max(0,saved.desktop) : 0,
         mobile: Number.isFinite(saved.mobile) ? Math.max(0,saved.mobile) : 0,
         lastHref: typeof saved.lastHref === 'string' ? saved.lastHref : null
@@ -313,6 +314,7 @@
     } catch { return {open:null,desktop:0,mobile:0,lastHref:null}; }
   }
   const navState = readNavState();
+  let desktopRail=null;
   const expanded = new Set(navState.expanded || ['dashboard']);
   // A direct link opens the destination group. Normal sidebar clicks already
   // have the destination group open, so the rail stays exactly where it was.
@@ -338,6 +340,90 @@
       <div class="admin-nav-children">${group.items.map(sideLink).join('')}</div>
     </details>`).join('');
   }
+  const railLabels={dashboard:'Dashboard',requests:'Support',team:'Team',sales:'Sales & CRM',clients:'Clients',communications:'Comms',finance:'Finance',development:'Dev',settings:'Settings'};
+  function railNav(){
+    return groups.map(group => `<button type="button" class="sh-rail-category${activeGroup()===group.id?' is-current':''}" data-rail-group="${group.id}" aria-label="${group.label}" title="${group.label}" aria-controls="sh-rail-menu-${group.id}" aria-expanded="false"${activeGroup()===group.id?' aria-current="true"':''}><i data-lucide="${group.icon}" aria-hidden="true"></i><span>${railLabels[group.id]}</span><b class="sh-nav-alert" data-rail-alert-group="${group.id}" hidden></b></button>`).join('');
+  }
+  function railPanels(){
+    return groups.map(group=>`<section class="admin-nav-group sh-rail-panel" data-nav-group="${group.id}" data-rail-panel="${group.id}" id="sh-rail-menu-${group.id}" aria-label="${group.label}" hidden>
+      <div class="sh-rail-panel-head"><strong>${group.label}</strong><b class="sh-nav-alert sh-group-alert" data-alert-group="${group.id}" hidden></b><button type="button" data-rail-pin aria-pressed="false" title="Pin menu" aria-label="Pin menu"><i data-lucide="pin" aria-hidden="true"></i></button><button type="button" data-rail-close title="Close menu" aria-label="Close menu"><i data-lucide="x" aria-hidden="true"></i></button></div>
+      <div class="admin-nav-children">${group.items.map(sideLink).join('')}</div>
+    </section>`).join('');
+  }
+  function bindRail(rail){
+    const nav=rail.querySelector('.admin-desktop-links'),buttons=[...rail.querySelectorAll('[data-rail-group]')],panels=[...rail.querySelectorAll('[data-rail-panel]')];
+    if(!buttons.length)return null;
+    let visible=null,closeTimer;
+    const buttonFor=id=>buttons.find(b=>b.dataset.railGroup===id),panelFor=id=>panels.find(p=>p.dataset.railPanel===id);
+    const cancelClose=()=>clearTimeout(closeTimer);
+    function position(){
+      const button=buttonFor(visible),panel=panelFor(visible);
+      if(!button||!panel||!isVisible(rail))return;
+      const rect=button.getBoundingClientRect(),height=panel.getBoundingClientRect().height;
+      panel.style.setProperty('--sh-rail-top',Math.max(8,Math.min(rect.top,window.innerHeight-height-8))+'px');
+    }
+    function show(id){
+      cancelClose();
+      visible=validGroup(id)?id:null;
+      for(const panel of panels){
+        panel.hidden=panel.dataset.railPanel!==visible;
+        const pin=panel.querySelector('[data-rail-pin]'),pinned=panel.dataset.railPanel===navState.pinned;
+        pin.setAttribute('aria-pressed',String(pinned));pin.title=pinned?'Unpin menu':'Pin menu';pin.setAttribute('aria-label',pin.title);
+      }
+      for(const button of buttons){
+        const id=button.dataset.railGroup;
+        button.setAttribute('aria-expanded',String(id===visible));
+        button.classList.toggle('is-pinned',id===navState.pinned);
+        button.classList.toggle('is-current',id===activeGroup());
+        if(id===activeGroup())button.setAttribute('aria-current','true');else button.removeAttribute('aria-current');
+      }
+      position();
+    }
+    function pin(id){navState.pinned=validGroup(id)?id:null;writeNavState();show(id);}
+    function close(focus=false){const button=buttonFor(visible);pin(null);if(focus)button?.focus({preventScroll:true});}
+    function scheduleClose(){
+      cancelClose();
+      closeTimer=setTimeout(()=>{
+        if(panelFor(visible)?.contains(document.activeElement))return;
+        show(navState.pinned);
+      },180);
+    }
+    for(const button of buttons){
+      const id=button.dataset.railGroup;
+      button.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch')show(id);});
+      button.addEventListener('click',e=>{
+        if(navState.pinned===id){navState.pinned=null;writeNavState();show(id);}
+        else pin(id);
+        if(e.detail===0)panelFor(id)?.querySelector('a[href]')?.focus({preventScroll:true});
+      });
+      button.addEventListener('keydown',e=>{
+        if(e.key==='ArrowRight'){e.preventDefault();show(id);panelFor(id)?.querySelector('a[href]')?.focus();}
+      });
+    }
+    nav.addEventListener('pointerleave',scheduleClose);
+    nav.addEventListener('scroll',position,{passive:true});
+    for(const panel of panels){
+      panel.addEventListener('pointerenter',cancelClose);
+      panel.addEventListener('pointerleave',scheduleClose);
+      panel.addEventListener('focusin',cancelClose);
+      panel.addEventListener('focusout',e=>{if(!panel.contains(e.relatedTarget))scheduleClose();});
+      panel.querySelector('[data-rail-pin]').addEventListener('click',()=>{
+        navState.pinned=navState.pinned===visible?null:visible;writeNavState();show(visible);
+      });
+      panel.querySelector('[data-rail-close]').addEventListener('click',()=>close(true));
+      panel.addEventListener('click',e=>{
+        if(e.target.closest('a[href]')&&!modifiedLink(e)){
+          handleNavLink(e,nav,'desktop');
+          show(navState.pinned);
+        }
+      });
+    }
+    document.addEventListener('pointerdown',e=>{if(visible&&!rail.contains(e.target))close();});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&visible&&isVisible(rail)){e.preventDefault();close(rail.contains(document.activeElement));}});
+    window.addEventListener('resize',position);
+    show(navState.pinned);
+    return {refresh:()=>show(navState.pinned),position};
+  }
   const profile = () => '<div class="admin-nav-profile"><span class="admin-nav-avatar" aria-hidden="true"><i data-lucide="user-round"></i></span><div><strong data-nav-name>Administrator</strong><small data-nav-role>Admin workspace</small></div></div>';
   const accountFooter = () => '<div class="admin-nav-footer">'+sideLink(['account.html','circle-user-round','My Account'])+'</div>';
   function isVisible(el) { return !!el?.getClientRects?.().length; }
@@ -356,10 +442,20 @@
       else expanded.add(id);
     }
     navState.open = expanded.has(id) ? id : [...expanded].pop() || null;
-    document.querySelectorAll('.admin-nav-group').forEach(details => {
+    document.querySelectorAll('details.admin-nav-group').forEach(details => {
       details.open = expanded.has(details.dataset.navGroup);
     });
     writeNavState();
+  }
+  const modifiedLink=event=>event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||(event.button!=null&&event.button!==0);
+  function handleNavLink(event,el,kind){
+    saveScroll(el,kind);
+    if(modifiedLink(event))return;
+    const alertPage=event.target.closest('[data-alert-page]')?.dataset.alertPage;
+    if(['email-center.html','email-automations.html','newsletters.html','finance-payments.html','clients.html'].includes(alertPage)){
+      event.preventDefault();const dest=alertPage==='clients.html'?'clients.html?filter=birthdays':alertPage+'?tab='+(alertPage==='finance-payments.html'?'review':'attention');
+      if(workspace)workspace.navigate(dest);else location.href=dest;
+    }
   }
   function bindNav(el,kind) {
     if (!el) return;
@@ -376,14 +472,7 @@
         saveScroll(el,kind);
         return;
       }
-      if(event.target.closest('a[href]')){
-        saveScroll(el,kind);
-        const alertPage=event.target.closest('[data-alert-page]')?.dataset.alertPage;
-        if(['email-center.html','email-automations.html','newsletters.html','finance-payments.html','clients.html'].includes(alertPage)){
-          event.preventDefault();const dest=alertPage==='clients.html'?'clients.html?filter=birthdays':alertPage+'?tab='+(alertPage==='finance-payments.html'?'review':'attention');
-          if(workspace)workspace.navigate(dest);else location.href=dest;
-        }
-      }
+      if(event.target.closest('a[href]'))handleNavLink(event,el,kind);
     });
     el.addEventListener('scroll',()=>saveScroll(el,kind),{passive:true});
     // A pagehide save also covers keyboard navigation and the browser Back button.
@@ -406,6 +495,7 @@
     }
     navState.lastHref=currentHref();
     writeNavState();
+    desktopRail?.refresh();
   }
   window.addEventListener('hashchange', updateActiveLinks);
   if(workspace)window.addEventListener('steadyhands:route-changed',()=>{
@@ -417,7 +507,7 @@
   window.addEventListener('pageshow',event=>{
     if(!event.persisted)return;
     const saved=readNavState();
-    navState.desktop=saved.desktop;navState.mobile=saved.mobile;
+    navState.desktop=saved.desktop;navState.mobile=saved.mobile;navState.pinned=saved.pinned;
     navState.lastHref=currentHref();
     if(saved.expanded){expanded.clear();saved.expanded.forEach(id=>expanded.add(id));}
     setGroup(activeGroup()||saved.open);
@@ -443,6 +533,7 @@
       if(status && window.steadyHandsAdminSession?.permission?.active===true){status.textContent='Signed in';status.hidden=false;}
     }
     window.lucide?.createIcons();
+    desktopRail?.position();
     // Owner-only link may extend the scroll height after auth resolves.
     if(owner && !interacted.desktop) {
       navState.desktop=initialScroll.desktop;
@@ -533,11 +624,13 @@
     // Desktop rail is a separate fixed scroll region from the main .app.
     if (!document.querySelector('.admin-desktop-sidebar')) {
       const rail = document.createElement('aside');
-      rail.className = 'admin-desktop-sidebar';
+      rail.className = 'admin-desktop-sidebar sh-icon-rail';
       rail.setAttribute('aria-label', 'Admin pages');
-      rail.innerHTML = '<div class="admin-desktop-brand"><a href="index.html" class="nav-item sh-wordmark" aria-label="Steady Hands overview"><img src="assets/wordmark.png" alt="Steady Hands Operations"></a></div>'+profile()+'<nav class="admin-desktop-links" aria-label="Admin sections">'+sideNav()+'</nav>'+accountFooter();
+      rail.innerHTML = '<div class="admin-desktop-brand"><a href="index.html" class="nav-item sh-rail-brand" aria-label="Steady Hands overview"><strong>SH</strong><small>OPERATIONS</small></a></div><nav class="admin-desktop-links" aria-label="Admin sections">'+railNav()+'</nav>'+accountFooter()+'<div class="sh-rail-flyouts">'+railPanels()+'</div>';
       document.body.insertBefore(rail, document.body.firstChild);
+      document.body.classList.add('sh-icon-rail-enabled');
       bindNav(rail.querySelector('.admin-desktop-links'),'desktop');
+      desktopRail=bindRail(rail);
       rail.querySelector('.admin-nav-footer')?.addEventListener('click',()=>saveScroll(rail.querySelector('.admin-desktop-links'),'desktop'));
     }
     installMobileSideMenu();
@@ -547,7 +640,7 @@
       const script=document.createElement('script');script.id='bookingAlertScript';script.src='admin-booking-alerts.js?v=20261229-support-workspace-v8';document.body.appendChild(script);
     }};
     if(!document.getElementById('adminAlertScript')){
-      const script=document.createElement('script');script.id='adminAlertScript';script.src='admin-alerts.js?v=20261230-deals-v1';script.onload=installBooking;script.onerror=installBooking;document.body.appendChild(script);
+      const script=document.createElement('script');script.id='adminAlertScript';script.src='admin-alerts.js?v=20261230-icon-rail-v1';script.onload=installBooking;script.onerror=installBooking;document.body.appendChild(script);
     }else installBooking();
 
     // The separate admin app never originates outbound calls.
