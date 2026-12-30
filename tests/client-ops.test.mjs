@@ -8,12 +8,21 @@ function harness(tables,script,config={}){
  const nodes=new Map(),events={},log=[];
  function node(id){if(!nodes.has(id)){const n={id,innerHTML:'',textContent:'',value:['webFilter','ciProvider','ciStatus'].includes(id)?'all':'',hidden:false,disabled:false,listeners:{},classList:{toggle(){}},addEventListener(k,f){n.listeners[k]=f},setAttribute(){},querySelector:()=>({focus(){},disabled:false}),replaceChildren(){n.innerHTML=''},scrollIntoView(){},showModal(){n.open=true},close(){n.open=false}};nodes.set(id,n);}return nodes.get(id);}
  const client={auth:{getUser:async()=>({data:{user:{id:'admin'}}})},from(table){
-  let rows=tables[table]||[],operation='',payload=null;
+  let rows=(tables[table]||[]).filter(r=>table!=='admin_client_websites'||!r.deleted_at),operation='',payload=null;
   const q={select(){return q},order(){return q},or(){rows=rows.filter(r=>r.role==='SALES'||r.sales_enabled===true);return q},in(k,v){rows=rows.filter(r=>v.includes(r[k]));return q},eq(k,v){rows=rows.filter(r=>r[k]===v);return q},update(v){operation='update';payload=v;return q},insert(v){operation='insert';payload=v;return q},
    async range(a,b){log.push(['read',table]);return {data:rows.slice(a,b+1)}},async maybeSingle(){return {data:rows[0]||null}},
    async single(){if(config.failSave&&['insert','update'].includes(operation))return {error:{message:config.failSave}};return {data:run()[0]||null}},then(resolve){return Promise.resolve({data:run()}).then(resolve)}};
    function run(){if(operation==='update'){log.push(['update',table,payload]);for(const r of rows)Object.assign(r,payload);return rows;}if(operation==='insert'){log.push(['insert',table,payload]);const r={id:'new',...payload};(tables[table]??=[]).push(r);return [r];}return rows;}
    return q;
+ }};
+ if(config.vault)client.functions={invoke:async(name,{body})=>{
+  log.push(['vault',name,{...body,masterPassword:body.masterPassword?'[entered]':undefined}]);
+  const sites=tables.admin_client_websites||[];
+  if(body.action==='website-trash-list')return {data:{items:sites.filter(r=>r.deleted_at),more:false}};
+  if(body.masterPassword!=='correct test password')return {data:{error:'Incorrect master password.'}};
+  const restore=body.action==='website-restore';
+  for(const r of sites.filter(r=>body.expectedIds.includes(r.id))){r.deleted_at=restore?null:'2026-12-29T22:00:00Z';r.deletion_batch=restore?null:'batch';}
+  return {data:{ok:true,count:body.expectedIds.length}};
  }};
  const window={steadyHandsCRMClient:client,addEventListener(k,f){events[k]=f;}};
  const ctx={document:{getElementById:node},window,location:config.location?new URL(config.location):undefined,Date,URL,URLSearchParams,FormData:class{constructor(f){this.f=f.fields;}get(k){return this.f[k]??null}has(k){return k in this.f;}},AbortSignal,fetch:async()=>({ok:true,json:async()=>({events:[{eventAction:'expiration',eventDate:'2028-01-01T00:00:00Z'}]})})};
@@ -30,7 +39,7 @@ test('team status loads only listed sales staff and mutates the existing outreac
  h.node('statusBoard').listeners.click(action({tab:'setup'}));await settle();assert.match(h.node('statusBoard').innerHTML,/\+17025550123/);
 });
 test('website inventory reflects actual expiration and client candidates, can save a new registry record',async()=>{
- const h=harness({admin_client_websites:[{id:'w',company_name:'Example',site_url:'https://example.com/',domain_name:'example.com',domain_expires_on:'2020-01-01',health_status:'unknown'}],portal_website_projects:[{id:'p',display_name:'Portal project',status:'awaiting_payment'}],admin_client_records:[{id:'cl',company_name:'Untracked',site_url:'https://other.example.com/'}]},'client-websites.js');
+ const h=harness({admin_client_websites:[{id:'w',company_name:'Example',site_url:'https://example.com/',domain_name:'example.com',domain_expires_on:'2020-01-01',health_status:'unknown'}],portal_website_projects:[{id:'p',display_name:'Portal project',status:'awaiting_payment'}],admin_client_records:[{id:'cl',company_name:'Untracked',site_url:'https://other.example.com/'}]},'client-websites.js',{vault:true});
  await h.ready();assert.match(h.node('webList').innerHTML,/Example/);assert.match(h.node('webList').innerHTML,/Expired/);assert.match(h.node('webProjects').innerHTML,/Portal project/);assert.match(h.node('webCandidates').innerHTML,/Untracked/);
  h.node('webAdd').onclick();assert.match(h.node('webEditor').innerHTML,/Add website/);
  const form={id:'webForm',fields:{company_name:'Managed',site_url:'https://managed.example.com',domain_name:'example.com',domain_expires_on:'2028-01-01',auto_renew:'unknown',health_status:'up',record_check:'on'},querySelector:()=>({disabled:false})};
@@ -99,4 +108,32 @@ test('A linked subdomain can be opened from a client deep link and its saved pre
  const h=harness(tables,'client-websites.js',{location:'https://admin.steadyhandsop.com/client-websites.html?parent=root&client=cl'});
  await h.ready();assert.match(h.node('webEditor').innerHTML,/Add subdomain/);assert.match(h.node('webEditor').innerHTML,/value="cl" selected/);
  h.node('webList').listeners.click(action({site:'child'}));assert.match(h.node('webEditor').innerHTML,/name="subdomain_prefix"[^>]*value="portal"/);
+});
+
+test('Delete actions require password, confirm main domain group and restore it from Trash',async()=>{
+ const root={id:'root',client_id:'cl',company_name:'Root',site_url:'https://example.com/',domain_name:'example.com'};
+ const child={id:'email',parent_website_id:'root',client_id:'cl',company_name:'Email',site_url:'https://email.example.com/',domain_name:'email.example.com'};
+ const h=harness({admin_client_websites:[root,child],portal_website_projects:[],admin_client_records:[{id:'cl',company_name:'Example Company'}]},'client-websites.js',{vault:true});
+ await h.ready();assert.match(h.node('webList').innerHTML,/data-delete-site="root"/);assert.match(h.node('webList').innerHTML,/data-delete-site="email"/);
+ const editor=h.node('webEditor');
+ h.node('webList').listeners.click(action({site:'root'}));
+ assert.match(editor.innerHTML,/data-delete-edit/);
+ editor.listeners.click(action({},['data-delete-edit']));assert.match(editor.innerHTML,/2 websites/);assert.match(editor.innerHTML,/email.example.com/);assert.match(editor.innerHTML,/type="password"/);
+ const form={id:'webTrashForm',fields:{secret:'bad'},elements:{secret:{value:'bad'}},querySelector:()=>({disabled:false})};
+ editor.listeners.submit({target:form,preventDefault(){}});await settle();assert.match(h.node('webFormNotice').textContent,/Incorrect master password/);assert.equal(root.deleted_at,undefined);assert.equal(form.elements.secret.value,'');
+ form.fields.secret='correct test password';editor.listeners.submit({target:form,preventDefault(){}});await settle();await settle();
+ assert.ok(root.deleted_at&&child.deleted_at);assert.equal(editor.open,false);
+ assert.doesNotMatch(h.node('webList').innerHTML,/data-site="root"/);assert.match(h.node('webNotice').textContent,/2 websites moved to Trash/);
+ h.node('webTrash').onclick();await settle();await settle();assert.match(h.node('webList').innerHTML,/data-restore-site="root"/);assert.match(h.node('webList').innerHTML,/Restore main domain first/);
+ h.node('webList').listeners.click(action({restoreSite:'root'}));assert.match(editor.innerHTML,/Restore websites/);
+ editor.listeners.submit({target:form,preventDefault(){}});await settle();await settle();assert.equal(root.deleted_at,null);assert.equal(child.deleted_at,null);assert.match(h.node('webList').innerHTML,/Trash is empty/);
+ assert.ok(!h.log.some(x=>x[0]==='update'&&x[1]==='admin_client_websites'));
+});
+test('Delete a single subdomain from its client profile route leaves the main domain active',async()=>{
+ const root={id:'root',company_name:'Root',site_url:'https://example.com/',domain_name:'example.com'};
+ const child={id:'sub',parent_website_id:'root',company_name:'Email',site_url:'https://email.example.com/',domain_name:'email.example.com'};
+ const h=harness({admin_client_websites:[root,child],portal_website_projects:[],admin_client_records:[]},'client-websites.js',{vault:true,location:'https://admin.steadyhandsop.com/client-websites.html?record=sub&delete=1'});
+ await h.ready();assert.match(h.node('webEditor').innerHTML,/Delete website/);assert.doesNotMatch(h.node('webEditor').innerHTML,/2 websites/);
+ h.node('webEditor').listeners.submit({target:{id:'webTrashForm',fields:{secret:'correct test password'},querySelector:()=>({disabled:false})},preventDefault(){}});await settle();await settle();
+ assert.ok(child.deleted_at);assert.equal(root.deleted_at,undefined);assert.match(h.node('webList').innerHTML,/data-site="root"/);
 });

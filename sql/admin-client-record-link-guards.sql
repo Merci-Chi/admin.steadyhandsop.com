@@ -70,7 +70,8 @@ begin
   union select direct_id where direct_id is not null
   union select l.client_id from public.admin_client_record_links l where (l.record_type='crm' and 'crm:'||l.record_id=any(refs)) or (l.record_type='square' and 'square_record:'||l.record_id=any(refs)) or (l.record_type='square_customer' and 'square_customer:'||l.record_id=any(refs)) or (l.record_type in ('subscription','resource_orders','payments') and l.record_type||':'||l.record_id=any(refs))
  ) q;
- if p_type in ('agreements','portal_agreement_signatures','portal_project_agreements') then
+ if p_type='admin_client_websites' then trash=(r->>'deleted_at') is not null;
+ elsif p_type in ('agreements','portal_agreement_signatures','portal_project_agreements') then
   select exists(select 1 from public.admin_agreement_trash where record_type=p_type and record_id=p_id::uuid and restored_at is null) into trash;
  end if;
  title=coalesce(nullif(r->>'agreement_title',''),nullif(r->>'title',''),nullif(r->>'subject',''),nullif(r->>'company_name',''),nullif(r->>'company',''),nullif(r->>'business_name',''),nullif(r->>'display_name',''),nullif(r->>'name',''),nullif(r->>'domain_name',''),nullif(r->>'reference',''),nullif(r->>'customer_name',''),nullif(r->>'plan',''),replace(p_type,'_',' ')||' · '||left(p_id,12));

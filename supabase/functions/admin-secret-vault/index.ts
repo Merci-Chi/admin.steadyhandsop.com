@@ -114,7 +114,18 @@ Deno.serve(async (req) => {
     const sessionId = verifiedSessionId(jwt);
     if (!sessionId) return json({error:"Sign in again."},401);
 
-    if (["unlock","agreement-trash","agreement-restore","client-trash","client-restore"].includes(body.action)) {
+    if (body.action === "website-trash-list") {
+      const offset=Math.max(0,Math.min(2147480000,Math.floor(Number(body.offset)||0)));
+      if (body.clientId!=null&&(typeof body.clientId!=="string"||!uuid.test(body.clientId))) return json({error:"Invalid client."},400);
+      let query=db.from("admin_client_websites")
+        .select("id,client_id,company_name,site_url,domain_name,parent_website_id,deleted_at,deletion_batch")
+        .not("deleted_at","is",null);
+      if(body.clientId)query=query.eq("client_id",body.clientId);
+      const {data,error}=await query.order("deleted_at",{ascending:false}).order("id").range(offset,offset+99);
+      if(error)return json({error:"Website Trash unavailable."},503);
+      return json({items:data,more:data.length===100});
+    }
+    if (["unlock","agreement-trash","agreement-restore","client-trash","client-restore","website-trash","website-restore"].includes(body.action)) {
       if (typeof body.masterPassword !== "string" || !body.masterPassword.length ||
           body.masterPassword.length > 256) return json({error:"Enter your master password."},400);
       const {data: reserved,error: attemptError} = await db.rpc("admin_vault_master_attempt",{p_owner:user.id});
@@ -125,6 +136,17 @@ Deno.serve(async (req) => {
         if (typeof body.clientId !== "string" || !uuid.test(body.clientId)) return json({error:"Select a client."},400);
         const result=await db.rpc("sh_admin_client_trash",{p_actor:user.id,p_client:body.clientId,p_restore:body.action==="client-restore"});
         if(result.error || result.data!==1) return json({error:"Client change not confirmed. Refresh and try again."},409);
+        return json({ok:true,count:result.data});
+      }
+      if (body.action === "website-trash" || body.action === "website-restore") {
+        if (typeof body.websiteId !== "string" || !uuid.test(body.websiteId)
+            || !Array.isArray(body.expectedIds) || body.expectedIds.length<1 || body.expectedIds.length>500
+            || body.expectedIds.some((id: unknown)=>typeof id!=="string" || !uuid.test(id)))
+          return json({error:"Select valid websites to move or restore."},400);
+        const result=await db.rpc("sh_admin_website_trash",{p_actor:user.id,p_website:body.websiteId,
+          p_restore:body.action==="website-restore",p_expected:body.expectedIds});
+        if(result.error || result.data!==body.expectedIds.length)
+          return json({error:result.error?.code==="P0001"?result.error.message:"Website change not confirmed. Refresh and try again."},409);
         return json({ok:true,count:result.data});
       }
       if (body.action !== "unlock") {
