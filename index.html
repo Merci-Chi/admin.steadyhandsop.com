@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" data-admin-page="index">
 <head>
-<script src="workspace-routes.js?v=20261229-unified-v1"></script>
+<script src="workspace-routes.js?v=20261230-category-hubs-v1"></script>
 <script src="admin-entry.js?v=20261228-workspace-v1"></script>
 
   <meta charset="utf-8" />
@@ -13,55 +13,22 @@
   <meta name="apple-mobile-web-app-title" content="Steady Hands Admin" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" sizes="192x192" href="images/icon-192.png" />
-  <title>Overview • Steady Hands Admin</title>
+  <title>Dashboard • Steady Hands Admin</title>
   
-  <link rel="stylesheet" href="styles.css?v=20261229-subscriptions-v1">
+  <link rel="stylesheet" href="styles.css?v=20261230-category-hubs-v1">
 <script src="https://unpkg.com/lucide@latest"></script>
   <script src="theme.js?v=20261228-workspace-v1"></script>
 </head>
-<body class="page-admin-overview">
+<body class="page-admin-category">
 <div class="app">
-  <header class="topbar">
-    <div class="topbar-row">
-      <div>
-        <span class="admin-kicker">STEADY HANDS ADMIN</span>
-        <h1>Overview</h1>
-      </div>
-    </div>
-  </header>
-
-  <main class="content admin-overview-content" id="adminOverview">
-    <section class="admin-overview-hero">
-      <div>
-        <span>Operations snapshot</span>
-        <h2>Loading your admin dashboard…</h2>
-        <p>Team, calls, leads, payouts, and pending setup.</p>
-      </div>
-      <i data-lucide="layout-dashboard"></i>
-    </section>
-
-    <section class="admin-overview-actions">
-      <a href="requests.html"><i data-lucide="inbox"></i><span><strong>Requests</strong><small>Review new Make Your Site submissions</small></span><i data-lucide="chevron-right"></i></a>
-      <a href="bookings.html"><i data-lucide="calendar-days"></i><span><strong>Bookings</strong><small>Manage consultation dates, customers and statuses</small></span><i data-lucide="chevron-right"></i></a>
-      <a href="leads.html"><i data-lucide="contact-round"></i><span><strong>Manage Leads</strong><small>Add, assign, archive, restore, or delete</small></span><i data-lucide="chevron-right"></i></a>
-      <a href="admin.html"><i data-lucide="users"></i><span><strong>Manage Users</strong><small>Roles, access, activity, and assignments</small></span><i data-lucide="chevron-right"></i></a>
-      <a href="company-analytics.html"><i data-lucide="chart-no-axes-combined"></i><span><strong>Company Analytics</strong><small>Call conversion, paying clients and subscription profit</small></span><i data-lucide="chevron-right"></i></a>
-      <a href="deals.html"><i data-lucide="handshake"></i><span><strong>Deals</strong><small>Sales value, ownership, status, and deletion</small></span><i data-lucide="chevron-right"></i></a>
-      <a href="payouts.html"><i data-lucide="circle-dollar-sign"></i><span><strong>Payouts</strong><small>Commissions, referral bonuses, and payment status</small></span><i data-lucide="chevron-right"></i></a>
-      <a href="phones.html"><i data-lucide="phone-forwarded"></i><span><strong>Phone Numbers</strong><small>Requests, Twilio readiness, and account assignments</small></span><i data-lucide="chevron-right"></i></a>
-      <a href="login-activity.html"><i data-lucide="log-in"></i><span><strong>Login Activity</strong><small>Successful sign-ins across team accounts</small></span><i data-lucide="chevron-right"></i></a>
-      <a href="audit.html"><i data-lucide="scroll-text"></i><span><strong>Audit Log</strong><small>Track administrative database changes</small></span><i data-lucide="chevron-right"></i></a>
-      <a href="system.html"><i data-lucide="activity"></i><span><strong>System</strong><small>Diagnostics, database checks, and operational health</small></span><i data-lucide="chevron-right"></i></a>
-    </section>
-
-    <section class="admin-overview-grid" id="adminMetricGrid">
-      <div class="admin-metric-card admin-loading-card"><span></span><b></b><small></small></div><div class="admin-metric-card admin-loading-card"><span></span><b></b><small></small></div><div class="admin-metric-card admin-loading-card"><span></span><b></b><small></small></div><div class="admin-metric-card admin-loading-card"><span></span><b></b><small></small></div><div class="admin-metric-card admin-loading-card"><span></span><b></b><small></small></div><div class="admin-metric-card admin-loading-card"><span></span><b></b><small></small></div>
-    </section>
-
-    
-<section class="admin-dashboard-section" id="adminCallingPolicies">
-      <div class="admin-dashboard-head"><div><span class="admin-kicker">CALLING</span><h2>Calling Controls</h2></div></div>
-      <p>Configure each associate's outbound calling access and preparation time. Delays are disclosed to associates.</p>
+  <header class="topbar"><div class="topbar-row"><h1 id="shHubTitle">Dashboard</h1><div id="shHubTools" class="ops-tools" hidden><button id="shHubRefresh" class="ops-btn" type="button"><i data-lucide="refresh-cw"></i> Refresh</button></div></div></header>
+  <main class="content sh-hub" id="shHub">
+    <div id="shHubMetrics" class="sh-hub-metrics"></div>
+    <div id="shHubDateTools" class="sh-hub-date" hidden><label for="shHubPeriod">Analytics period</label><select id="shHubPeriod"></select><div id="shHubCustom" hidden><label>From <input id="shHubFrom" type="date"></label><label>To <input id="shHubTo" type="date"></label><button id="shHubApply" class="ops-btn" type="button">Apply</button></div></div>
+    <div id="shHubPanels" class="sh-hub-panels" aria-live="polite"><p class="sh-hub-message">Loading dashboard…</p></div>
+    <section class="admin-dashboard-section" id="adminCallingPolicies">
+      <div class="admin-dashboard-head"><div><h2>Calling Controls</h2></div></div>
+      
       <form id="adminCallingForm" style="display:grid;gap:12px;max-width:580px">
         <label>Outreach user<select id="policyAssociate" required><option value="">Loading associates…</option></select></label>
         <label>Calling mode<select id="policyMode"><option value="normal">Normal calling</option><option value="delayed">Assign Delay</option><option value="restricted">Restrict Calling</option></select></label>
@@ -74,38 +41,21 @@
         <p id="policyResult" role="status"></p>
       </form>
     </section>
-
-    <section class="admin-dashboard-section">
-      <div class="admin-dashboard-head">
-        <div><span class="admin-kicker">TEAM</span><h2>Recent users</h2></div>
-        <a href="admin.html">View all</a>
-      </div>
-      <div class="admin-dashboard-list" id="adminRecentUsers"><div class="cc-empty">Loading users…</div></div>
-    </section>
-
-    <section class="admin-dashboard-section">
-      <div class="admin-dashboard-head">
-        <div><span class="admin-kicker">CALLS</span><h2>Latest activity</h2></div>
-        <a href="activity.html">View all</a>
-      </div>
-      <div class="admin-dashboard-list" id="adminRecentCalls"><div class="cc-empty">Loading calls…</div></div>
-    </section>
-
-    <section class="admin-dashboard-section">
-      <div class="admin-dashboard-head">
-        <div><span class="admin-kicker">ATTENTION</span><h2>Needs attention</h2></div>
-      </div>
-      <div class="admin-attention-grid" id="adminAttention"><div class="cc-empty">Loading…</div></div>
-    </section>
   </main>
-
   <nav class="bottom-nav"></nav>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="auth-guard.js?v=20261229-support-workspace-v8"></script>
-<script src="admin-shell.js?v=20261230-deals-v1"></script>
-<script src="admin-dashboard.js?v=20261230-deals-v1"></script>
+<script src="admin-shell.js?v=20261230-category-hubs-v1"></script>
+<script src="admin-alerts.js?v=20261230-category-hubs-v1" id="adminAlertScript"></script>
+<script src="admin-action-center.js?v=20261230-category-hubs-v1"></script>
+<script src="admin-ops-workspace.js?v=20261230-category-hubs-v1"></script>
+<script src="admin-finance-payments.js?v=20261230-category-hubs-v1"></script>
+<script src="ops-period.js?v=20261230-category-hubs-v1"></script>
+<script src="admin-phone-format.js?v=20261230-category-hubs-v1"></script>
+<script src="team-learning-data.js?v=20261230-category-hubs-v1"></script>
+<script src="communications-presets.js?v=20261230-category-hubs-v1"></script>
+<script src="admin-category-hubs.js?v=20261230-category-hubs-v1"></script>
 <script src="admin-calling-policies.js?v=20261020-all-outreach-v2"></script>
 </body>
 </html>
-

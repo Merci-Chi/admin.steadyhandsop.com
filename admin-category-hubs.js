@@ -1,0 +1,203 @@
+/* Read-only category landing pages. Owning modules retain their edit, delete and linking workflows. */
+((root)=>{
+'use strict';
+const LIMIT=5, tz='America/Los_Angeles';
+const pretty=v=>v==null||v===''?'—':String(v).replace(/_/g,' ').replace(/^./,c=>c.toUpperCase());
+const date=v=>!v?'—':(/^\d{4}-\d{2}-\d{2}$/.test(v)?new Date(v+'T12:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',dateStyle:'medium'}):new Date(v).toLocaleString('en-US',{timeZone:tz,dateStyle:'medium',timeStyle:'short'}));
+const money=(v,c='USD')=>v==null||!c?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:c.toUpperCase()}).format(Number(v)/100);
+const path=(page,key,id)=>id==null?page:page+'?'+key+'='+encodeURIComponent(id);
+const name=r=>r.contact_name||r.company_name||r.email||'Unnamed record';
+const account=r=>r.company_name||r.contact_name||r.email||'Unnamed record';
+const active=q=>q.is('deleted_at',null), unarchived=q=>q.or('admin_archived.eq.false,admin_archived.is.null');
+const row=(cells,href,clientId)=>({cells,href,clientId});
+const byDate=(a,b)=>String(b.when||'').localeCompare(String(a.when||''));
+const complete=r=>!r.admin_deleted_at&&!r.parent_deleted_at&&!r.context?.trashed;
+const panel=(title,icon,href,columns,load)=>({title,icon,href,columns,load});
+function validData(res){if(res.error||!Array.isArray(res.data))throw Error('Source unavailable');return res.data}
+async function read(c,table,fields,{filter=q=>q,order='id',ascending=false,count=true,limit=LIMIT}={}){
+ const res=await filter(c.from(table).select(fields,count?{count:'exact'}:undefined)).order(order,{ascending,nullsFirst:false}).limit(limit);
+ return {records:validData(res),count:Number.isSafeInteger(res.count)?res.count:null};
+}
+async function all(c,table,fields,filter=q=>q,order='id'){
+ const rows=[];for(let i=0;;i+=500){let q=filter(c.from(table).select(fields)).order(order);if(table==='admin_client_links')q=q.order('source').order('client_id');const res=await q.range(i,i+499);const records=validData(res);rows.push(...records);if(records.length<500)return rows}
+}
+async function edge(ctx,service,body){
+ const {data:s,error}=await ctx.c.auth.getSession();if(error||s?.session?.user?.id!==ctx.actor||!s.session.access_token)throw Error('Session changed');
+ const r=await ctx.c.functions.invoke(service,{body,headers:{Authorization:'Bearer '+s.session.access_token}});if(r.error||!r.data||r.data.error)throw Error('Service unavailable');return r.data;
+}
+function cache(ctx,key,fn){if(!ctx.cache.has(key))ctx.cache.set(key,Promise.resolve().then(fn));return ctx.cache.get(key)}
+function basic(table,fields,opts,mapper){return async ctx=>{const result=await read(ctx.c,table,fields,opts);return {count:result.count,rows:result.records.map(mapper)}}}
+function summary(records,mapper){return {count:records.length,rows:records.slice(0,LIMIT).map(mapper)}}
+const team=ctx=>cache(ctx,'team',()=>root.TeamLearningData.directory(ctx.c));
+const teamMap=async ctx=>new Map((await team(ctx)).map(r=>[r.user_id,root.TeamLearningData.name(r)]));
+const clientList=ctx=>cache(ctx,'clients',()=>all(ctx.c,'admin_client_records','id,company_name,contact_name,email,portal_user_id',active));
+const clientMap=async ctx=>new Map((await clientList(ctx)).map(r=>[String(r.id),r]));
+const clientLabel=(map,id)=>id&&map.has(String(id))?account(map.get(String(id))):'No verified client link';
+async function deals(ctx,kind){
+ return cache(ctx,kind,async()=>{let records=[],after=null;const seen=new Set();do{const r=await edge(ctx,'admin-deals-payouts',{action:'page',kind,clientId:null,after});if(!Array.isArray(r.items))throw Error('Records unavailable');records.push(...r.items.filter(complete));after=r.next;if(after&&seen.has(after))throw Error('Pagination changed');seen.add(after)}while(after);return records.sort((a,b)=>byDate({when:a.created_at},{when:b.created_at}))});
+}
+async function dealPanel(ctx,payout=false){
+ const [d,refs,people,clients]=await Promise.all([deals(ctx,'deal'),payout?deals(ctx,'referral'):[],teamMap(ctx),clientMap(ctx)]);
+ const map=(r,ref)=>{const cid=r.context?.client_ids?.length===1&&clients.has(String(r.context.client_ids[0]))?r.context.client_ids[0]:null;
+ return row([r.client_name||clientLabel(clients,cid),people.get(String(ref?r.referrer_user_id:r.user_id))||'—',money(ref?r.amount_cents:payout?r.commission_amount_cents:r.sale_amount_cents),pretty(r.status)],path(payout?'payouts.html':'deals.html',ref?'referral':'record',r.id),cid)};
+ const combined=[...d.map(r=>({r,ref:false})),...refs.map(r=>({r,ref:true}))].sort((a,b)=>byDate({when:a.r.created_at},{when:b.r.created_at}));
+ return summary(combined,({r,ref})=>map(r,ref));
+}
+async function directory(ctx,source){
+ const d=await edge(ctx,'admin-client-directory',{action:'list',source,query:'',offset:0,staff:'customers',filter:'all',sort:'name'});if(!Array.isArray(d.items)||d.warnings?.length)throw Error('Directory unavailable');
+ return {count:Number.isSafeInteger(d.total)?d.total:null,rows:d.items.slice(0,LIMIT).map(r=>row([r.name||r.company||r.email,r.email,pretty(r.source)],r.client_id?path('clients.html','client',r.client_id):source==='users'?'users.html':'client-directory.html',r.client_id))};
+}
+async function mail(ctx,newsletter=false,automated=false){return cache(ctx,'mail:'+newsletter+':'+automated,async()=>{
+ const d=await edge(ctx,'sh-email-control',{action:'state',status:'all',offset:0,limit:100,newsletter,automated});if(!d.isAdmin||!Array.isArray(d.jobs))throw Error('Email unavailable');return d
+})}
+async function attention(ctx,pages=null){
+ const A=root.SHAdminAlertsCore,AC=root.SHActionCenterCore,now=ctx.now;
+ const jobs=[];for(const [page,defs] of Object.entries({...A.sources,'bookings.html':[A.bookingSource]}))if(!pages||pages.includes(page))for(const def of defs)jobs.push(A.readSourceRows(ctx.c,def,now,ctx.actor).then(rs=>rs.map(r=>AC.sourceRecord(page,def.table,r,now,A))));
+ for(const page of A.emailPages)if(!pages||pages.includes(page))jobs.push(AC.loadEmail(ctx.c,page,ctx.actor));
+ if(!pages||pages.includes('finance-payments.html'))jobs.push((async()=>{
+  const [p,reviews]=await Promise.all([all(ctx.c,'payments','id,status,customerid,crmid,squareid,amount,currency,created',q=>q),all(ctx.c,'admin_action_payment_reviews','payment_id,restored_at',q=>q.is('restored_at',null),'payment_id')]);
+  return AC.paymentRecords(p,reviews,[],[],[],false).filter(r=>r.group==='review')
+ })());
+ const results=await Promise.allSettled(jobs),records=[...new Map(results.flatMap(x=>x.status==='fulfilled'?x.value:[]).filter(Boolean).map(r=>[r.key,r])).values()].sort((a,b)=>(a.priority==='high'?0:1)-(b.priority==='high'?0:1)||byDate({when:a.date},{when:b.date}));
+ const partial=results.some(r=>r.status==='rejected');
+ return {rows:records.slice(0,LIMIT).map(r=>row([r.title+(r.subtitle?' · '+r.subtitle:''),r.sourceLabel,r.status],r.route,r.clientId)),count:partial?null:records.length,partial};
+}
+async function calendar(ctx){
+ const now=ctx.now,day=root.SHAdminAlertsCore.dayInPacific(now),until=root.SHOperationsCore.shift(day,30),end=midnight(root.SHOperationsCore.shift(until,1)).toISOString();
+ const tasks=all(ctx.c,'outreach_tasks','id,title,due_at,status,priority,assigned_to',q=>active(q).gte('due_at',now.toISOString()).lte('due_at',end));
+ const bookings=all(ctx.c,'sh_consultation_bookings','id,start_at,end_at,business_name,customer_name,status',q=>q.gte('start_at',now.toISOString()).lte('start_at',end));
+ const websites=all(ctx.c,'admin_client_websites','id,company_name,domain_name,domain_expires_on,hosting_renews_on,ssl_expires_on',q=>active(q).or('domain_expires_on.gte.'+day+',hosting_renews_on.gte.'+day+',ssl_expires_on.gte.'+day));
+ const callbacks=all(ctx.c,'crm','id,company,name,callbackat,callbackdate,stage,outcome,do_not_call,admin_archived',q=>unarchived(q).eq('stage','callback').or('callbackat.gte.'+now.toISOString()+',callbackdate.gte.'+day));
+ const scheduled=all(ctx.c,'callcenter_scheduled_calls','id,user_id,crm_id,company,contact,starts_at,active',q=>q.eq('active',true).gte('starts_at',now.toISOString()).lte('starts_at',end));
+ const birthdays=all(ctx.c,'admin_client_records','id,contact_name,company_name,birthday',q=>active(q).not('birthday','is',null));
+ const pipeline=all(ctx.c,'sh_pipeline_records','id,crm_id,salesperson_user_id,company_name,contact_name,follow_up_at,follow_up_category,stage',q=>q.eq('stage','follow_up').gte('follow_up_at',now.toISOString()).lte('follow_up_at',end));
+ const pipelineTrash=all(ctx.c,'admin_pipeline_trash','pipeline_id,restored_at',q=>q.is('restored_at',null),'pipeline_id');
+ const square=all(ctx.c,'square','id,subscriptionid,name,company,plan,status,chargedthrough,created,updated',q=>q.not('subscriptionid','is',null));
+ const keys=['tasks','bookings','websites','callbacks','scheduled','birthdays','pipeline','pipelineTrash','square'],results=await Promise.allSettled([tasks,bookings,websites,callbacks,scheduled,birthdays,pipeline,pipelineTrash,square]),raw={};
+ results.forEach((r,i)=>{raw[keys[i]]=r.status==='fulfilled'?r.value:[]});
+ if(results[7].status==='rejected')raw.pipeline=[];
+ const events=root.SHOperationsCore.build('company-calendar',raw,now.toISOString()).filter(r=>{const d=root.SHOperationsCore.keyDate(r.when);return d>=day&&d<=until});
+ for(const c of raw.birthdays){const b=root.SHAdminAlertsCore.birthdayOccurrence(c.birthday,now);if(b&&b.days<=30)events.push({title:name(c),source:'Birthday',when:b.date,path:path('clients.html','client',c.id)})}
+ events.sort((a,b)=>String(a.when).localeCompare(String(b.when)));
+ return {count:results.some(r=>r.status==='rejected')?null:events.length,partial:results.some(r=>r.status==='rejected'),rows:events.slice(0,LIMIT).map(r=>row([r.title,r.source,date(r.when)],r.path))};
+}
+async function payments(ctx){
+ const res=await read(ctx.c,'payments','id,customerid,crmid,squareid,status,amount,currency,created,paid',{order:'created'});
+ const ids=res.records.map(r=>r.squareid).filter(Boolean),[clients,links,explicit,squares]=await Promise.all([
+  clientList(ctx),all(ctx.c,'admin_client_links','client_id,source,external_id',q=>q,'external_id'),
+  all(ctx.c,'admin_client_record_links','client_id,record_type,record_id',q=>q.eq('record_type','payments'),'record_id'),
+  ids.length?read(ctx.c,'square','id,userid,customerid,crmid,name,company,email',{filter:q=>q.in('id',ids),limit:ids.length,count:false}).then(r=>r.records):[]
+ ]);
+ const index=root.SHFinancePaymentsCore.relationshipIndex([...links,...explicit.map(r=>({client_id:r.client_id,source:'record:payments',external_id:r.record_id}))],clients);
+ const byId=new Map(squares.map(r=>[String(r.id),r]));
+ return {count:res.count,rows:res.records.map(p=>{const s=byId.get(String(p.squareid)),rel=index.resolve([['record:payments',p.id],['square_customer',p.customerid],['crm',p.crmid],['square_record',p.squareid],['square_customer',s?.customerid],['crm',s?.crmid],['auth_user',s?.userid]]);const conflict=rel.link==='conflict'||(p.customerid&&s?.customerid&&p.customerid!==s.customerid);const client=conflict?null:rel.client;return row([client?account(client):conflict?'Conflicting links':(s?.name||s?.company||s?.email||'Customer not identified'),pretty(p.status),money(p.amount,p.currency),date(p.paid||p.created)],path('finance-payments.html','record',p.id),client?.id)})};
+}
+function midnight(day){
+ const target=Date.parse(day+'T00:00:00Z');let t=target;
+ for(let i=0;i<3;i++){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date(t));const get=k=>Number(parts.find(p=>p.type===k).value);const local=Date.UTC(get('year'),get('month')-1,get('day'),get('hour'),get('minute'),get('second'));t+=target-local;}return new Date(t);
+}
+async function analytics(ctx){
+ const days=root.SHOperationsCore.period(ctx.period,root.SHAdminAlertsCore.dayInPacific(ctx.now),ctx.from,ctx.to);if(!days)throw Error('Select a valid date range');
+ const range={start:days[0]?midnight(days[0]):null,end:days[1]?midnight(root.SHOperationsCore.shift(days[1],1)):null};
+ const filter=(q,key)=>{if(range.start)q=q.gte(key,range.start.toISOString());if(range.end)q=q.lt(key,range.end.toISOString());return q};
+ const jobs=[
+  ['New leads',()=>read(ctx.c,'crm','id',{filter:q=>filter(unarchived(q),'created'),count:true,limit:1})],
+  ['Recorded calls',()=>read(ctx.c,'callcenter_call_activity','id',{filter:q=>filter(q,'created_at'),count:true,limit:1})],
+  ['Completed Square payments',()=>read(ctx.c,'payments','id',{filter:q=>filter(q.eq('status','COMPLETED'),'paid'),count:true,limit:1})],
+  ['New clients',()=>read(ctx.c,'admin_client_records','id',{filter:q=>filter(active(q),'created_at'),count:true,limit:1})]
+ ];
+ const results=await Promise.allSettled(jobs.map(([,fn])=>fn()));
+ return {rows:jobs.map(([label],i)=>row([label,results[i].status==='fulfilled'&&results[i].value.count!=null?results[i].value.count.toLocaleString():'Unavailable'],'company-analytics.html')),partial:results.some(r=>r.status==='rejected')};
+}
+const panels={
+ action:panel('Action Center','list-todo','action-center.html',['Issue','Source','Status'],ctx=>attention(ctx)),
+ calendar:panel('Company Calendar','calendar-days','company-calendar.html',['Event','Type','Date · PT'],calendar),
+ analytics:panel('Analytics','chart-no-axes-combined','company-analytics.html',['Metric','Recorded'],analytics),
+ clients:panel('All Clients','briefcase-business','clients.html',['Name / business','Email','Status'],basic('admin_client_records','id,company_name,contact_name,email,site_status,updated_at',{filter:active,order:'updated_at'},r=>row([name(r)+(r.company_name&&r.contact_name?' · '+r.company_name:''),r.email,pretty(r.site_status)],path('clients.html','client',r.id)))),
+ requests:panel('Client & Website Requests','inbox','requests.html',['Request','Status','Date · PT'],async ctx=>{const [a,b]=await Promise.all([read(ctx.c,'website_requests','id,company_name,status,created_at',{filter:active,order:'created_at'}),read(ctx.c,'portal_service_requests','id,company_name,title,status,created_at',{filter:active,order:'created_at'})]);return {count:a.count!=null&&b.count!=null?a.count+b.count:null,rows:[...a.records.map(r=>({...r,type:'website'})),...b.records.map(r=>({...r,type:'portal'}))].sort((a,b)=>byDate({when:a.created_at},{when:b.created_at})).slice(0,LIMIT).map(r=>row([r.company_name||r.title||'Website request',pretty(r.status),date(r.created_at)],path('requests.html','record',r.type+':'+r.id)))}}),
+ developer:panel('Developer Requests','message-square','developer-requests.html',['Business / site','Status','Date · PT'],basic('preview_developer_requests','id,business_name,site_slug,status,created_at',{filter:active,order:'created_at'},r=>row([r.business_name||r.site_slug,pretty(r.status),date(r.created_at)],path('developer-requests.html','record',r.id)))),
+ support:panel('Support Tickets','life-buoy','support-tickets.html',['Ticket','Website','Priority','Status'],basic('sh_email_support_tickets','id,support_code,app_key,operation,priority,status,created_at',{filter:active,order:'created_at'},r=>row([r.support_code,pretty(r.app_key),pretty(r.priority),pretty(r.status)],path('support-tickets.html','code',r.support_code)))),
+ associates:panel('Sales Associates','users','admin.html',['Associate','Access'],async ctx=>summary(await team(ctx),r=>row([root.TeamLearningData.name(r),root.TeamLearningData.inactive(r)?'Inactive':'Active'],'admin.html'))),
+ status:panel('Team Status','activity','status.html',['Associate','Status item','Completion'],async ctx=>{const people=await teamMap(ctx),rs=await root.TeamLearningData.forMembers(ctx.c,'associate_status_items','id,user_id,title,completed,created_at','user_id',[...people.keys()],q=>q,'id');return summary(rs.sort((a,b)=>byDate({when:a.created_at},{when:b.created_at})),r=>row([people.get(String(r.user_id)),r.title,r.completed?'Completed':'Open'],'status.html'))}),
+ performance:panel('Performance','chart-no-axes-combined','activity.html',[],null),
+ hours:panel('Work Hours','clock-3','work-hours.html',['Associate','Recent call','Recorded duration'],async ctx=>{const people=await teamMap(ctx);if(!people.size)return {count:0,rows:[]};const r=await read(ctx.c,'callcenter_call_activity','id,user_id,duration_seconds,created_at',{filter:q=>q.in('user_id',[...people.keys()]),order:'created_at',count:false});return {rows:r.records.map(x=>row([people.get(String(x.user_id)),date(x.created_at),x.duration_seconds==null?'—':Math.floor(x.duration_seconds/60)+'m '+x.duration_seconds%60+'s'],'work-hours.html'))}}),
+ tasks:panel('Tasks & Assignments','list-todo','tasks.html',['Task','Status','Due · PT'],basic('outreach_tasks','id,title,status,due_at,assigned_to,created_at',{filter:active,order:'created_at'},r=>row([r.title,pretty(r.status),date(r.due_at)],path('tasks.html','task',r.id)+'&user='+encodeURIComponent(r.assigned_to||'')))),
+ onboarding:panel('Onboarding & Training','clipboard-check','onboarding.html',['Associate','Onboarding','Agreement'],async ctx=>{const people=await teamMap(ctx);const rs=await root.TeamLearningData.forMembers(ctx.c,'sh_employee_onboarding','user_id,status,agreement_status,updated_at','user_id',[...people.keys()]);return summary(rs.sort((a,b)=>byDate({when:a.updated_at},{when:b.updated_at})),r=>row([people.get(String(r.user_id)),pretty(r.status),pretty(r.agreement_status)],'onboarding.html'))}),
+ agreements:panel('Agreement Actions','file-signature','agreement-actions.html',['Agreement','Recipient','Status'],async ctx=>{const r=await ctx.c.rpc('sh_admin_agreement_actions');if(r.error||!Array.isArray(r.data?.actions))throw Error('Agreements unavailable');const rs=root.SHActionCenterCore.waitingRecords(r.data.actions);return summary(rs,r=>row([r.title,r.subtitle,r.status],r.route))}),
+ leads:panel('All Leads','contact-round','leads.html',['Lead / business','Stage','Created · PT'],basic('crm','id,company,name,stage,created',{filter:unarchived,order:'created',count:false},r=>row([r.company||r.name,pretty(r.stage),date(r.created)],path('leads.html','record',r.id)))),
+ pipeline:panel('Sales Pipeline','workflow','pipeline.html',['Business','Stage','Updated · PT'],async ctx=>{const d=await edge(ctx,'admin-sales-pipeline',{action:'page',clientId:null,after:null});if(!Array.isArray(d.items))throw Error('Pipeline unavailable');return {rows:d.items.filter(complete).slice(0,LIMIT).map(r=>row([r.company_name||r.contact_name,pretty(r.stage),date(r.updated_at)],path('pipeline.html','record',r.id))),count:d.next?null:d.items.filter(complete).length}}),
+ deals:panel('Deals','handshake','deals.html',['Client / business','Associate','Sale','Status'],ctx=>dealPanel(ctx)),
+ follow:panel('Follow-ups','calendar-clock','follow-ups.html',['Issue','Source','Status'],ctx=>attention(ctx,['follow-ups.html'])),
+ dnc:panel('Do Not Call','phone-off','dnc.html',['Registry','Count'],async ctx=>{const r=(await edge(ctx,'admin-dnc-registry',{action:'stats'})).result;if(!r)throw Error('Registry unavailable');return {rows:[['All unique numbers',r.total],['Internal DNC',r.dnc],['Not registered',r.unregistered],['Needs review',r.review]].map(x=>row(x,'dnc.html'))}}),
+ quality:panel('Data Management','database','data-management.html',['Check','Count'],async ctx=>{const r=(await edge(ctx,'admin-dnc-registry',{action:'quality'})).result;if(!r)throw Error('Data unavailable');return {rows:[['CRM records',r.crm_records],['Duplicate phone numbers',r.duplicate_numbers],['DNC numbers',r.suppressed],['Unassigned',r.unassigned]].map(x=>row(x,'data-management.html'))}}),
+ calls:panel('Call Management','phone-call','call-management.html',['Associate','Outcome','Date · PT'],async ctx=>{const people=await teamMap(ctx);return basic('callcenter_call_activity','id,user_id,outcome,created_at',{order:'created_at',count:false},r=>row([people.get(String(r.user_id))||'—',pretty(r.outcome),date(r.created_at)],path('call.html','id',r.id)))(ctx)}),
+ phones:panel('Phone Numbers','phone-forwarded','phones.html',['Number','Label','Status'],basic('callcenter_phone_numbers','id,phone_number,label,active,twilio_status,created_at',{order:'created_at'},r=>row([root.SHPhone.format(r.phone_number),r.label,r.active?'Active':'Inactive'],'phones.html'))),
+ users:panel('Users & Access','user-round-cog','users.html',['Account','Email','Source'],ctx=>directory(ctx,'users')),
+ unlinked:panel('Unlinked Customers','link-2','client-directory.html',['Account','Email','Source'],ctx=>directory(ctx,'unlinked')),
+ websites:panel('Websites & Domains','globe','client-websites.html',['Domain','Linked client','Health','Renewal'],async ctx=>{const [map,r]=await Promise.all([clientMap(ctx),read(ctx.c,'admin_client_websites','id,client_id,domain_name,company_name,health_status,domain_expires_on,updated_at',{filter:active,order:'updated_at'})]);return {count:r.count,rows:r.records.map(x=>row([x.domain_name||x.company_name,clientLabel(map,x.client_id),pretty(x.health_status),date(x.domain_expires_on)],path('client-websites.html','record',x.id),map.has(String(x.client_id))?x.client_id:null))}}),
+ integrations:panel('Client Integrations','plug','client-integrations.html',['Provider','Linked client','Kind'],async ctx=>{const [map,r]=await Promise.all([clientMap(ctx),read(ctx.c,'admin_provider_links','client_id,provider,kind,linked_at',{order:'linked_at'})]);return {count:r.count,rows:r.records.map(x=>row([pretty(x.provider),clientLabel(map,x.client_id),pretty(x.kind)],'client-integrations.html',map.has(String(x.client_id))?x.client_id:null))}}),
+ bookings:panel('Bookings','calendar-days','bookings.html',['Business / customer','Appointment · PT','Status'],basic('sh_consultation_bookings','id,business_name,customer_name,start_at,status,created_at',{order:'created_at'},r=>row([r.business_name||r.customer_name,date(r.start_at),pretty(r.status)],path('bookings.html','record',r.id)))),
+ documents:panel('Client Documents','folder-open','client-documents.html',['Agreement','Source','Signed · PT'],async ctx=>{const [a,b,c,t]=await Promise.all([all(ctx.c,'agreements','id,company,name,signed,created'),all(ctx.c,'portal_agreement_signatures','id,agreement_title,signed_at'),all(ctx.c,'portal_project_agreements','id,agreement_title,signed_at'),all(ctx.c,'admin_agreement_trash','record_type,record_id,restored_at',q=>q.is('restored_at',null),'record_id')]);const deleted=new Set(t.map(x=>x.record_type+':'+x.record_id));const rs=[...a.map(r=>({...r,title:r.company||r.name,when:r.signed,source:'CRM agreement',type:'agreements'})),...b.map(r=>({...r,title:r.agreement_title,when:r.signed_at,source:'Portal signature',type:'portal_agreement_signatures'})),...c.map(r=>({...r,title:r.agreement_title,when:r.signed_at,source:'Project signature',type:'portal_project_agreements'}))].filter(r=>!deleted.has(r.type+':'+r.id)).sort(byDate);return summary(rs,r=>row([r.title,r.source,date(r.when)],path('client-documents.html','record',r.id))) }),
+ email:panel('Email Center','mail','email-center.html',['Subject','Status','Created · PT'],async ctx=>{const d=await mail(ctx);return {count:Number.isSafeInteger(d.total)?d.total:null,rows:d.jobs.slice(0,LIMIT).map(r=>row([r.subject,pretty(r.status),date(r.created_at)],path('email-center.html','job',r.id)))}}),
+ automations:panel('Automations','zap','email-automations.html',['Rule','Status'],async ctx=>{const d=await mail(ctx,false,true);if(!Array.isArray(d.rules))throw Error('Rules unavailable');return summary(d.rules,r=>row([r.name,r.enabled?'Enabled':'Disabled'],'email-automations.html'))}),
+ newsletters:panel('Newsletters','newspaper','newsletters.html',['Subject','Status','Date · PT'],async ctx=>{const d=await mail(ctx,true,false);return {count:Number.isSafeInteger(d.total)?d.total:null,rows:d.jobs.slice(0,LIMIT).map(r=>row([r.subject,pretty(r.status),date(r.created_at)],path('newsletters.html','job',r.id)))}}),
+ welcome:panel('Welcome Letters','mail-open','welcome-letters.html',['Template','Language'],async ctx=>{const d=await mail(ctx);if(!Array.isArray(d.templates))throw Error('Templates unavailable');const rs=[...new Map([...root.SHCommunicationsPresets.templates,...d.templates].map(t=>[t.preset_key?t.preset_key+':'+(t.language||'en'):t.id,t])).values()].filter(t=>t.category==='Welcome letters'&&(t.language||'en')==='en');return summary(rs,r=>row([r.subject,pretty(r.language)],'welcome-letters.html'))}),
+ policies:panel('Terms & Policies','shield-check','terms-policies.html',['Document','Publication','Updated · PT'],async ctx=>{const [r,p]=await Promise.all([read(ctx.c,'sh_policy_documents','id,title,updated_at',{filter:q=>q.eq('archived',false),order:'updated_at'}),all(ctx.c,'sh_policy_current','document_id,version_id',q=>q,'document_id')]);const published=new Set(p.map(x=>x.document_id));return {count:r.count,rows:r.records.map(x=>row([x.title,published.has(x.id)?'Published':'Draft',date(x.updated_at)],'terms-policies.html'))}}),
+ mailboxes:panel('Mailboxes & Settings','mail-cog','email-settings.html',['Mailbox','Provider','Status'],async ctx=>{const d=await mail(ctx);if(!Array.isArray(d.mailboxes))throw Error('Mailboxes unavailable');return summary(d.mailboxes,r=>row([r.email,pretty(r.provider),r.active?'Active':'Inactive'],'email-settings.html'))}),
+ finance:panel('Financial Overview','chart-pie','finance-overview.html',['Recorded source','Amount'],async ctx=>{const [p,m,e]=await Promise.all([all(ctx.c,'payments','id,amount,currency',q=>q.eq('status','COMPLETED')),all(ctx.c,'portal_manual_payments','id,amount,currency'),all(ctx.c,'admin_expenses','id,amount_cents,currency',active)]);const rows=[];for(const [label,rs,key] of [['Completed Square payments',p,'amount'],['Manual payments',m,'amount'],['Recorded expenses',e,'amount_cents']]){const totals=new Map();for(const r of rs){if(!r.currency||r[key]==null||!Number.isSafeInteger(Number(r[key])))throw Error('Financial amounts incomplete');totals.set(r.currency,(totals.get(r.currency)||0)+Number(r[key]))}if(!rs.length)rows.push(row([label,'No records'],'finance-overview.html'));else if(!totals.size)rows.push(row([label,'Amount unavailable'],'finance-overview.html'));else for(const [c,v] of totals)rows.push(row([label,money(v,c)],'finance-overview.html'))}return {rows}}),
+ payments:panel('Square payments','receipt','finance-payments.html',['Customer / client','Status','Amount','Date · PT'],payments),
+ subscriptions:panel('Subscriptions','repeat','finance-subscriptions.html',['Customer','Plan','Status','Paid through'],async ctx=>{const rs=await all(ctx.c,'square','id,subscriptionid,name,company,plan,status,chargedthrough,updated,created',q=>q.not('subscriptionid','is',null));const latest=new Map();for(const r of rs.sort((a,b)=>byDate({when:a.updated||a.created},{when:b.updated||b.created})))if(!latest.has(r.subscriptionid))latest.set(r.subscriptionid,r);return summary([...latest.values()],r=>row([r.company||r.name,r.plan,pretty(r.status),date(r.chargedthrough)],path('finance-subscriptions.html','record',r.subscriptionid)))}),
+ expenses:panel('Expenses','wallet','finance-expenses.html',['Merchant','Category','Amount','Date'],basic('admin_expenses','id,merchant,category,amount_cents,currency,expense_date',{filter:active,order:'expense_date'},r=>row([r.merchant,r.category,money(r.amount_cents,r.currency),date(r.expense_date)],'finance-expenses.html'))),
+ payouts:panel('Payouts','circle-dollar-sign','payouts.html',['Client / business','Associate','Amount','Status'],ctx=>dealPanel(ctx,true)),
+ merchants:panel('Merchant Integrations','credit-card','merchant-integrations.html',['Merchant','Environment','Recorded connection'],async ctx=>{const d=await edge(ctx,'admin-square-merchants',{action:'list',offset:0});if(!Array.isArray(d.rows))throw Error('Connections unavailable');return {count:d.more?null:d.rows.length,rows:d.rows.slice(0,LIMIT).map(r=>row([r.profile_name||r.merchant_id,pretty(r.environment),date(r.connected_at)],'merchant-integrations.html'))}}),
+ develop:panel('Development Workspace','code-2','develop.html',['Company','Status','Received · PT'],basic('development_requests','id,company_name,status,created_at',{order:'created_at'},r=>row([r.company_name,pretty(r.status),date(r.created_at)],path('develop.html','record',r.id)))),
+ preview:panel('Preview Access','link-2','preview-access.html',['Site','Recipient','Expiry · PT'],basic('portal_preview_invites','id,site_title,recipient_email,expires_at,revoked_at,created_at',{filter:q=>q.is('revoked_at',null),order:'created_at'},r=>row([r.site_title,r.recipient_email,date(r.expires_at)],'preview-access.html'))),
+ systemIntegrations:panel('Integrations','link','integrations.html',['Integration','Recorded records'],async ctx=>{const [p,m]=await Promise.all([read(ctx.c,'admin_provider_links','provider',{order:'linked_at',limit:1}),edge(ctx,'admin-square-merchants',{action:'list',offset:0})]);return {rows:[row(['Client provider links',p.count],'integrations.html'),row(['Square merchant connections',Array.isArray(m.rows)?m.more?'More available':m.rows.length:'Unavailable'],'merchant-integrations.html')]}}),
+ emailIntegrations:panel('Email Integrations','mail','merchant-integrations.html#email-integrations',['Mailbox','Provider','Recorded status'],async ctx=>{const d=await mail(ctx);if(!Array.isArray(d.mailboxes))throw Error('Mailboxes unavailable');return summary(d.mailboxes,r=>row([r.email,pretty(r.provider),pretty(r.connection_status)],'merchant-integrations.html#email-integrations'))}),
+ login:panel('Login Activity','log-in','login-activity.html',['Account','Provider','Signed in · PT'],basic('callcenter_login_activity','id,email,provider,signed_in_at',{order:'signed_in_at'},r=>row([r.email,pretty(r.provider),date(r.signed_in_at)],'login-activity.html'))),
+ audit:panel('Audit Log','scroll-text','audit.html',['Admin','Action','Source','Date · PT'],basic('callcenter_admin_audit_log','id,actor_email,action,table_name,created_at',{order:'created_at'},r=>row([r.actor_email,pretty(r.action),r.table_name,date(r.created_at)],'audit.html'))),
+ system:panel('System','activity','system.html',['Check','Result'],async ctx=>{const r=await read(ctx.c,'team_permissions','user_id,active,role',{filter:q=>q.eq('user_id',ctx.actor),count:false,limit:1,order:'user_id'});if(!r.records.length)throw Error('Permission unavailable');return {rows:[row(['Database query','Responded'],'system.html'),row(['Admin permission',r.records[0].active&&r.records[0].role==='ADMIN'?'Active':'Not active'],'system.html')]}}),
+ secrets:panel('Secrets','lock-keyhole','secrets.html',[],null)
+};
+const groups={
+ dashboard:{label:'Dashboard',keys:['action','calendar','analytics','clients','deals','finance','requests','support','websites','tasks','email','payouts']},
+ requests:{label:'Requests & Support',keys:['requests','developer','support']},
+ team:{label:'Team',keys:['associates','status','performance','hours','tasks','onboarding','agreements']},
+ sales:{label:'Sales & CRM',keys:['leads','pipeline','deals','follow','dnc','quality','calls','phones']},
+ clients:{label:'Clients',keys:['clients','users','unlinked','websites','integrations','bookings','documents']},
+ communications:{label:'Communications',keys:['email','automations','newsletters','welcome','policies','mailboxes']},
+ finance:{label:'Finance',keys:['finance','payments','subscriptions','expenses','payouts','merchants']},
+ development:{label:'Development',keys:['develop','preview']},
+ settings:{label:'System & Settings',keys:['systemIntegrations','emailIntegrations','login','audit','system','secrets']}
+};
+root.SHCategoryHubsCore={read,all,groups,panels,complete,attention,calendar,analytics,midnight};
+if(!root.document||!root.document.getElementById('shHub'))return;
+const doc=root.document,$=id=>doc.getElementById(id);
+const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const icon=n=>'<i data-lucide="'+n+'" aria-hidden="true"></i>';
+const id=doc.documentElement.dataset.adminPage==='index'?'dashboard':new URLSearchParams(location.search).get('group');
+const group=groups[id];if(!group){$('shHub').textContent='Category unavailable.';return}
+$('shHubTitle').textContent=group.label;document.title=group.label+' • Steady Hands Admin';
+let generation=0,actor='',timer,keys=[],results=new Map(),context;
+const activeSession=()=>root.steadyHandsAdminSession?.permission?.active===true&&String(root.steadyHandsAdminSession.permission.role).toUpperCase()==='ADMIN'&&root.steadyHandsAdminSession.user.id===actor;
+function panelMarkup(key){const p=panels[key],r=results.get(key);
+ const link='<a class="ops-btn sh-hub-link" href="'+esc(p.href)+'">'+(p.load?'View all':'Open')+icon('chevron-right')+'</a>';
+ const head='<div class="sh-hub-panel-head"><h2>'+icon(p.icon)+esc(p.title)+(r?.count!=null?' <span class="sh-hub-count">'+Number(r.count).toLocaleString()+'</span>':'')+'</h2>'+link+'</div>';
+ if(!p.load)return '<section class="sh-hub-panel sh-hub-shortcut">'+head+'</section>';
+ const content=!r?'<p class="sh-hub-message" role="status">Loading…</p>':r.error?'<div class="sh-hub-message" role="status">Unavailable <button class="ops-btn" type="button" data-retry="'+key+'">Retry</button></div>':
+ (r.partial?'<p class="sh-hub-message" role="status">Some sources unavailable <button class="ops-btn" type="button" data-retry="'+key+'">Retry</button></p>':'')+(r.rows?.length?'<div class="sh-hub-scroll"><table><thead><tr>'+p.columns.map(c=>'<th scope="col">'+esc(c)+'</th>').join('')+'<th scope="col"><span class="sr-only">Client</span></th></tr></thead><tbody>'+r.rows.slice(0,LIMIT).map(x=>'<tr>'+x.cells.map((c,i)=>'<td>'+(i===0&&x.href?'<a href="'+esc(x.href)+'">'+esc(c==null||c===''?'—':c)+'</a>':esc(c==null||c===''?'—':c))+'</td>').join('')+'<td>'+(x.clientId?'<a class="sh-hub-client" title="Open linked client" aria-label="Open linked client" href="'+esc(path('clients.html','client',x.clientId))+'">'+icon('user-round')+'</a>':'')+'</td></tr>').join('')+'</tbody></table></div>':'<p class="sh-hub-message">'+(r.partial?'No available records.':r.count===0?'No records.':'No records in this preview.')+'</p>');
+ return '<section class="sh-hub-panel">'+head+content+'</section>';
+}
+function render(key){if(!activeSession())return;if(key){const host=doc.querySelector('[data-hub-panel="'+key+'"]');if(host)host.innerHTML=panelMarkup(key)}else $('shHubPanels').innerHTML=keys.map(k=>'<div data-hub-panel="'+k+'">'+panelMarkup(k)+'</div>').join('');
+ $('shHubMetrics').innerHTML=keys.filter(k=>!['analytics','finance','quality','dnc','system','systemIntegrations','hours','calls','leads','performance','secrets'].includes(k)).slice(0,4).map(k=>'<a href="'+esc(panels[k].href)+'" class="sh-hub-metric"><span>'+icon(panels[k].icon)+esc(panels[k].title)+'</span><strong>'+(results.get(k)?.count==null?'—':results.get(k).count.toLocaleString())+'</strong></a>').join('');
+ root.lucide?.createIcons();
+}
+async function run(key,g){if(!panels[key].load)return;try{const r=await panels[key].load(context);if(g!==generation||!activeSession())return;results.set(key,r)}catch(e){if(g!==generation||!activeSession())return;results.set(key,{error:true});console.warn('Category source unavailable:',key,e?.message)}render(key)}
+function refresh(only=null){if(!activeSession())return;const g=++generation;context={actor,c:root.steadyHandsCRMClient,now:new Date(),cache:new Map(),period:$('shHubPeriod').value,from:$('shHubFrom').value,to:$('shHubTo').value};results=new Map();render();Promise.all(keys.map(k=>run(k,g)));}
+function start(){if(actor)return;actor=root.steadyHandsAdminSession?.user?.id;if(!actor||!activeSession())return;keys=group.keys.filter(k=>k!=='secrets'||root.steadyHandsAdminSession.user.email?.toLowerCase()==='kiara@steadyhandsop.com');$('shHubTools').hidden=false;$('shHubDateTools').hidden=id!=='dashboard';$('shHubPeriod').innerHTML=root.SHOpsPeriod.options();$('shHubPeriod').value='month';refresh();}
+$('shHubRefresh').onclick=()=>refresh();$('shHub').addEventListener('click',e=>{const b=e.target.closest('[data-retry]');if(b)refresh()});
+$('shHubPeriod').onchange=()=>{$('shHubCustom').hidden=$('shHubPeriod').value!=='custom';if($('shHubPeriod').value!=='custom')refresh()};
+$('shHubApply').onclick=()=>refresh();
+root.addEventListener('steadyhands:admin-ready',start,{once:true});if(root.steadyHandsAdminSession)start();
+root.addEventListener('focus',()=>{clearTimeout(timer);timer=setTimeout(()=>refresh(),250)});
+})(typeof window==='undefined'?globalThis:window);

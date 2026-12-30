@@ -79,3 +79,15 @@ test('blue sidebar and versioned static caching are part of the same shared asse
  assert.match(read('sw.js'),/staticAsset && \(url\.searchParams\.has\('v'\)/);
  assert.match(read('sw.js'),/fetch\(request,\{cache:'default'\}\)/);
 });
+test('category landings are valid persistent workspace routes and invalid groups are rejected',()=>{
+ const h=harness('category.html?group=finance');h.auth();
+ assert.equal(h.frames[0].src,'category.html?group=finance');
+ assert.equal(h.w.steadyHandsWorkspace.navigate('category.html?group=team'),true);
+ assert.equal(h.frames[1].src,'category.html?group=team');
+ assert.equal(h.w.steadyHandsWorkspace.navigate('category.html?group=not-real'),false);
+ assert.equal(h.w.steadyHandsWorkspace.navigate('category.html'),false);
+ h.history.state={steadyHandsRoute:'category.html?group=finance'};
+ h.w.dispatchEvent({type:'popstate'});
+ assert.equal(h.frames[2].src,'category.html?group=finance');
+ assert.equal(h.rail.mounted,true);
+});

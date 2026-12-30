@@ -106,7 +106,7 @@ function filterRows(rows,f,periods,now=new Date()){
 }
 const core={buildRows,relationshipIndex,counts,totals,filterRows,safeSquareUrl,money,customerLabel,payerIdentity};
 root.SHFinancePaymentsCore=core;
-if(!root.document)return;
+if(!root.document||root.document.documentElement?.dataset.adminPage!=='finance-payments')return;
 const doc=root.document,$=id=>doc.getElementById(id),esc=v=>text(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),icon=n=>'<i data-lucide="'+n+'"></i>',icons=()=>root.lucide?.createIcons();
 const date=v=>v?new Date(/^\d{4}-\d{2}-\d{2}$/.test(v)?v+'T12:00:00':v).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'America/Los_Angeles'}):'Not recorded';
 const timestamp=v=>v?new Date(v).toLocaleString('en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Los_Angeles'}):'Not recorded';

@@ -91,7 +91,7 @@ async function loadEmail(client,page,actor){
 }
 const core={owners,tabs,sourceRecord,paymentRecords,waitingRecords,emailRecord,filterRows,pageCounts,loadEmail};
 root.SHActionCenterCore=core;
-if(!root.document)return;
+if(!root.document||!root.document.getElementById('ac-list'))return;
 const doc=root.document,$=id=>doc.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icons=()=>root.lucide?.createIcons();
 const icon=n=>'<i data-lucide="'+n+'"></i>';

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en" data-admin-page="category">
+<head>
+<script src="workspace-routes.js?v=20261230-category-hubs-v1"></script>
+<script src="admin-entry.js?v=20261228-workspace-v1"></script>
+
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#102945" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Steady Hands Admin" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="192x192" href="images/icon-192.png" />
+  <title>Category • Steady Hands Admin</title>
+  
+  <link rel="stylesheet" href="styles.css?v=20261230-category-hubs-v1">
+<script src="https://unpkg.com/lucide@latest"></script>
+  <script src="theme.js?v=20261228-workspace-v1"></script>
+</head>
+<body class="page-admin-category">
+<div class="app">
+  <header class="topbar"><div class="topbar-row"><h1 id="shHubTitle">Category</h1><div id="shHubTools" class="ops-tools" hidden><button id="shHubRefresh" class="ops-btn" type="button"><i data-lucide="refresh-cw"></i> Refresh</button></div></div></header>
+  <main class="content sh-hub" id="shHub">
+    <div id="shHubMetrics" class="sh-hub-metrics"></div>
+    <div id="shHubDateTools" class="sh-hub-date" hidden><label for="shHubPeriod">Analytics period</label><select id="shHubPeriod"></select><div id="shHubCustom" hidden><label>From <input id="shHubFrom" type="date"></label><label>To <input id="shHubTo" type="date"></label><button id="shHubApply" class="ops-btn" type="button">Apply</button></div></div>
+    <div id="shHubPanels" class="sh-hub-panels" aria-live="polite"><p class="sh-hub-message">Loading category…</p></div>
+      </main>
+  <nav class="bottom-nav"></nav>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="auth-guard.js?v=20261229-support-workspace-v8"></script>
+<script src="admin-shell.js?v=20261230-category-hubs-v1"></script>
+<script src="admin-alerts.js?v=20261230-category-hubs-v1" id="adminAlertScript"></script>
+<script src="admin-action-center.js?v=20261230-category-hubs-v1"></script>
+<script src="admin-ops-workspace.js?v=20261230-category-hubs-v1"></script>
+<script src="admin-finance-payments.js?v=20261230-category-hubs-v1"></script>
+<script src="ops-period.js?v=20261230-category-hubs-v1"></script>
+<script src="admin-phone-format.js?v=20261230-category-hubs-v1"></script>
+<script src="team-learning-data.js?v=20261230-category-hubs-v1"></script>
+<script src="communications-presets.js?v=20261230-category-hubs-v1"></script>
+<script src="admin-category-hubs.js?v=20261230-category-hubs-v1"></script>
+
+</body>
+</html>

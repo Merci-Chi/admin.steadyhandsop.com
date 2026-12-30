@@ -3,7 +3,7 @@
   'use strict';
   const pages = new Set([
     'email-center.html','email-automations.html','newsletters.html','welcome-letters.html','email-settings.html',
-    'index.html','admin.html','users.html','status.html','onboarding.html','agreement-actions.html',
+    'index.html','category.html','admin.html','users.html','status.html','onboarding.html','agreement-actions.html',
     'client-websites.html','client-integrations.html','client-directory.html','clients.html','secrets.html','merchant-integrations.html','integrations.html',
     'preview-access.html','leads.html','requests.html','developer-requests.html','support-tickets.html',
     'bookings.html','develop.html','activity.html','work-hours.html','call-management.html','skills.html',
@@ -23,6 +23,7 @@
       if(name==='training.html'){url.searchParams.delete('standalone');return 'onboarding.html'+url.search+'#training';}
       if(name==='email-integrations.html')return 'merchant-integrations.html#email-integrations';
       if(!pages.has(name))return null;
+      if(name==='category.html'&&!['requests','team','sales','clients','communications','finance','development','settings'].includes(url.searchParams.get('group')))return null;
       url.searchParams.delete('standalone');
       return name+url.search+url.hash;
     } catch {return null;}

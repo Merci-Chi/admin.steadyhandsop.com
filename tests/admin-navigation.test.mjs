@@ -6,9 +6,9 @@ const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
 const shell=read('admin-shell.js');
 const sessionKey='steadyhands-admin-navigation-v2';
 function mount(path,storage=new Map(),{owner=false,interactive=false}={}){
-  const handlers={},nodes=[],groups=[],settings=[],links=[],timers=new Map();let timerId=0;
+  const handlers={},nodes=[],groups=[],settings=[],links=[],timers=new Map();let timerId=0;const delays=[];
   let overlay;
-  const loc={pathname:'/'+path.split('#')[0],hash:path.includes('#')?'#'+path.split('#')[1]:'',search:''};
+  const loc={pathname:'/'+path.split(/[?#]/)[0],hash:path.includes('#')?'#'+path.split('#')[1]:'',search:path.includes('?')?'?'+path.split('?')[1].split('#')[0]:''};
   function node(kind){
     const events={},children={},attrs={},classes=new Set();
     const el={className:'',dataset:{},style:{},innerHTML:'',scrollTop:0,hidden:false,
@@ -59,7 +59,7 @@ function mount(path,storage=new Map(),{owner=false,interactive=false}={}){
       if(sel==='.admin-side-link')return links;
       return [];
     },activeElement:null,addEventListener(type,fn){(handlers['doc:'+type]??=[]).push(fn)}};
-  vm.runInNewContext(shell,{document:doc,window:win,location:loc,setInterval(){},setTimeout(fn){timers.set(++timerId,fn);return timerId},clearTimeout(id){timers.delete(id)},requestAnimationFrame:fn=>fn()});
+  vm.runInNewContext(shell,{document:doc,window:win,location:loc,setInterval(){},setTimeout(fn,delay){delays.push(delay);timers.set(++timerId,fn);return timerId},clearTimeout(id){timers.delete(id)},requestAnimationFrame:fn=>fn()});
   const rail=nodes.find(n=>n.className.includes('admin-desktop-sidebar'));
   const button=nodes.find(n=>n.className==='admin-mobile-menu-button');
   function summaryClick(id,el=mobile){
@@ -67,7 +67,7 @@ function mount(path,storage=new Map(),{owner=false,interactive=false}={}){
     el.emit('click',{target:{closest:s=>s==='summary'?summary:null},preventDefault(){}});
   }
   function clickLink(el=desktop){el.emit('click',{target:{closest:s=>s==='a[href]'?{}:null}});}
-  return {rail,desktop,mobile,button,overlay,groups,settings,summaryClick,clickLink,storage,handlers,loc,doc,railButtons,railPanels,flushTimers(){for(const [id,fn] of [...timers]){timers.delete(id);fn();}},get state(){return JSON.parse(storage.get(sessionKey))}};
+  return {rail,desktop,mobile,button,overlay,groups,settings,summaryClick,clickLink,storage,handlers,loc,doc,railButtons,railPanels,delays,flushTimers(){for(const [id,fn] of [...timers]){timers.delete(id);fn();}},get state(){return JSON.parse(storage.get(sessionKey))}};
 }
 test('approved categories and links are grouped once, with exact active page',()=>{
   const h=mount('activity.html');
@@ -155,7 +155,7 @@ test('every HTML page loads only the shared stylesheet and no page style element
   assert.doesNotMatch(shell,/associate-pages\.css|createElement\('style'\)/);
 });
 
-test('icon rail opens hover menus, holds them while entered, pins across navigation and supports Escape',()=>{
+test('icon rail opens hover menus, keeps the panel on hover, closes after one second, and navigates on click',()=>{
   const h=mount('clients.html',new Map(),{interactive:true});
   const button=id=>h.railButtons.find(b=>b.dataset.railGroup===id);
   const panel=id=>h.railPanels.find(p=>p.dataset.railPanel===id);
@@ -163,25 +163,21 @@ test('icon rail opens hover menus, holds them while entered, pins across navigat
   assert(h.railPanels.every(p=>p.hidden));
   button('sales').emit('pointerenter',{pointerType:'mouse'});
   assert.equal(panel('sales').hidden,false);
-  h.desktop.emit('pointerleave');panel('sales').emit('pointerenter');h.flushTimers();
+  button('sales').emit('pointerleave');assert.equal(h.delays.at(-1),1000);
+  panel('sales').emit('pointerenter');h.flushTimers();
   assert.equal(panel('sales').hidden,false);
-  panel('sales').emit('pointerleave');h.flushTimers();
+  panel('sales').emit('pointerleave');assert.equal(h.delays.at(-1),1000);h.flushTimers();
   assert.equal(panel('sales').hidden,true);
   button('sales').emit('click',{detail:1});
-  assert.equal(h.state.pinned,'sales');
-  assert.equal(panel('sales').children['[data-rail-pin]'].getAttribute('aria-pressed'),'true');
-  button('team').emit('pointerenter',{pointerType:'mouse'});
-  assert.equal(panel('team').hidden,false);
-  h.desktop.emit('pointerleave');h.flushTimers();
-  assert.equal(panel('sales').hidden,false);
-  const restored=mount('deals.html',h.storage,{interactive:true});
-  assert.equal(restored.railPanels.find(p=>p.dataset.railPanel==='sales').hidden,false);
-  h.handlers['doc:keydown'][0]({key:'Escape',preventDefault(){}});
-  assert.equal(h.state.pinned,null);
+  assert.equal(h.loc.href,'category.html?group=sales');
   assert(h.railPanels.every(p=>p.hidden));
+  const restored=mount('category.html?group=sales',h.storage,{interactive:true});
+  assert.equal(restored.railButtons.find(b=>b.dataset.railGroup==='sales').getAttribute('aria-current'),'true');
+  assert(restored.railPanels.every(p=>p.hidden));
+  button('dashboard').emit('click',{detail:1});assert.equal(h.loc.href,'index.html');
   button('settings').emit('pointerenter',{pointerType:'touch'});
   assert.equal(panel('settings').hidden,true);
-  button('settings').emit('click',{detail:0});
+  button('settings').emit('keydown',{key:'ArrowRight',preventDefault(){}});
   assert.equal(h.doc.activeElement,panel('settings').children['a[href]']);
   h.handlers['doc:keydown'][0]({key:'Escape',preventDefault(){}});
   assert.equal(h.doc.activeElement,button('settings'));

@@ -7,6 +7,8 @@
   // The login agreement iframe is public and must never mount the admin shell.
   if (page === 'terms.html' && location.search?.includes('embedded=1')) return;
 
+  const categoryId=()=> (workspace?.current()||location.search||'').match(/[?&]group=(requests|team|sales|clients|communications|finance|development|settings)(?:[&#]|$)/)?.[1]||'';
+  const pageTitle=()=>page==='category.html'?(({requests:'Requests & Support',team:'Team',sales:'Sales & CRM',clients:'Clients',communications:'Communications',finance:'Finance',development:'Development',settings:'System & Settings'})[categoryId()]||'Admin'):(pageMeta[page]?.title||'Admin');
   const pageMeta = {
     'email-center.html': { title:'Email Center', active:'more' },
     'email-automations.html': { title:'Automations', active:'more' },
@@ -23,7 +25,7 @@
     'finance-subscriptions.html': { title:'Subscriptions', active:'more' },
     'finance-expenses.html': { title:'Expenses', active:'more' },
     'client-documents.html': { title:'Client Documents', active:'more' },
-    'index.html': { title:'Overview', active:'overview' },
+    'index.html': { title:'Dashboard', active:'overview' },
     'admin.html': { title:'Sales Associates', active:'salespeople' },
     'users.html': { title:'Users & Access', active:'users' },
     'status.html': { title:'Team Status', active:'salespeople' },
@@ -133,7 +135,7 @@
     document.body.classList.toggle('sh-unified-design',modern);
     if(!workspace)return;
     const breadcrumb=document.getElementById('workspaceBreadcrumb');
-    if(breadcrumb)breadcrumb.textContent='Workspace / '+(pageMeta[page]?.title||'Admin');
+    if(breadcrumb)breadcrumb.textContent='Workspace / '+pageTitle();
   }
   // Leave complex buttons (like previews, pagination and user data) untouched.
   function addActionIcons(){
@@ -185,9 +187,9 @@
       document.body.classList.add('admin-app-shell');
       syncWorkspaceChrome();
       document.documentElement.classList.add('admin-embedded');
-      document.title=meta.title+' • Steady Hands Admin';
+      document.title=pageTitle()+' • Steady Hands Admin';
       const title=document.querySelector('.topbar h1,.call-topbar h1');
-      if(title)title.textContent=meta.title;
+      if(title)title.textContent=pageTitle();
       document.querySelectorAll('.bottom-nav').forEach(nav=>{nav.hidden=true;});
       if(page==='call.html')document.querySelectorAll('.call-controls,.call-btn').forEach(el=>{el.hidden=true;});
       mountEmailShortcut(document.querySelector('.topbar .topbar-row'));
@@ -291,10 +293,12 @@
   ];
   const navStateKey = 'steadyhands-admin-navigation-v2';
   const validGroup = id => groups.some(group => group.id === id);
-  const currentHref = () => page === 'merchant-integrations.html' &&
+  const categoryHref=id=>id==='dashboard'?'index.html':'category.html?group='+id;
+  const currentHref = () => page==='category.html'?categoryHref(categoryId()):page === 'merchant-integrations.html' &&
     (workspace ? workspace.current().endsWith('#email-integrations') : location.hash === '#email-integrations')
     ? 'merchant-integrations.html#email-integrations' : page;
   function activeGroup() {
+    if(page==='category.html')return categoryId();
     if (['call.html','salesperson-progress.html','tasks.html'].includes(page)) return 'team';
     if (page === 'earnings.html') return 'finance';
     if (page === 'secrets.html') return 'settings';
@@ -306,7 +310,6 @@
       return {
         expanded:Array.isArray(saved.expanded)?saved.expanded.filter(validGroup):['dashboard',saved.open].filter(validGroup),
         open: validGroup(saved.open) ? saved.open : null,
-        pinned: validGroup(saved.pinned) ? saved.pinned : null,
         desktop: Number.isFinite(saved.desktop) ? Math.max(0,saved.desktop) : 0,
         mobile: Number.isFinite(saved.mobile) ? Math.max(0,saved.mobile) : 0,
         lastHref: typeof saved.lastHref === 'string' ? saved.lastHref : null
@@ -337,7 +340,7 @@
   function sideNav() {
     return groups.map(group => `<details class="admin-nav-group" data-nav-group="${group.id}"${expanded.has(group.id)?' open':''}>
       <summary><span>${group.label}</span><b class="sh-nav-alert sh-group-alert" data-alert-group="${group.id}" hidden></b><i class="admin-group-chevron" data-lucide="chevron-right" aria-hidden="true"></i></summary>
-      <div class="admin-nav-children">${group.items.map(sideLink).join('')}</div>
+      <div class="admin-nav-children">${(group.id==='dashboard'?group.items:[[categoryHref(group.id),'layout-dashboard','Overview'],...group.items]).map(sideLink).join('')}</div>
     </details>`).join('');
   }
   const railLabels={dashboard:'Dashboard',requests:'Support',team:'Team',sales:'Sales & CRM',clients:'Clients',communications:'Comms',finance:'Finance',development:'Dev',settings:'Settings'};
@@ -346,8 +349,8 @@
   }
   function railPanels(){
     return groups.map(group=>`<section class="admin-nav-group sh-rail-panel" data-nav-group="${group.id}" data-rail-panel="${group.id}" id="sh-rail-menu-${group.id}" aria-label="${group.label}" hidden>
-      <div class="sh-rail-panel-head"><strong>${group.label}</strong><b class="sh-nav-alert sh-group-alert" data-alert-group="${group.id}" hidden></b><button type="button" data-rail-pin aria-pressed="false" title="Pin menu" aria-label="Pin menu"><i data-lucide="pin" aria-hidden="true"></i></button><button type="button" data-rail-close title="Close menu" aria-label="Close menu"><i data-lucide="x" aria-hidden="true"></i></button></div>
-      <div class="admin-nav-children">${group.items.map(sideLink).join('')}</div>
+      <div class="sh-rail-panel-head"><strong>${group.label}</strong><b class="sh-nav-alert sh-group-alert" data-alert-group="${group.id}" hidden></b><button type="button" data-rail-close title="Close menu" aria-label="Close menu"><i data-lucide="x" aria-hidden="true"></i></button></div>
+      <div class="admin-nav-children">${(group.id==='dashboard'?group.items:[[categoryHref(group.id),'layout-dashboard','Overview'],...group.items]).map(sideLink).join('')}</div>
     </section>`).join('');
   }
   function bindRail(rail){
@@ -365,36 +368,28 @@
     function show(id){
       cancelClose();
       visible=validGroup(id)?id:null;
-      for(const panel of panels){
-        panel.hidden=panel.dataset.railPanel!==visible;
-        const pin=panel.querySelector('[data-rail-pin]'),pinned=panel.dataset.railPanel===navState.pinned;
-        pin.setAttribute('aria-pressed',String(pinned));pin.title=pinned?'Unpin menu':'Pin menu';pin.setAttribute('aria-label',pin.title);
-      }
+      for(const panel of panels)panel.hidden=panel.dataset.railPanel!==visible;
       for(const button of buttons){
         const id=button.dataset.railGroup;
         button.setAttribute('aria-expanded',String(id===visible));
-        button.classList.toggle('is-pinned',id===navState.pinned);
         button.classList.toggle('is-current',id===activeGroup());
         if(id===activeGroup())button.setAttribute('aria-current','true');else button.removeAttribute('aria-current');
       }
       position();
     }
-    function pin(id){navState.pinned=validGroup(id)?id:null;writeNavState();show(id);}
-    function close(focus=false){const button=buttonFor(visible);pin(null);if(focus)button?.focus({preventScroll:true});}
+    function close(focus=false){const button=buttonFor(visible);show(null);if(focus)button?.focus({preventScroll:true});}
     function scheduleClose(){
       cancelClose();
-      closeTimer=setTimeout(()=>{
-        if(panelFor(visible)?.contains(document.activeElement))return;
-        show(navState.pinned);
-      },180);
+      closeTimer=setTimeout(()=>show(null),1000);
     }
     for(const button of buttons){
       const id=button.dataset.railGroup;
       button.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch')show(id);});
-      button.addEventListener('click',e=>{
-        if(navState.pinned===id){navState.pinned=null;writeNavState();show(id);}
-        else pin(id);
-        if(e.detail===0)panelFor(id)?.querySelector('a[href]')?.focus({preventScroll:true});
+      button.addEventListener('pointerleave',scheduleClose);
+      button.addEventListener('click',()=>{
+        saveScroll(nav,'desktop');setGroup(id);close();
+        const dest=categoryHref(id);
+        if(workspace)workspace.navigate(dest);else location.href=dest;
       });
       button.addEventListener('keydown',e=>{
         if(e.key==='ArrowRight'){e.preventDefault();show(id);panelFor(id)?.querySelector('a[href]')?.focus();}
@@ -407,22 +402,19 @@
       panel.addEventListener('pointerleave',scheduleClose);
       panel.addEventListener('focusin',cancelClose);
       panel.addEventListener('focusout',e=>{if(!panel.contains(e.relatedTarget))scheduleClose();});
-      panel.querySelector('[data-rail-pin]').addEventListener('click',()=>{
-        navState.pinned=navState.pinned===visible?null:visible;writeNavState();show(visible);
-      });
       panel.querySelector('[data-rail-close]').addEventListener('click',()=>close(true));
       panel.addEventListener('click',e=>{
         if(e.target.closest('a[href]')&&!modifiedLink(e)){
           handleNavLink(e,nav,'desktop');
-          show(navState.pinned);
+          show(null);
         }
       });
     }
     document.addEventListener('pointerdown',e=>{if(visible&&!rail.contains(e.target))close();});
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&visible&&isVisible(rail)){e.preventDefault();close(rail.contains(document.activeElement));}});
     window.addEventListener('resize',position);
-    show(navState.pinned);
-    return {refresh:()=>show(navState.pinned),position};
+    show(null);
+    return {refresh:()=>show(null),position};
   }
   const profile = () => '<div class="admin-nav-profile"><span class="admin-nav-avatar" aria-hidden="true"><i data-lucide="user-round"></i></span><div><strong data-nav-name>Administrator</strong><small data-nav-role>Admin workspace</small></div></div>';
   const accountFooter = () => '<div class="admin-nav-footer">'+sideLink(['account.html','circle-user-round','My Account'])+'</div>';
@@ -501,13 +493,13 @@
   if(workspace)window.addEventListener('steadyhands:route-changed',()=>{
     page=routePage();
     syncWorkspaceChrome();
-    document.title=(pageMeta[page]?.title||'Admin')+' • Steady Hands Admin';
+    document.title=pageTitle()+' • Steady Hands Admin';
     updateActiveLinks();
   });
   window.addEventListener('pageshow',event=>{
     if(!event.persisted)return;
     const saved=readNavState();
-    navState.desktop=saved.desktop;navState.mobile=saved.mobile;navState.pinned=saved.pinned;
+    navState.desktop=saved.desktop;navState.mobile=saved.mobile;
     navState.lastHref=currentHref();
     if(saved.expanded){expanded.clear();saved.expanded.forEach(id=>expanded.add(id));}
     setGroup(activeGroup()||saved.open);
@@ -607,10 +599,10 @@
       el.setAttribute('content','Steady Hands Admin');
     });
 
-    document.title = meta.title + ' • Steady Hands Admin';
+    document.title = pageTitle() + ' • Steady Hands Admin';
 
     const h1 = document.querySelector('.topbar h1, .call-topbar h1');
-    if (h1 && !workspace) h1.textContent = meta.title;
+    if (h1 && !workspace) h1.textContent = pageTitle();
 
     document.querySelectorAll('.bottom-nav').forEach(el => {
       el.innerHTML = nav(meta.active);
@@ -640,7 +632,7 @@
       const script=document.createElement('script');script.id='bookingAlertScript';script.src='admin-booking-alerts.js?v=20261229-support-workspace-v8';document.body.appendChild(script);
     }};
     if(!document.getElementById('adminAlertScript')){
-      const script=document.createElement('script');script.id='adminAlertScript';script.src='admin-alerts.js?v=20261230-icon-rail-v1';script.onload=installBooking;script.onerror=installBooking;document.body.appendChild(script);
+      const script=document.createElement('script');script.id='adminAlertScript';script.src='admin-alerts.js?v=20261230-category-hubs-v1';script.onload=installBooking;script.onerror=installBooking;document.body.appendChild(script);
     }else installBooking();
 
     // The separate admin app never originates outbound calls.
