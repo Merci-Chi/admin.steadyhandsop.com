@@ -7351,3 +7351,29 @@ html[data-theme=dark] .page-admin-websites #webFormNotice.ops-error{color:#ff9b9
 .sh-link-dialog .sp-link-confirm{display:flex;gap:8px;align-items:center}
 .sh-link-dialog .sp-link-confirm input{width:16px;height:16px;flex-shrink:0}
 @media(max-width:650px){.sales-pipeline-workspace .sp-table{min-width:0}.sales-pipeline-workspace .sp-form-grid,.sales-pipeline-workspace #sp-follow-fields{grid-template-columns:1fr}.sales-pipeline-workspace .sp-table td:last-child{grid-column:2/-1}}
+
+/* Deals and payouts share the compact operations workspace. */
+.deals-workspace .dp-table{table-layout:auto;min-width:720px;width:100%}
+.deals-workspace .dp-table th:not(:first-child),.deals-workspace .dp-table td:not(:first-child){vertical-align:middle}
+.deals-workspace .dp-table th:first-child,.deals-workspace .dp-table td:first-child{width:42px}
+.deals-workspace .dp-table td:nth-child(2){min-width:170px;max-width:310px}
+.deals-workspace .dp-table td:nth-child(3){min-width:130px}
+.deals-workspace .dp-table td:last-child{width:92px;white-space:nowrap}
+.deals-workspace .dp-table small{display:block;margin-top:4px;color:var(--admin-muted,#78869b);overflow-wrap:anywhere}
+.deals-workspace .dp-table .dp-name{font:inherit;font-weight:700;text-align:left;color:inherit;background:none;border:0;padding:0;cursor:pointer;overflow-wrap:anywhere}
+.deals-workspace .dp-table .dp-name:hover{text-decoration:underline}
+.deals-workspace .dp-table td a{color:#185fa8}
+.deals-workspace .dp-name:focus-visible{outline:2px solid #1966bd}
+.deals-workspace .dp-fields,.deals-workspace .dp-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.deals-workspace .dp-summary{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.deals-workspace .dp-summary>div{display:grid;gap:5px;min-width:0;padding:10px;border:1px solid #dfe6ef;border-radius:8px}
+.deals-workspace .dp-summary small{color:var(--admin-muted,#78869b)}
+.deals-workspace .dp-summary strong{overflow-wrap:anywhere}
+.deals-workspace .dp-form input,.deals-workspace .dp-form select{width:100%;min-width:0}
+.deals-workspace .dp-bottom{border-top:1px solid #dfe6ef;padding-top:12px;margin-top:14px}
+.sh-link-dialog .dp-confirm{display:flex;align-items:center;gap:8px}
+.sh-link-dialog .dp-confirm input{width:auto}
+.deals-workspace .dp-table tr.is-selected{background:#e5f0ff}
+.deals-workspace .dp-table tr[data-dp-row]{cursor:pointer}
+.deals-workspace [hidden]{display:none!important}
+@media(max-width:700px){.deals-workspace .dp-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.deals-workspace .dp-fields{grid-template-columns:1fr}}

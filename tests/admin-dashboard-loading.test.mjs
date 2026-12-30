@@ -9,7 +9,7 @@ function setup(){
  const nodes=new Map(),requests=[],details=deferred(),count=deferred(),timers=new Set();
  const node=id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:'',disabled:false,closest(){return {querySelector(){return node('leadTotal')}}}});return nodes.get(id)};
  const client={from(table){const req={table};const q={
-  select(fields,options){Object.assign(req,{fields,options});return q},order(){return q},limit(){return q},gte(key,val){req.gte=[key,val];return q},gt(key,val){req.gt=[key,val];return q},
+  select(fields,options){Object.assign(req,{fields,options});return q},order(){return q},limit(){return q},is(key,val){req.is=[key,val];return q},gte(key,val){req.gte=[key,val];return q},gt(key,val){req.gt=[key,val];return q},
   in(key,ids){req.ids=ids;return q},abortSignal(signal){req.signal=signal;return q},
   then(resolve,reject){requests.push(req);let result;
    if(table==='crm')result=req.options?.count?count.promise:details.promise;

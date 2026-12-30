@@ -71,7 +71,7 @@ function view(ctx,tab){
 }
 async function overview(ctx,update,version){
   const u=ctx.u,id=u.user_id;
-  const info=section('Associate information',field('Email',u.email||'Not recorded','',!!u.email)+(u.phone?field('Contact phone',(window.SHPhone?.format||String)(u.phone)):'')+field('Role',role(u))+field('Work agreement',agreement(u)));
+  const info=section('Associate information',field('Email',u.email||'Not recorded','',!!u.email)+(u.phone?field('Contact phone',(window.SHPhone?.format||String)(u.phone)):'')+field('Role',role(u))+field('Work agreement',agreement(u)))+section('Sales & payouts','<div class="ap-actions"><a class="ap-button" href="deals.html?user='+encodeURIComponent(id)+'">'+i('handshake')+' Deals</a><a class="ap-button" href="payouts.html?user='+encodeURIComponent(id)+'">'+i('circle-dollar-sign')+' Payouts</a></div>');
   update(info+section('Activity',pending())+section('Work setup',pending()));
   const [calls,logins,assigned,access,onb,taskList]=await Promise.allSettled([
     rows(ctx,'callcenter_call_activity','duration_seconds,created_at'),

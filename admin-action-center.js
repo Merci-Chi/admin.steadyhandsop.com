@@ -41,7 +41,8 @@ function sourceRecord(page,table,r,now=new Date(),core=root.SHAdminAlertsCore){
   case 'crm':return record(page,table,r,{title:'CRM callback due',subtitle:text(r.company,r.name),date:r.callbackat||r.callbackdate,status:'Due',priority:'normal'});
   case 'admin_client_records':return record(page,table,r,{title:r.birthday_days===0?'Client birthday today':'Upcoming client birthday',subtitle:text(r.contact_name,r.company_name,r.email),date:r.birthday_due_on,status:r.birthday_days===0?'Today':r.birthday_days===1?'Tomorrow':'In '+r.birthday_days+' days',priority:'normal',route:route(page,{client:r.id})+'#overview'});
   case 'admin_client_websites':return record(page,table,r,{title:text(r.domain_name,r.company_name,'Website issue'),...siteIssue(r,core.dayInPacific(now),core.dayInPacific(new Date(+now+30*86400000)))});
-  case 'callcenter_commissions':return record(page,table,r,{title:'Commission pending',subtitle:text(r.client_name),amount:r.commission_amount_cents,currency:'USD'});
+  case 'callcenter_commissions':return record(page,table,r,{title:r.commission_amount_cents==null?'Commission amount needs review':'Commission pending',subtitle:text(r.client_name),amount:r.commission_amount_cents,currency:'USD',route:route(page,{record:r.id})});
+  case 'callcenter_referral_bonuses':return record(page,table,r,{title:'Referral bonus pending',subtitle:text(r.callcenter_commissions?.client_name),amount:r.amount_cents,currency:'USD',route:route(page,{referral:r.id})});
   case 'sh_consultation_bookings':return record(page,table,r,{title:'New consultation booking',subtitle:text(r.business_name,r.customer_name),appointment:r.start_at,status:'Submitted'});
   case 'square':return record(page,table,r,{title:'Subscription issue',subtitle:text(r.company,r.name),date:r.updated||r.created,priority:'high',reference:r.subscriptionid,route:route(page,{record:r.subscriptionid})});
   default:return null;

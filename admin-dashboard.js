@@ -10,7 +10,7 @@ async function load(){
    c.from('team_permissions').select('user_id,role,active'),
    c.from('callcenter_call_activity').select('id,user_id,crm_id,duration_seconds,outcome,created_at').order('created_at',{ascending:false}).limit(1000),
    Promise.resolve({data:[]}), // CRM totals are loaded only on request below.
-   c.from('callcenter_commissions').select('user_id,status,commission_amount_cents').limit(5000),
+   c.from('callcenter_commissions').select('user_id,status,commission_amount_cents').is('admin_deleted_at',null).limit(5000),
    c.from('callcenter_phone_numbers').select('id,twilio_status,active').limit(5000)
   ]);
   const err=r.find(x=>x.error)?.error;if(err)throw err;
