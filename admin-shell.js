@@ -10,6 +10,7 @@
   const categoryId=()=> (workspace?.current()||location.search||'').match(/[?&]group=(requests|team|sales|clients|communications|finance|development|settings)(?:[&#]|$)/)?.[1]||'';
   const pageTitle=()=>page==='category.html'?(({requests:'Requests & Support',team:'Team',sales:'Sales & CRM',clients:'Clients',communications:'Communications',finance:'Finance',development:'Development',settings:'System & Settings'})[categoryId()]||'Admin'):(pageMeta[page]?.title||'Admin');
   const pageMeta = {
+    'marketing.html': { title:'Marketing', active:'more' },
     'email-center.html': { title:'Email Center', active:'more' },
     'email-automations.html': { title:'Automations', active:'more' },
     'newsletters.html': { title:'Newsletters', active:'more' },
@@ -274,6 +275,7 @@
       ['terms-policies.html','shield-check','Terms & Policies'],
       ['email-settings.html','mail-cog','Mailboxes & Settings']
     ]},
+    {id:'marketing',label:'Marketing',icon:'megaphone',items:[['marketing.html','calendar-days','Social media']]},
     {id:'finance',label:'Finance',icon:'wallet',items:[
       ['finance-overview.html','chart-pie','Financial Overview'],
       ['finance-payments.html','receipt','Payments'],
@@ -296,7 +298,7 @@
   ];
   const navStateKey = 'steadyhands-admin-navigation-v2';
   const validGroup = id => groups.some(group => group.id === id);
-  const categoryHref=id=>id==='dashboard'?'index.html':'category.html?group='+id;
+  const categoryHref=id=>id==='dashboard'?'index.html':id==='marketing'?'marketing.html':'category.html?group='+id;
   const currentHref = () => page==='finance-payments.html'&&/[?&]section=clients(?:[&#]|$)/.test(workspace?.current()||location.search)?'finance-payments.html?section=clients':page==='category.html'?categoryHref(categoryId()):page === 'merchant-integrations.html' &&
     (workspace ? workspace.current().endsWith('#email-integrations') : location.hash === '#email-integrations')
     ? 'merchant-integrations.html#email-integrations' : page;
@@ -343,17 +345,17 @@
   function sideNav() {
     return groups.map(group => `<details class="admin-nav-group" data-nav-group="${group.id}"${expanded.has(group.id)?' open':''}>
       <summary><span>${group.label}</span><b class="sh-nav-alert sh-group-alert" data-alert-group="${group.id}" hidden></b><i class="admin-group-chevron" data-lucide="chevron-right" aria-hidden="true"></i></summary>
-      <div class="admin-nav-children">${(group.id==='dashboard'?group.items:[[categoryHref(group.id),'layout-dashboard','Overview'],...group.items]).map(sideLink).join('')}</div>
+      <div class="admin-nav-children">${(['dashboard','marketing'].includes(group.id)?group.items:[[categoryHref(group.id),'layout-dashboard','Overview'],...group.items]).map(sideLink).join('')}</div>
     </details>`).join('');
   }
-  const railLabels={dashboard:'Dashboard',requests:'Support',team:'Team',sales:'Sales & CRM',clients:'Clients',communications:'Comms',finance:'Finance',development:'Dev',settings:'Settings'};
+  const railLabels={dashboard:'Dashboard',requests:'Support',team:'Team',sales:'Sales & CRM',clients:'Clients',communications:'Comms',marketing:'Marketing',finance:'Finance',development:'Dev',settings:'Settings'};
   function railNav(){
     return groups.map(group => `<button type="button" class="sh-rail-category${activeGroup()===group.id?' is-current':''}" data-rail-group="${group.id}" aria-label="${group.label}" title="${group.label}" aria-controls="sh-rail-menu-${group.id}" aria-expanded="false"${activeGroup()===group.id?' aria-current="true"':''}><i data-lucide="${group.icon}" aria-hidden="true"></i><span>${railLabels[group.id]}</span><b class="sh-nav-alert" data-rail-alert-group="${group.id}" hidden></b></button>`).join('');
   }
   function railPanels(){
     return groups.map(group=>`<section class="admin-nav-group sh-rail-panel" data-nav-group="${group.id}" data-rail-panel="${group.id}" id="sh-rail-menu-${group.id}" aria-label="${group.label}" hidden>
       <div class="sh-rail-panel-head"><strong>${group.label}</strong><b class="sh-nav-alert sh-group-alert" data-alert-group="${group.id}" hidden></b><button type="button" data-rail-close title="Close menu" aria-label="Close menu"><i data-lucide="x" aria-hidden="true"></i></button></div>
-      <div class="admin-nav-children">${(group.id==='dashboard'?group.items:[[categoryHref(group.id),'layout-dashboard','Overview'],...group.items]).map(sideLink).join('')}</div>
+      <div class="admin-nav-children">${(['dashboard','marketing'].includes(group.id)?group.items:[[categoryHref(group.id),'layout-dashboard','Overview'],...group.items]).map(sideLink).join('')}</div>
     </section>`).join('');
   }
   function bindRail(rail){
@@ -480,7 +482,7 @@
     if(!host)return;
     const session=window.steadyHandsAdminSession;
     const group=groups.find(g=>g.id===activeGroup());
-    if(!group || group.id==='dashboard' || page==='activity.html' || session?.permission?.active!==true || String(session.permission.role).toUpperCase()!=='ADMIN'){
+    if(!group || ['dashboard','marketing'].includes(group.id) || page==='activity.html' || session?.permission?.active!==true || String(session.permission.role).toUpperCase()!=='ADMIN'){
       host.hidden=true;host.replaceChildren();return;
     }
     const selected=currentHref(),owner=session.user?.email?.toLowerCase()==='kiara@steadyhandsop.com';
