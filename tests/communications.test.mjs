@@ -55,7 +55,7 @@ test('All communication pages share site styles, authentication, navigation and 
 
 
 // Miniature form harness, no external services or browser dependencies.
-function workspace({page='email-center',search='',initial=[],sessionId='admin',savedTemplates=[],savedRules=[]}={}){
+function workspace({page='email-center',search='',initial=[],sessionId='admin',savedTemplates=[],savedRules=[],savedJobs=[]}={}){
  const nodes={},calls=[],removed=[];
  const attr=(s,k)=>s.match(new RegExp(k+'="([^"]*)"'))?.[1];
  class Element{
@@ -90,7 +90,8 @@ function workspace({page='email-center',search='',initial=[],sessionId='admin',s
   invoke:async(service,{body,headers})=>{
    calls.push({service,body,headers});
    const results={
-    state:{isAdmin:true,templates:savedTemplates,rules:savedRules,jobs:[],total:0,mailboxes:[{email:'owner@example.com',active:true}]},
+    state:{isAdmin:true,templates:savedTemplates,rules:savedRules,jobs:savedJobs.map(({attachments,...job})=>job),total:savedJobs.length,mailboxes:[{email:'owner@example.com',active:true}]},
+    forward_source:{job:savedJobs.find(j=>j.id===body.id)},
     recipients:{items:people,more:false,total:2},
     'resolve-recipients':{items:people,missing:[]},
     subscribers:{items:[{name:'Alex',email:'member@example.org',status:'subscribed'}],total:1},
@@ -239,4 +240,34 @@ test('Check-ins template is discoverable by category and includes its QR preview
  const app=workspace();await app.refresh();
  await app.handle('folder','Check-ins & reviews');assert.match(app.nodes.scLibrary.innerHTML,/Send Google review request/);
  await app.handle('pick','google-review:en');assert.match(app.nodes.scPreview.innerHTML,/google-review-qr.png/);
+});
+test('Draft and sent rows and details can forward a new independent message with original attachments',async()=>{
+ const base={mailbox_email:'owner@example.com',recipient:'original@example.org',cc:'visible@example.org',bcc:'hidden@example.org',body:'Original message',footer:'Original signature',button_label:'Visit',button_url:'https://example.com',language:'en',branded:true,created_at:'2026-12-31T19:00:00Z',updated_at:'2026-12-31T19:02:00Z',attachments:[{filename:'amendment.pdf',mimeType:'application/pdf',base64:'QUJD'}]};
+ const jobs=[{...base,id:'one',status:'sent',subject:'Original subject'},{...base,id:'two',status:'draft',subject:'Fwd: Existing subject'},{...base,id:'three',status:'queued',subject:'Queued'}];
+ const app=workspace({search:'?tab=sent',savedJobs:jobs});await app.refresh();
+ assert.match(app.nodes.scView.innerHTML,/data-sc="forward" data-value="one"/);assert.match(app.nodes.scView.innerHTML,/data-sc="forward" data-value="two"/);
+ assert.doesNotMatch(app.nodes.scView.innerHTML,/data-sc="forward" data-value="three"/);
+ await app.handle('inspect','one');assert.match(app.nodes.scDialog.innerHTML,/data-sc="forward" data-value="one"/);
+ await app.handle('forward','one');assert.match(app.nodes.scDialog.innerHTML,/Choose recipients/);
+ assert.match(app.nodes.scPicked.textContent,/^0 private/);
+ assert.ok(!app.calls.some(x=>x.body.action==='queue_batch'));
+ await assert.rejects(app.submit(),/Select at least one valid email/);
+ app.nodes.scAddresses.value='new@example.org';await app.local('manual');await app.submit();
+ const form=app.nodes.scForm;
+ assert.equal(form.elements.subject.value,'Fwd: Original subject');
+ assert.match(form.elements.body.value,/Forwarded message[\s\S]+original@example.org[\s\S]+Original message[\s\S]+https:\/\/example.com[\s\S]+Original signature/);
+ assert.doesNotMatch(form.elements.body.value,/hidden@example.org/);
+ assert.match(app.nodes.scAttached.innerHTML,/amendment.pdf/);
+ form.elements.body.value='Please see below.'+form.elements.body.value;
+ await app.submit();assert.ok(!app.calls.some(x=>x.body.action==='queue_batch'));await app.submit();
+ const copy=app.calls.find(x=>x.body.action==='queue_batch').body;
+ assert.equal(copy.status,'review');assert.equal(copy.recipients.length,1);assert.equal(copy.recipients[0].email,'new@example.org');
+ assert.equal(copy.attachments[0].filename,'amendment.pdf');assert.equal(copy.attachments[0].base64,'QUJD');assert.equal(copy.template_id,undefined);
+ assert.ok(!app.calls.some(x=>x.body.action==='manage_job'));assert.equal(jobs[0].body,'Original message');
+ await app.handle('forward','two');app.nodes.scAddresses.value='another@example.org';await app.local('manual');await app.submit();
+ assert.equal(app.nodes.scForm.elements.subject.value,'Fwd: Existing subject');assert.match(app.nodes.scForm.elements.body.value,/Forwarded draft/);
+ await app.local('removeFile','0');assert.doesNotMatch(app.nodes.scAttached.innerHTML,/amendment.pdf/);assert.equal(jobs[1].attachments.length,1);
+ await app.submit();app.nodes.scForm.elements.delivery.value='draft';app.nodes.scForm.elements.delivery.onchange();await app.submit();
+ const copies=app.calls.filter(x=>x.body.action==='queue_batch').map(x=>x.body);
+ assert.equal(copies[1].status,'draft');assert.equal(copies[1].attachments.length,0);assert.notEqual(copies[0].batch_id,copies[1].batch_id);
 });

@@ -563,21 +563,45 @@ async function applyQuery(){
  offset=0;subSelection.clear();await refresh();
 }
 const jobStatus=j=>j.status==='queued'&&new Date(j.due_at)>new Date()?'scheduled':j.status;
+const canForward=j=>!!j&&['draft','sent'].includes(j.status);
 function jobs(){
  view.innerHTML=`<section class="sc-panel">${filterTools()}${state.jobs.map(j=>{
   const status=jobStatus(j);
-  return row(j.auto_reply?'reply':j.newsletter?'megaphone':'mail',j.subject,j.recipient+' · '+stamp(j.due_at),badge(status,['uncertain','failed'].includes(status)?'sc-bad':status==='sent'?'sc-good':'')+B('inspect','eye','Open','sc-small',j.id),j.error?`<small class="sc-danger">${esc(j.error)}</small>`:'');
+   return row(j.auto_reply?'reply':j.newsletter?'megaphone':'mail',j.subject,j.recipient+' · '+stamp(j.due_at),badge(status,['uncertain','failed'].includes(status)?'sc-bad':status==='sent'?'sc-good':'')+(canForward(j)?B('forward','forward','Forward','sc-small',j.id):'')+B('inspect','eye','Open','sc-small',j.id),j.error?`<small class="sc-danger">${esc(j.error)}</small>`:'');
  }).join('')||empty('No messages match these filters.') }${pager(state.total,offset,state.total>offset+100)}</section>`;
  bindQuery();
 }
 function inspect(j){
  const editable=['review','queued','draft'].includes(j.status);
  const tools=(editable?B('editJob','pencil','Edit','',j.id)+B('send_now','send','Send now','',j.id)+(['review','draft'].includes(j.status)?B('approve','check','Approve','sc-primary',j.id):''):'')+
- (editable||j.status==='failed'?B('cancel','ban','Cancel message','sc-danger',j.id):'');
+  (editable||j.status==='failed'?B('cancel','ban','Cancel message','sc-danger',j.id):'')+(canForward(j)?B('forward','forward','Forward','',j.id):'');
  modal('Message details',`<div>${badge(jobStatus(j))}${help(j.mailbox_email+' → '+j.recipient)}${help('Created '+stamp(j.created_at)+' · Due '+stamp(j.due_at))}${j.error?`<p class="sc-danger">${esc(j.error)}</p>`:''}
  ${j.status==='uncertain'?help('Delivery could not be confirmed. Check Sent mail and the provider before sending another copy.'):''}</div>
   ${j.branded?preview(j,{},j.newsletter):`<h3>${esc(j.subject)}</h3><div>${esc(j.body).replace(/\n/g,'<br>')}</div>`}<div id="shJobClientLink"></div>`,B('close','x','Close')+`<div class="sc-line">${tools}</div>`);
  window.SHClientLinks?.mount(document.getElementById('shJobClientLink'),{type:'sh_email_jobs',id:j.id});
+}
+function forwardedContent(j){
+ const subject=String(j.subject||'(No subject)');
+ let body=String(j.body||'');
+ if(!body.trim()&&j.html){
+  // Parse into an inert template; never insert an original message's HTML into the page.
+  const inert=document.createElement('template');inert.innerHTML=j.html;
+  inert.content.querySelectorAll('script,style,iframe,object,embed,template').forEach(el=>el.remove());
+  inert.content.querySelectorAll('br,p,div,li,tr').forEach(el=>el.after('\n'));
+  body=inert.content.textContent.trim();
+ }
+ const header=[j.status==='draft'?'---------- Forwarded draft ----------':'---------- Forwarded message ----------',
+  'From: '+j.mailbox_email,'Date: '+stamp(j.status==='sent'?j.updated_at||j.created_at:j.created_at),
+  'Subject: '+subject,'To: '+j.recipient];
+ if(j.cc)header.push('Cc: '+j.cc); // Bcc is intentionally never copied.
+ const original=[body,j.button_label&&j.button_url?`${j.button_label}: ${j.button_url}`:'',j.footer||''].filter(v=>v.trim()).join('\n\n');
+ return {subject:(/^(?:fw|fwd):\s*/i.test(subject)?subject:'Fwd: '+subject).slice(0,500),body:'\n\n'+header.join('\n')+'\n\n'+original,language:j.language||'en'};
+}
+async function forwardJob(j){
+ if(!canForward(j))throw Error('Only drafts and sent messages can be forwarded.');
+ const {job}=await call('forward_source',{id:j.id});
+ if(!canForward(job)||job.id!==j.id||!Array.isArray(job.attachments))throw Error('The original message is no longer available. Refresh and try again.');
+ return compose(forwardedContent(job),[],job);
 }
 function editJob(j){
  const f=modal('Edit message',input('To','recipient',j.recipient,'email',j.auto_reply||j.newsletter?'readonly':'required')+
@@ -728,15 +752,16 @@ const sourceLabels={auth_user:'User',crm:'Lead',client:'Client',square_customer:
 const subscriber=s=>({...s,source:'subscriber',id:s.email});
 const recipientKey=p=>personKey(p)+'|'+normal(p.email);
 const variableFields=['subject','body','button_label','button_url','footer'];
-function compose(initial=null,records=[]){
+function compose(initial=null,records=[],forward=null){
  senderReady();
  if(initial)initial=editableTemplate(initial);
  if(auth(initial))throw Error('Authentication messages are managed by the sign-in service.');
- const newsletterOnly=isNews||marketing(initial);
+ const newsletterOnly=isNews||marketing(initial)||!!forward?.newsletter;
  const selection=window.SHSelection.create(),known=new Map();
  let newsletter=newsletterOnly,source=newsletter?'subscribers':'all',q='',skip=0,rows=[],fetchId=0;
- let draft={mailbox_email:mailboxes()[0][0],language:initial?.language||'en',template:initial?key(initial):'',...Object.fromEntries(variableFields.map(k=>[k,initial?.[k]??(k==='footer'?defaultFooter(initial?.language):k==='body'?'{{greeting}} {{first_name}},\n\n':'')]))};
- let recips=[],attachments=[],delivery='review',when='',personal={},general={},defaults={...initial?.field_defaults},batchId=crypto.randomUUID(),previewIndex=0,fieldScope='auto';
+ const activeMailboxes=mailboxes();
+ let draft={mailbox_email:activeMailboxes.some(([email])=>email===forward?.mailbox_email)?forward.mailbox_email:activeMailboxes[0][0],language:initial?.language||'en',template:forward?'':initial?key(initial):'',...Object.fromEntries(variableFields.map(k=>[k,initial?.[k]??(k==='footer'?defaultFooter(initial?.language):k==='body'?'{{greeting}} {{first_name}},\n\n':'')]))};
+ let recips=[],attachments=(forward?.attachments||[]).map(a=>({...a})),delivery='review',when='',personal={},general={},defaults={...initial?.field_defaults},batchId=crypto.randomUUID(),previewIndex=0,fieldScope='auto';
  // Finance context stays recipient-specific, never a shared variable or an automatic send.
  let issued=null,paymentRequest=null;
  const financeTemplates=new Set(['paid','invoice','payment-reminder','payment-link-only']);
@@ -796,7 +821,7 @@ function compose(initial=null,records=[]){
   if(next===newsletter)return true;
   if(selection.selected.size&&!confirm('Newsletter sends use subscribed contacts only. Clear the current selection to switch groups?'))return false;
   selection.clear();newsletter=next;missed=0;
-  if(marketing(template(draft.template))!==newsletter)draft={...draft,template:'',subject:'',body:'',button_url:'',button_label:''};
+   if(!forward&&marketing(template(draft.template))!==newsletter)draft={...draft,template:'',subject:'',body:'',button_url:'',button_label:''};
   return true;
  }
  async function advance(){
@@ -822,8 +847,8 @@ function compose(initial=null,records=[]){
    write();
  }
  async function people(){
-  const form=modal('Choose recipients',
-  `<div class="sc-tools"><select id="scSource" aria-label="Recipient group">${opt(newsletterOnly?[['subscribers','Newsletter subscribers']]:sources,source)}</select>
+   const form=modal(forward?'Forward message · Choose recipients':'Choose recipients',
+   `${forward?help('Forwarding: '+forward.subject):''}<div class="sc-tools"><select id="scSource" aria-label="Recipient group">${opt(newsletterOnly?[['subscribers','Newsletter subscribers']]:sources,source)}</select>
   ${search('scFind','Search name, email or business',q)}${B('find','search','Search')}</div>
   <div id="scManual" class="sc-tools" ${newsletter?'hidden':''}><input type="text" id="scAddresses" aria-label="Additional email addresses" placeholder="Add addresses separated by commas">${B('manual','plus','Add')}</div>
   <div class="sc-pair">${check('Select page · primary addresses','all',false,'id="scPickAll"')}${B('clear','list-x','Clear selection','sc-small')}</div>
@@ -882,7 +907,7 @@ function compose(initial=null,records=[]){
   const paymentPanel=canGenerate?`<div class="sc-field-panel"><div class="sc-pair"><strong>${I('link')} Payment link</strong><span id="scPaymentStatus" role="status">${issued?badge('Link created · awaiting payment','sc-good'):''}</span></div><div class="sc-grid">${input('Amount (USD)','payment_amount',paymentRequest?String(paymentRequest.amount_cents/100):'','number','min="0.01" max="10000" step="0.01"'+(paymentRequest?' readonly':''))}${input('Payment for','payment_purpose',paymentRequest?.purpose||'','text','maxlength="120"'+(paymentRequest?' readonly':''))}</div><div class="sc-pair">${B('generatePaymentLink','link',issued?'Insert payment link again':'Generate payment link','sc-primary')}${issued?B('copyPaymentLink','copy','Copy link','sc-small'):''}</div><small>Square checkout · no charge until the client pays.</small></div>`:'';
   const choices=languageMenus(templates.filter(t=>!t.archived&&!auth(t)&&marketing(t)===newsletter));
   let activeGroup=choices.find(f=>f.id===familyKey(template(draft.template)||{}));
-  const form=modal(newsletter?'Create newsletter':'Create message',summary()+
+   const form=modal(forward?'Forward message':newsletter?'Create newsletter':'Create message',summary()+
   `<div class="sc-grid"><div class="sc-stack">${mailboxOptions('From',draft.mailbox_email)}
   <div class="sc-grid">${select('Template','template_family',familyOptions(choices,'Write your own'),activeGroup?.id||'')}${select('Message language','message_language',languageOptions(activeGroup),draft.language)}</div><div id="scTranslationNotice" class="sc-help" role="status" hidden></div>
   ${paymentPanel}
@@ -897,7 +922,7 @@ function compose(initial=null,records=[]){
    if(!draft.subject.trim()||!draft.body.trim())throw Error('Enter a subject and a message.');
    if(paymentRequest&&!issued)throw Error('Retry payment-link generation before continuing.');
    review();
-  },true,async a=>{
+   },true,async (a,id)=>{
    if(a==='people'){if(paymentRequest)throw Error('This payment request is bound to the selected client. Close this draft to start a different recipient.');capture();await people()}
    if(a==='copyPaymentLink'&&issued)await navigator.clipboard.writeText(issued.url);
    if(a==='generatePaymentLink'){
@@ -931,6 +956,7 @@ function compose(initial=null,records=[]){
     if(!form.querySelector('[data-sc="copyPaymentLink"]'))form.querySelector('[data-sc="generatePaymentLink"]').insertAdjacentHTML('afterend',B('copyPaymentLink','copy','Copy link','sc-small'));icons();
    }
    if(a==='clearFiles'){attachments=[];$('scFiles').value='';attached()}
+   if(a==='removeFile'){attachments=attachments.filter((_,i)=>i!==Number(id));$('scFiles').value='';attached()}
   });
   dirty=true;
   function capture(){
@@ -989,20 +1015,22 @@ function compose(initial=null,records=[]){
    update();
   };
   function attached(){
-   $('scAttached').innerHTML=attachments.length?help(attachments.map(a=>a.filename).join(' · '))+B('clearFiles','x','Remove files','sc-small'):help('Up to 20 files, 10 MB total.');
+   $('scAttached').innerHTML=attachments.length?attachments.map((a,i)=>row('paperclip',a.filename,'',B('removeFile','x','Remove','sc-small',i,'aria-label="'+esc('Remove '+a.filename)+'"'))).join('')+B('clearFiles','x','Remove all files','sc-small'):help('Up to 20 files, 10 MB total.');
    icons();
   }
   $('scFiles').onchange=e=>run(async()=>{
-   const files=[...e.target.files];attachments=[];attached();
-   if(files.length>20||files.reduce((total,f)=>total+f.size,0)>10*1024*1024||files.some(f=>!f.size)){
+   const files=[...e.target.files];if(!files.length)return;
+   const existing=forward?attachments:[];
+   const bytes=existing.reduce((total,a)=>total+a.base64.length*3/4-(a.base64.endsWith('==')?2:a.base64.endsWith('=')?1:0),0);
+   if(existing.length+files.length>20||bytes+files.reduce((total,f)=>total+f.size,0)>10*1024*1024||files.some(f=>!f.size)){
     e.target.value='';throw Error('Choose up to 20 non-empty files totaling 10 MB or less.');
    }
-   attachments=await Promise.all(files.map(file=>new Promise((resolve,reject)=>{
+   const added=await Promise.all(files.map(file=>new Promise((resolve,reject)=>{
     const reader=new FileReader();
     reader.onload=()=>resolve({filename:file.name,mimeType:file.type||'application/octet-stream',base64:reader.result.split(',')[1]});
     reader.onerror=()=>reject(Error('Could not read '+file.name));reader.readAsDataURL(file);
    })));
-   attached();
+   attachments=[...existing,...added];e.target.value='';attached();
   });
   function update(event){
    capture();
@@ -1180,6 +1208,7 @@ async function handle(a,id){
    if(!confirm('Retire this rule and cancel pending messages generated by it?'))return;
    await call('delete_rule',{id});return refresh('Rule retired.');
   case 'inspect':return inspect(j);
+   case 'forward':return forwardJob(j);
   case 'editJob':return editJob(j);
   case 'cancel':case 'approve':case 'send_now':return manageJob(j,a);
   case 'import':return importSubscribers();
