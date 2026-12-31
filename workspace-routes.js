@@ -4,7 +4,7 @@
   const pages = new Set([
     'email-center.html','email-automations.html','newsletters.html','welcome-letters.html','email-settings.html',
     'index.html','category.html','admin.html','users.html','status.html','onboarding.html','agreement-actions.html',
-    'client-websites.html','client-integrations.html','client-directory.html','clients.html','secrets.html','merchant-integrations.html','integrations.html',
+    'client-websites.html','client-reviews.html','client-integrations.html','client-directory.html','clients.html','secrets.html','merchant-integrations.html','integrations.html',
     'preview-access.html','leads.html','requests.html','developer-requests.html','support-tickets.html',
     'bookings.html','develop.html','activity.html','work-hours.html','call-management.html','skills.html',
     'earnings.html','company-analytics.html','deals.html','pipeline.html','payouts.html','phones.html',

@@ -35,6 +35,7 @@
     'clients.html': { title:'Clients', active:'clients' },
     'client-directory.html': { title:'Customer Directory', active:'clients' },
     'client-websites.html': { title:'Websites & Domains', active:'clients' },
+    'client-reviews.html': { title:'Reviews', active:'clients' },
     'client-integrations.html': { title:'Client Integrations', active:'clients' },
     'secrets.html': { title:'Secrets', active:'more' },
     'merchant-integrations.html': { title:'Merchant Integrations', active:'clients' },
@@ -260,6 +261,7 @@
       ['users.html','user-round-cog','Users & Access'],
       ['client-directory.html','link-2','Unlinked Customers'],
       ['client-websites.html','globe','Websites & Domains'],
+      ['client-reviews.html','star','Reviews'],
       ['client-integrations.html','plug','Integrations'],
       ['bookings.html','calendar-days','Bookings'],
       ['client-documents.html','folder-open','Client Documents']
