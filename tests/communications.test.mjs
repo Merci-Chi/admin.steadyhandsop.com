@@ -2,6 +2,7 @@ import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {resolveObjectURL} from 'node:buffer';
 const source=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
 const sandbox={window:{},URL,TextEncoder};
 vm.runInNewContext(source('communications-presets.js'),sandbox);
@@ -101,7 +102,7 @@ function workspace({page='email-center',search='',initial=[],sessionId='admin',s
    return {data:results[body.action]};
   }
  }};
- const w={window:{steadyHandsCRMClient:client,steadyHandsAdminSession:{user:{id:'admin',email:'admin@example.org'}}},sessionStorage:{getItem:()=>JSON.stringify(initial),removeItem:k=>removed.push(k)},location:{search},URL,URLSearchParams,TextEncoder,crypto:globalThis.crypto,confirm:()=>true,alert(){},FormData:class{constructor(f){return Object.entries(f.elements).map(([k,e])=>[k,e.value])}}};
+ const w={window:{steadyHandsCRMClient:client,steadyHandsAdminSession:{user:{id:'admin',email:'admin@example.org'}}},sessionStorage:{getItem:()=>JSON.stringify(initial),removeItem:k=>removed.push(k)},location:{search},URL,URLSearchParams,TextEncoder,Blob,atob,crypto:globalThis.crypto,confirm:()=>true,alert(){},FormData:class{constructor(f){return Object.entries(f.elements).map(([k,e])=>[k,e.value])}}};
  w.document=w.window.document={documentElement:{dataset:{adminPage:page}},getElementById:id=>nodes[id]};
  for(const file of ['communications-presets.js','ops-period.js','bulk-selection.js','communications.js'])vm.runInNewContext(source(file).replace("if(window.steadyHandsAdminSession)init();else window.addEventListener('steadyhands:admin-ready',init,{once:true});","window.test={refresh,handle,submit:()=>submit(Object.fromEntries(new FormData($('scForm')))),local:(a,id)=>localClick(a,id)};"),w);
  return {nodes,calls,removed,...w.window.test};
@@ -270,4 +271,25 @@ test('Draft and sent rows and details can forward a new independent message with
  await app.submit();app.nodes.scForm.elements.delivery.value='draft';app.nodes.scForm.elements.delivery.onchange();await app.submit();
  const copies=app.calls.filter(x=>x.body.action==='queue_batch').map(x=>x.body);
  assert.equal(copies[1].status,'draft');assert.equal(copies[1].attachments.length,0);assert.notEqual(copies[0].batch_id,copies[1].batch_id);
+});
+test('Sent details provide local View and Download links with exact attachment bytes, while active content is download-only',async()=>{
+ const attachment=(filename,mimeType,data)=>({filename,mimeType,base64:Buffer.from(data).toString('base64')});
+ const pdf='%PDF-1.7\nExample',photo=Buffer.from([0xff,0xd8,0xff,0xd9]),text='A plain text attachment';
+ const job={id:'sent-attachments',status:'sent',subject:'Documents',mailbox_email:'owner@example.com',recipient:'original@example.org',body:'Files attached.',created_at:'2026-12-31T19:00:00Z',updated_at:'2026-12-31T19:02:00Z',attachments:[attachment('amendment.pdf','application/pdf',pdf),attachment('photo.jpg','image/jpeg',photo),attachment('notes.txt','text/plain',text),attachment('unsafe.svg','image/svg+xml','<svg onload="alert(1)"/>'),attachment('office.docx','application/octet-stream','Office document')]};
+ const app=workspace({search:'?tab=sent',savedJobs:[job,{...job,id:'sent-empty',attachments:[]}]});await app.refresh();
+ assert.ok(!app.calls.some(c=>c.body.action==='forward_source'));
+ await app.handle('inspect',job.id);
+ const markup=app.nodes.scJobAttachments.innerHTML;
+ for(const name of ['amendment.pdf','photo.jpg','notes.txt','unsafe.svg','office.docx'])assert.ok(markup.includes('download="'+name+'"'));
+ for(const name of ['amendment.pdf','photo.jpg','notes.txt'])assert.ok(markup.includes('View '+name+' (opens in a new tab)'));
+ assert.doesNotMatch(markup,/View unsafe\.svg|View office\.docx|<svg onload/);
+ const downloadUrls=Object.fromEntries([...markup.matchAll(/href="(blob:[^"]+)" download="([^"]+)"/g)].map(m=>[m[2],m[1]]));
+ assert.equal(resolveObjectURL(downloadUrls['amendment.pdf']).type,'application/pdf');assert.equal(await resolveObjectURL(downloadUrls['amendment.pdf']).text(),pdf);
+ assert.deepEqual(Buffer.from(await resolveObjectURL(downloadUrls['photo.jpg']).arrayBuffer()),photo);
+ assert.equal(resolveObjectURL(downloadUrls['notes.txt']).type,'text/plain');assert.equal(await resolveObjectURL(downloadUrls['notes.txt']).text(),text);
+ assert.equal(resolveObjectURL(downloadUrls['unsafe.svg']).type,'application/octet-stream');
+ assert.match(markup,/rel="noopener noreferrer"/);assert.equal(app.calls.filter(c=>c.body.action==='forward_source').length,1);
+ app.nodes.scDialog.close();assert.equal(resolveObjectURL(downloadUrls['amendment.pdf']),undefined);
+ await app.handle('inspect','sent-empty');assert.match(app.nodes.scJobAttachments.innerHTML,/No attachments/);
+ assert.ok(!app.calls.some(c=>['queue_batch','manage_job'].includes(c.body.action)));
 });

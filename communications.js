@@ -240,7 +240,13 @@ async function call(action,body={},service='sh-email-control'){
  return data;
 }
 const directory=(action,body)=>call(action,body,'admin-client-directory');
+let jobAttachmentURLs=[];
+function releaseJobAttachmentURLs(){
+ for(const url of jobAttachmentURLs)URL.revokeObjectURL(url);
+ jobAttachmentURLs=[];
+}
 function modal(title,html,footer,save,wide=false,onClick=null){
+ releaseJobAttachmentURLs();
  dirty=false;submit=save;localClick=onClick;
  dialog.classList.toggle('sc-wide',wide);
  dialog.innerHTML=`<div class="sc-head"><h2 id="scHeading">${esc(title)}</h2>${B('close','x','','sc-icon','','aria-label="Close"')}</div>
@@ -259,7 +265,7 @@ function close(){
  dialog.close();
 }
 dialog.addEventListener('cancel',e=>{e.preventDefault();close()});
-dialog.addEventListener('close',()=>{if(!dialog.open){dialog.innerHTML='';localClick=submit=null;dirty=false}});
+dialog.addEventListener('close',()=>{if(!dialog.open){releaseJobAttachmentURLs();dialog.innerHTML='';localClick=submit=null;dirty=false}});
 async function run(fn){
  if(busy)return;
  busy=true;const form=$('scForm');
@@ -571,14 +577,58 @@ function jobs(){
  }).join('')||empty('No messages match these filters.') }${pager(state.total,offset,state.total>offset+100)}</section>`;
  bindQuery();
 }
-function inspect(j){
+function previewAttachmentType(a,bytes){
+ // Only explicitly safe, browser-native file formats are previewed. Never render HTML or SVG.
+ const at=(offset,s)=>[...s].every((c,i)=>bytes[offset+i]===c.charCodeAt(0));
+ if(at(0,'%PDF-'))return 'application/pdf';
+ if(bytes[0]===0x89&&at(1,'PNG\r\n\x1a\n'))return 'image/png';
+ if(bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff)return 'image/jpeg';
+ if(at(0,'GIF87a')||at(0,'GIF89a'))return 'image/gif';
+ if(at(0,'RIFF')&&at(8,'WEBP'))return 'image/webp';
+ if(at(4,'ftyp')&&(at(8,'avif')||at(8,'avis')))return 'image/avif';
+ if(at(0,'BM')&&bytes.length>=14)return 'image/bmp';
+ const mime=String(a.mimeType||'').toLowerCase();
+ if(['text/plain','text/csv','text/tab-separated-values','text/markdown','application/json'].includes(mime)||
+  (!mime||mime==='application/octet-stream')&&/\.(txt|csv|tsv|md|log|json)$/i.test(a.filename))return 'text/plain';
+ return '';
+}
+const fileSize=n=>n<1024?n+' B':n<1024*1024?(n/1024).toFixed(1)+' KB':(n/(1024*1024)).toFixed(1)+' MB';
+function attachmentRow(a){
+ const bytes=Uint8Array.from(atob(a.base64),c=>c.charCodeAt(0));
+ const type=previewAttachmentType(a,bytes);
+ const url=URL.createObjectURL(new Blob([bytes],{type:type||'application/octet-stream'}));
+ jobAttachmentURLs.push(url);
+ const viewLink=type?`<a class="sc-btn sc-small" href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc('View '+a.filename+' (opens in a new tab)')}">${I('eye')}View</a>`:'';
+ const downloadLink=`<a class="sc-btn sc-small" href="${esc(url)}" download="${esc(a.filename)}" aria-label="${esc('Download '+a.filename)}">${I('download')}Download</a>`;
+ return row('paperclip',a.filename,fileSize(bytes.length)+(type?'':' · Download to open'),viewLink+downloadLink);
+}
+async function loadJobAttachments(j){
+ const target=$('scJobAttachments');
+ if(!target||!canForward(j))return;
+ releaseJobAttachmentURLs();
+ target.innerHTML=help('Loading attachments…');
+ try{
+  const {job}=await call('forward_source',{id:j.id});
+  if(!dialog.open||$('scJobAttachments')!==target)return;
+  if(!canForward(job)||job.id!==j.id||!Array.isArray(job.attachments))throw Error('Message attachments are unavailable.');
+  target.innerHTML=job.attachments.length?job.attachments.map(attachmentRow).join(''):help('No attachments.');
+ }catch(e){
+  if(!dialog.open||$('scJobAttachments')!==target)return;
+  releaseJobAttachmentURLs();
+  target.innerHTML=`<p class="sc-danger">${esc(e.message||'Could not load attachments.')}</p>${B('retryJobAttachments','refresh-cw','Retry','sc-small',j.id)}`;
+ }
+ icons();
+}
+async function inspect(j){
  const editable=['review','queued','draft'].includes(j.status);
  const tools=(editable?B('editJob','pencil','Edit','',j.id)+B('send_now','send','Send now','',j.id)+(['review','draft'].includes(j.status)?B('approve','check','Approve','sc-primary',j.id):''):'')+
   (editable||j.status==='failed'?B('cancel','ban','Cancel message','sc-danger',j.id):'')+(canForward(j)?B('forward','forward','Forward','',j.id):'');
  modal('Message details',`<div>${badge(jobStatus(j))}${help(j.mailbox_email+' → '+j.recipient)}${help('Created '+stamp(j.created_at)+' · Due '+stamp(j.due_at))}${j.error?`<p class="sc-danger">${esc(j.error)}</p>`:''}
  ${j.status==='uncertain'?help('Delivery could not be confirmed. Check Sent mail and the provider before sending another copy.'):''}</div>
-  ${j.branded?preview(j,{},j.newsletter):`<h3>${esc(j.subject)}</h3><div>${esc(j.body).replace(/\n/g,'<br>')}</div>`}<div id="shJobClientLink"></div>`,B('close','x','Close')+`<div class="sc-line">${tools}</div>`);
+  ${canForward(j)?`<section class="sc-stack" aria-labelledby="scJobAttachmentHeading"><h3 id="scJobAttachmentHeading">Attachments</h3><div id="scJobAttachments" aria-live="polite">${help('Loading attachments…')}</div></section>`:''}
+  ${j.branded?preview(j,{},j.newsletter):`<h3>${esc(j.subject)}</h3><div>${esc(j.body).replace(/\n/g,'<br>')}</div>`}<div id="shJobClientLink"></div>`,B('close','x','Close')+`<div class="sc-line">${tools}</div>`,null,false,a=>{if(a==='retryJobAttachments')return loadJobAttachments(j)});
  window.SHClientLinks?.mount(document.getElementById('shJobClientLink'),{type:'sh_email_jobs',id:j.id});
+ if(canForward(j))await loadJobAttachments(j);
 }
 function forwardedContent(j){
  const subject=String(j.subject||'(No subject)');
