@@ -10,7 +10,8 @@
   const categoryId=()=> (workspace?.current()||location.search||'').match(/[?&]group=(requests|team|sales|clients|communications|finance|development|settings)(?:[&#]|$)/)?.[1]||'';
   const pageTitle=()=>page==='category.html'?(({requests:'Requests & Support',team:'Team',sales:'Sales & CRM',clients:'Clients',communications:'Communications',finance:'Finance',development:'Development',settings:'System & Settings'})[categoryId()]||'Admin'):(pageMeta[page]?.title||'Admin');
   const pageMeta = {
-    'marketing.html': { title:'Marketing', active:'more' },
+    'marketing.html': { title:'Publishing Calendar', active:'more' },
+    'social-media.html': { title:'Social Media', active:'more' },
     'email-center.html': { title:'Email Center', active:'more' },
     'email-automations.html': { title:'Automations', active:'more' },
     'newsletters.html': { title:'Newsletters', active:'more' },
@@ -275,7 +276,7 @@
       ['terms-policies.html','shield-check','Terms & Policies'],
       ['email-settings.html','mail-cog','Mailboxes & Settings']
     ]},
-    {id:'marketing',label:'Marketing',icon:'megaphone',items:[['marketing.html','calendar-days','Social media']]},
+    {id:'marketing',label:'Marketing',icon:'megaphone',items:[['social-media.html','messages-square','Social Media'],['marketing.html','calendar-days','Publishing Calendar']]},
     {id:'finance',label:'Finance',icon:'wallet',items:[
       ['finance-overview.html','chart-pie','Financial Overview'],
       ['finance-payments.html','receipt','Payments'],
@@ -298,7 +299,7 @@
   ];
   const navStateKey = 'steadyhands-admin-navigation-v2';
   const validGroup = id => groups.some(group => group.id === id);
-  const categoryHref=id=>id==='dashboard'?'index.html':id==='marketing'?'marketing.html':'category.html?group='+id;
+  const categoryHref=id=>id==='dashboard'?'index.html':id==='marketing'?'social-media.html':'category.html?group='+id;
   const currentHref = () => page==='finance-payments.html'&&/[?&]section=clients(?:[&#]|$)/.test(workspace?.current()||location.search)?'finance-payments.html?section=clients':page==='category.html'?categoryHref(categoryId()):page === 'merchant-integrations.html' &&
     (workspace ? workspace.current().endsWith('#email-integrations') : location.hash === '#email-integrations')
     ? 'merchant-integrations.html#email-integrations' : page;
@@ -676,4 +677,5 @@
     applyAdminShell();
   }
 })();
+
 

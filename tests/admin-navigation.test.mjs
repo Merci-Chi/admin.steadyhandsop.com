@@ -28,7 +28,7 @@ function mount(path,storage=new Map(),{owner=false,interactive=false}={}){
     const el=node();nodes.push(el);
     if(tag==='aside'){el.children['.admin-desktop-links']=desktop;el.children['.admin-nav-footer']=footer;
       if(interactive){
-        for(const id of ['dashboard','requests','team','sales','clients','communications','finance','development','settings']){
+        for(const id of ['dashboard','requests','team','sales','clients','communications','marketing','finance','development','settings']){
           const button=node(),panel=node();button.dataset.railGroup=id;panel.dataset.railPanel=id;panel.style.setProperty=()=>{};
           for(const selector of ['[data-rail-pin]','[data-rail-close]','a[href]'])panel.children[selector]=node();
           railButtons.push(button);railPanels.push(panel);
@@ -75,9 +75,9 @@ test('approved categories and links are grouped once, with exact active page',()
   assert.match(markup,/sh-rail-brand[^>]*><img src="assets\/logo\.png" alt="Steady Hands Operations"/);
   assert.doesNotMatch(markup,/<strong>SH<\/strong>/);
   const ids=[...markup.matchAll(/data-nav-group="([^"]+)"/g)].map(m=>m[1]);
-  assert.equal((markup.match(/data-rail-group=/g)||[]).length,9);
-  assert.equal((h.overlay.innerHTML.match(/<summary><span>/g)||[]).length,9);
-  assert.deepEqual(ids,['dashboard','requests','team','sales','clients','communications','finance','development','settings']);
+  assert.equal((markup.match(/data-rail-group=/g)||[]).length,10);
+  assert.equal((h.overlay.innerHTML.match(/<summary><span>/g)||[]).length,10);
+  assert.deepEqual(ids,['dashboard','requests','team','sales','clients','communications','marketing','finance','development','settings']);
   const team=markup.match(/data-rail-panel="team"[\s\S]*?<\/section>/)[0];
   assert.match(team,/href="activity.html" aria-current="page"/);
   for(const route of ['admin.html','status.html','work-hours.html','onboarding.html','agreement-actions.html'])assert(team.includes('href="'+route+'"'));
@@ -89,6 +89,9 @@ test('approved categories and links are grouped once, with exact active page',()
   const sales=markup.match(/data-rail-panel="sales"[\s\S]*?<\/section>/)[0];
   assert.match(sales,/href="phones.html"/);
   assert.equal((markup.match(/href="phones.html"/g)||[]).length,1);
+  const marketing=markup.match(/data-rail-panel="marketing"[\s\S]*?<\/section>/)[0];
+  assert.match(marketing,/href="social-media.html"/);
+  assert.match(marketing,/href="marketing.html"/);
   const request=markup.match(/data-rail-panel="requests"[\s\S]*?<\/section>/)[0];
   for(const route of ['requests.html','developer-requests.html','support-tickets.html'])assert(request.includes('href="'+route+'"'));
   assert.match(markup,/admin-nav-footer[\s\S]*href="account.html"/);
@@ -143,12 +146,13 @@ test('email integration uses the existing merchant section and correct active gr
 });
 test('every HTML page loads only the shared stylesheet and no page style elements',()=>{
   const files=readdirSync(new URL('../',import.meta.url));
-  assert.deepEqual(files.filter(f=>f.endsWith('.css')),['styles.css']);
+  assert.deepEqual(files.filter(f=>f.endsWith('.css')).sort(),['marketing.css','styles.css']);
   for(const name of files.filter(f=>f.endsWith('.html'))){
     const html=read(name);
     assert.match(html,new RegExp('data-admin-page="'+name.slice(0,-5)+'"'));
     const styles=[...html.matchAll(/<link[^>]*rel=["']stylesheet["'][^>]*href=["']([^"']+)/gi)].map(m=>m[1]);
-    assert.equal(styles.length,1,name);
+    assert.equal(styles.length,['marketing.html','social-media.html'].includes(name)?2:1,name);
+    if(styles.length===2)assert.match(styles[1],/^marketing\.css\?v=/,name);
     assert.match(styles[0],/^styles\.css\?v=[A-Za-z0-9-]+(?:&rev=[A-Za-z0-9-]+)?$/,name);
     assert.doesNotMatch(html,/<style\b/i,name);
   }
@@ -191,3 +195,4 @@ test('Payments has one canonical page with exact Clients and Finance entry point
  assert.doesNotMatch(finance,/href="finance-payments.html" aria-current="page"/);
  assert.match(mount('finance-payments.html').rail.innerHTML,/href="finance-payments.html" aria-current="page"/);
 });
+

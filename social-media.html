@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" data-admin-page="social-media">
+<head>
+<script src="workspace-routes.js?v=20261231-social-v1"></script><script src="admin-entry.js?v=20261228-workspace-v1"></script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102945">
+<title>Social Media • Steady Hands Admin</title>
+<link rel="stylesheet" href="styles.css?v=20261230-compact-workspace-v1"><link rel="stylesheet" href="marketing.css?v=20261231-social-v1">
+<script src="theme.js?v=20261228-workspace-v1"></script><script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body><div class="app"><header class="topbar"><div class="topbar-row"><h1>Social Media</h1></div></header>
+<main class="content task-workspace mk sm">
+<div class="mk-heading"><div><h2>Social Media</h2><p>Steady Hands · Instagram &amp; Facebook</p></div><div class="mk-actions"><a class="task-btn" href="marketing.html"><i data-lucide="calendar-days"></i> Publishing calendar</a><button id="socialRefresh" class="task-btn"><i data-lucide="refresh-cw"></i> Refresh</button></div></div>
+<div class="sm-accounts">
+<section class="task-panel sm-account"><div class="sm-account-top"><span class="sm-icon ig"><i data-lucide="instagram"></i></span><div><h3>Instagram</h3><p>@steadyhandsop</p></div><span id="socialInstagram" class="sm-pill">Checking…</span></div><div class="mk-actions"><a class="task-btn" href="https://www.instagram.com/steadyhandsop/" target="_blank" rel="noopener noreferrer">Open profile <i data-lucide="external-link"></i></a><button type="button" class="task-btn" data-network="instagram">Manage Instagram</button></div></section>
+<section class="task-panel sm-account"><div class="sm-account-top"><span class="sm-icon fb"><i data-lucide="facebook"></i></span><div><h3>Facebook</h3><p>Steady Hands Operations</p></div><span id="socialFacebook" class="sm-pill">Checking…</span></div><div class="mk-actions"><a class="task-btn" href="https://www.facebook.com/1439095632612436" target="_blank" rel="noopener noreferrer">Open Page <i data-lucide="external-link"></i></a><button type="button" class="task-btn" data-network="facebook">Manage Facebook</button></div></section>
+</div>
+<section class="task-panel sm-setup"><div><strong>Account connections</strong><p id="socialStatus" role="status" aria-live="polite">Verifying the existing Upload-Post profile…</p></div><div class="mk-actions"><a class="task-btn" href="https://app.upload-post.com" target="_blank" rel="noopener noreferrer">Connect / reconnect <i data-lucide="external-link"></i></a><a class="task-btn" href="https://business.facebook.com/latest/inbox" target="_blank" rel="noopener noreferrer">Meta inbox <i data-lucide="external-link"></i></a><a id="socialSecret" class="task-btn" hidden href="https://supabase.com/dashboard/project/glonbvrcudwuzjundrii/functions/secrets" target="_blank" rel="noopener noreferrer">Configure API key</a></div></section>
+<nav class="mk-tabs" aria-label="Social management"><button data-social-tab="prospects" aria-pressed="true"><i data-lucide="users"></i> Local prospects</button><button data-social-tab="comments" aria-pressed="false"><i data-lucide="message-square"></i> Comments</button><button data-social-tab="inbox" aria-pressed="false"><i data-lucide="inbox"></i> Inbox</button><button data-social-tab="analytics" aria-pressed="false"><i data-lucide="chart-no-axes-combined"></i> Analytics</button></nav>
+<section id="socialProspects" class="task-panel">
+<div class="mk-panel-head"><div><h3>Las Vegas business prospects</h3><p>Open profiles, follow manually, then record your progress. This tracker does not change your social accounts.</p></div><button id="socialAddToggle" class="task-btn mk-primary"><i data-lucide="plus"></i> Add prospect</button></div>
+<div class="sm-metrics" id="socialProspectStats"></div>
+<form id="socialAdd" class="sm-form" hidden><label>Platform<select id="prospectNetwork"><option value="instagram">Instagram</option><option value="facebook">Facebook</option></select></label><label>Business name (optional)<input id="prospectName" maxlength="120" placeholder="Business name"></label><label>Profile handle or link<input id="prospectHandle" required maxlength="250" placeholder="@handle or profile URL"></label><label>Category<input id="prospectCategory" maxlength="80" placeholder="Other"></label><button type="submit" class="task-btn mk-primary">Save prospect</button></form>
+<div class="sm-filters"><input id="prospectSearch" type="search" placeholder="Search handles, names, notes…" aria-label="Search prospects"><select id="prospectFilter" aria-label="Filter platform"><option value="">All platforms</option><option value="instagram">Instagram</option><option value="facebook">Facebook</option></select><select id="prospectStatus" aria-label="Filter follow status"><option value="">All statuses</option><option value="new">To follow</option><option value="followed">Followed</option><option value="contacted">Contacted</option><option value="skipped">Skipped</option></select><select id="prospectCategoryFilter" aria-label="Filter category"><option value="">All categories</option></select></div>
+<p id="prospectNotice" class="mk-message" role="status" aria-live="polite">Loading saved prospects…</p><div class="sm-prospect-list" id="prospectRows"></div>
+</section>
+<section id="socialCommunity" class="task-panel" hidden>
+<div class="mk-panel-head"><div><h3 id="socialCommunityTitle">Comments</h3><p id="socialCommunitySub"></p></div><div class="mk-actions"><label class="sm-inline-label">Account <select id="socialNetwork"><option value="instagram">Instagram</option><option value="facebook">Facebook</option></select></label><button class="task-btn" id="socialReload"><i data-lucide="refresh-cw"></i> Load</button></div></div>
+<p id="communityNotice" class="mk-message" role="status" aria-live="polite"></p><div class="sm-community" id="communityRows"></div>
+</section>
+</main><nav class="bottom-nav"></nav></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script><script src="auth-guard.js?v=20261229-support-workspace-v8"></script><script src="admin-shell.js?v=20261231-social-v1"></script><script src="admin-social-media.js?v=20261231-social-v1"></script>
+</body></html>
