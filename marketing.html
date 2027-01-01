@@ -5,7 +5,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102945">
   <title>Marketing • Steady Hands Admin</title>
   <link rel="stylesheet" href="styles.css?v=20261230-compact-workspace-v1">
-  <link rel="stylesheet" href="marketing.css?v=20270101-social-v2">
+  <link rel="stylesheet" href="marketing.css?v=20270101-social-v3">
   <script src="theme.js?v=20261228-workspace-v1"></script><script src="https://unpkg.com/lucide@latest"></script>
 </head>
 <body><div class="app">
@@ -15,7 +15,7 @@
       <div class="mk-actions"><a class="task-btn" href="social-media.html"><i data-lucide="messages-square"></i> Social Media</a><button class="task-btn" id="mkRefresh"><i data-lucide="refresh-cw"></i> Refresh</button><button class="task-btn mk-primary" id="mkNew" disabled><i data-lucide="plus"></i> New post</button></div>
     </div>
     <div class="mk-status" id="mkStatus" role="status" aria-live="polite">Connecting to Upload-Post…</div>
-    <section class="task-panel mk-setup" id="mkSetup" hidden><div><h3>Connect your publishing account</h3><p>Use the existing Upload-Post account. No Facebook reconnection or new profile is needed.</p><ol><li>Open Upload-Post and create an API key in its dashboard.</li><li>Add it in Supabase Edge Function Secrets under <code>UPLOAD_POST_API_KEY</code>.</li><li>Return here and click Refresh.</li></ol><p>The API key stays on the server. Never paste it into a caption, email or the public website.</p></div><div class="mk-actions"><a class="task-btn" href="https://app.upload-post.com" target="_blank" rel="noopener noreferrer">Open Upload-Post <i data-lucide="external-link"></i></a><a class="task-btn" href="https://supabase.com/dashboard/project/glonbvrcudwuzjundrii/functions/secrets" target="_blank" rel="noopener noreferrer">Add secret <i data-lucide="external-link"></i></a></div></section>
+    <section class="task-panel mk-setup" id="mkSetup" hidden><div><h3>Connect your publishing account</h3><p>Activate your existing Upload-Post integration in Social Media. Once connected, your Instagram and Facebook publishing queue will appear here.</p></div><div class="mk-actions"><a class="task-btn mk-primary" href="social-media.html#setup">Set up social connection <i data-lucide="arrow-up-right"></i></a></div></section>
     <div class="mk-stats"><section class="task-panel"><span>Scheduled posts</span><strong id="mkCount">—</strong><small>All upcoming jobs</small></section><section class="task-panel"><span>Next scheduled</span><strong id="mkNext">—</strong><small id="mkNextTime">Pacific time</small></section><section class="task-panel"><span>Connected channels</span><strong id="mkConnected">—</strong><small>Facebook · Instagram · Google</small></section></div>
     <nav class="mk-tabs" aria-label="Marketing views"><button data-tab="queue" aria-pressed="true"><i data-lucide="calendar-days"></i> Scheduled posts</button><button data-tab="history" aria-pressed="false"><i data-lucide="history"></i> Publishing history</button><button data-tab="accounts" aria-pressed="false"><i data-lucide="plug"></i> Connected accounts</button></nav>
     <section id="mkQueue" class="mk-queue">

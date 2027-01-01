@@ -35,8 +35,10 @@ async function api(body){
 }
 function connection(kind,title,message,setup=false){
  $('socialSetup').dataset.state=kind;text('socialConnectionTitle',title);text('socialStatus',message);
- $('socialConfigToggle').hidden=!setup;
- if(!setup)$('socialSecret').hidden=true;
+ const toggle=$('socialConfigToggle');
+ toggle.hidden=!setup||!state.canWrite;
+ toggle.replaceChildren(glyph('key-round'),document.createTextNode(state.configured?'Change API key':'Set up connection'));
+ if(!setup||!state.canWrite)$('socialSecret').hidden=true;
 }
 async function status(){
  connection('loading','Checking connections','Verifying Instagram and Facebook…');$('socialRefresh').disabled=true;
@@ -48,9 +50,9 @@ async function status(){
   n.dataset.state=a?.readable&&!a.reauth?'good':'warn';
  }
  const available=state.accounts.filter(a=>a.readable&&!a.reauth).length;
- if(!state.configured)connection('warn','Activate the integration','Your profiles are managed by Upload-Post. Add the server API key to load live social data.',true);
- else if(available===2)connection('good','Both accounts connected','Instagram and Facebook are responding. Manage posts, comments, messages and insights from this workspace.');
- else connection('warn',available?'One account connected':'Connection needs attention','Check the account permissions or reconnect in Upload-Post. Your prospect tracker remains available.');
+ if(!state.configured)connection('warn',d.credential_invalid?'API key needs attention':'Activate the integration',state.canWrite?(d.credential_invalid?d.message:'Connect your existing Upload-Post account using its API key.'):'Ask the business owner to activate the integration.',true);
+ else if(available===2)connection('good','Both accounts connected','Instagram and Facebook are responding. Manage posts, comments, messages and insights from this workspace.',true);
+ else connection('warn',available?'One account connected':'Connection needs attention','Check the account permissions or reconnect in Upload-Post. Your prospect tracker remains available.',true);
  }catch(e){
  state.configured=false;state.canWrite=false;state.accounts=[];
  for(const k of ['socialInstagram','socialFacebook']){$(k).textContent='Unverified';$(k).dataset.state='warn'}
@@ -105,7 +107,7 @@ function replyBox(parent,kind,extra,id,max){
 }
 async function loadCommunity(){
  const n=++state.serial, out=$('communityRows');out.replaceChildren();text('communityNotice','Loading '+name[state.platform]+'…');
- if(!state.configured||!active()?.linked||active()?.reauth){text('communityNotice','Connect the selected account first, then refresh.');const card=el('div','sm-thread');card.append(el('strong','','Social account unavailable'),el('p','',state.configured?'Check the account connection in Upload-Post.':'Activate the server connection above to use live social data.'),button(state.configured?'Refresh connection':'Show setup',()=>{if(!state.configured){$('socialSecret').hidden=false;$('socialSecret').scrollIntoView({block:'nearest',behavior:'smooth'})}else status().then(loadCommunity)}));out.append(card);return}
+ if(!state.configured||!active()?.linked||active()?.reauth){text('communityNotice','Connect the selected account first, then refresh.');const card=el('div','sm-thread');card.append(el('strong','','Social account unavailable'),el('p','',state.configured?'Check the account connection in Upload-Post.':'Activate the server connection above to use live social data.'),button(state.configured||!state.canWrite?'Refresh connection':'Show setup',()=>{if(!state.configured&&state.canWrite){$('socialSecret').hidden=false;$('socialSecret').scrollIntoView({block:'nearest',behavior:'smooth'})}else status().then(loadCommunity)}));out.append(card);return}
  try{
  if(state.tab==='analytics'){
    const d=await request('analytics');if(!validRun(n))return;
@@ -157,8 +159,20 @@ function init(){
  for(const b of document.querySelectorAll('[data-community-network]'))b.onclick=()=>setTab(state.tab,b.dataset.communityNetwork);
  $('socialReload').onclick=()=>setTab(state.tab,state.platform);
  $('socialConfigToggle').onclick=()=>{$('socialSecret').hidden=!$('socialSecret').hidden;if(!$('socialSecret').hidden)$('socialSecret').scrollIntoView({block:'nearest',behavior:'smooth'})};
- $('socialConfigClose').onclick=()=>{$('socialSecret').hidden=true};
+ $('socialConfigClose').onclick=()=>{$('socialApiKey').value='';$('socialSecret').hidden=true};
  $('socialVerify').onclick=()=>status().then(()=>{if(state.tab!=='prospects')loadCommunity()});
+ $('socialKeyForm').onsubmit=async ev=>{
+  ev.preventDefault();if(!state.canWrite)return;
+  const field=$('socialApiKey'),key=field.value.trim(),button=$('socialSaveKey'),note=$('socialKeyNotice');
+  if(!key)return;
+  button.disabled=true;note.dataset.state='';note.textContent='Verifying your accounts…';
+  try{const d=await api({action:'configure',api_key:key});
+   if(!d.configured)throw Error('Connection could not be verified.');
+   field.value='';note.textContent='Connected securely.';await status();
+   if(state.tab!=='prospects')await loadCommunity();
+  }catch(e){field.value='';note.dataset.state='error';note.textContent=e.message}
+  finally{button.disabled=false}
+ };
  $('socialRefresh').onclick=async()=>{await status();if(state.tab==='prospects')await loadProspects();else await loadCommunity()};
  $('socialAddToggle').onclick=()=>{$('socialAdd').hidden=!$('socialAdd').hidden;if(!$('socialAdd').hidden)$('prospectHandle').focus()};
  $('socialAdd').onsubmit=async ev=>{ev.preventDefault();const b=ev.submitter;b.disabled=true;try{
@@ -166,7 +180,7 @@ function init(){
  const r=await db().from('admin_social_prospects').insert({platform,handle,name:$('prospectName').value.trim(),category:$('prospectCategory').value.trim()||'Other'}).select().single();if(r.error)throw r.error;
  state.prospects.unshift(r.data);state.prospectPage=1;ev.target.reset();$('socialAdd').hidden=true;renderProspects();text('prospectNotice','Saved @'+handle+'.');
  }catch(e){text('prospectNotice',e.code==='23505'?'This prospect is already saved.':e.message)}finally{b.disabled=false}};
- const applyHash=()=>{const hash=location.hash.slice(1);if(['instagram','facebook'].includes(hash))setTab('comments',hash);else if(['comments','inbox','analytics','prospects'].includes(hash))setTab(hash);};loadProspects();status().then(()=>{applyHash();if(!location.hash&&state.tab!=='prospects')loadCommunity()});window.addEventListener('hashchange',applyHash);icons();
+ const applyHash=()=>{const hash=location.hash.slice(1);if(hash==='setup'){if(state.canWrite){$('socialSecret').hidden=false;$('socialSecret').scrollIntoView({block:'nearest'})}}else if(['instagram','facebook'].includes(hash))setTab('comments',hash);else if(['comments','inbox','analytics','prospects'].includes(hash))setTab(hash);};loadProspects();status().then(()=>{applyHash();if(!location.hash&&state.tab!=='prospects')loadCommunity()});window.addEventListener('hashchange',applyHash);icons();
 }
 if(window.steadyHandsAdminSession)init();else window.addEventListener('steadyhands:admin-ready',init,{once:true});
 })();

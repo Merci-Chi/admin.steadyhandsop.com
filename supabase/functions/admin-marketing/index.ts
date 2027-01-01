@@ -69,6 +69,18 @@ async function job(key:string,id:string){
 }
 function scheduled(j:any){return {job_id:j.job_id,scheduled_date:iso(j.scheduled_date),post_type:j.post_type,title:j.title||'',caption:j.caption||'',platforms:j.platforms||[],published_platforms:j.published_platforms||[],thumbnail_url:safeUrl(j.thumbnail_url),has_preview:!!j.has_preview,source_filename:j.source_filename||'',platform_content:j.platform_content||{},external_id:j.external_id||null}}
 function history(r:any){return {id:r.job_id||r.request_id||r.platform_post_id,platform:r.platform,media_type:r.media_type,upload_timestamp:iso(r.upload_timestamp),success:r.success===true,post_title:r.post_title||r.title||r.post_caption||'',error_message:clean(r.error_message),post_url:safeUrl(r.post_url)}}
+
+async function providerCredential(){
+  const fallback=Deno.env.get('UPLOAD_POST_API_KEY')?.trim()||'';
+  const url=Deno.env.get('SUPABASE_URL'),service=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  // The RPC is executable by service_role only; never return its value to clients.
+  try{
+    const r=await fetch(url+'/rest/v1/rpc/sh_social_provider_key',{method:'POST',headers:{apikey:service||'',Authorization:'Bearer '+service,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(10000)});
+    if(!r.ok)throw new Error('vault unavailable');
+    const v=await r.json();return (typeof v==='string'?v.trim():'')||fallback;
+  }catch{return fallback}
+}
+
 Deno.serve(async(req:Request)=>{
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers:CORS});
   if(req.method!=='POST')return json({error:'Method not allowed.'},405);
@@ -76,8 +88,8 @@ Deno.serve(async(req:Request)=>{
   try{
     const user=await authenticate(req);
     const can_write=String(user.email||'').toLowerCase()===OWNER;
-    const key=Deno.env.get('UPLOAD_POST_API_KEY')?.trim();
-    if(!key)return json({configured:false,can_write,message:'Add UPLOAD_POST_API_KEY to the Supabase Edge Function secrets to connect your existing queue.'});
+    const key=await providerCredential();
+    if(!key)return json({configured:false,can_write,message:'Activate the Upload-Post API key from Marketing → Social Media to connect your existing queue.'});
     const multipart=req.headers.get('content-type')?.startsWith('multipart/form-data');
     if(Number(req.headers.get('content-length')||0)>21*1024*1024)reject('Maximum upload is 20 MB.',413);
     const form=multipart?await req.formData():null;
@@ -136,3 +148,4 @@ Deno.serve(async(req:Request)=>{
     return json({success:true,job_id:result.job_id,scheduled_date});
   }catch(e){return json({error:e instanceof Fault?e.message:'Unable to finish. Check the queue before retrying.'},e instanceof Fault?e.status:502)}
 });
+

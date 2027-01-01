@@ -35,6 +35,23 @@ async function upstream(key:string,path:string,options:RequestInit={}){
   }
   return data;
 }
+
+async function providerCredential(){
+  const fallback=Deno.env.get('UPLOAD_POST_API_KEY')?.trim()||'';
+  const url=Deno.env.get('SUPABASE_URL'),service=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  // The RPC is executable by service_role only; never return its value to clients.
+  try{
+    const r=await fetch(url+'/rest/v1/rpc/sh_social_provider_key',{method:'POST',headers:{apikey:service||'',Authorization:'Bearer '+service,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(10000)});
+    if(!r.ok)throw new Error('vault unavailable');
+    const v=await r.json();return (typeof v==='string'?v.trim():'')||fallback;
+  }catch{return fallback}
+}
+
+async function storeCredential(key:string){
+  const url=Deno.env.get('SUPABASE_URL'),service=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  const r=await fetch(url+'/rest/v1/rpc/sh_social_set_provider_key',{method:'POST',headers:{apikey:service||'',Authorization:'Bearer '+service,'Content-Type':'application/json'},body:JSON.stringify({p_key:key}),signal:AbortSignal.timeout(10000)});
+  if(!r.ok)reject('Secure credential storage is unavailable. The previous key was not changed.',503);
+}
 const platforms=['instagram','facebook'];
 const str=(v:any)=>typeof v==='string'?v:'';
 const items=(v:any)=>Array.isArray(v)?v:[];
@@ -90,24 +107,8 @@ function recipient(c:any,platform:string){
 function message(v:any,max:number){
   const s=str(v).trim();if(!s||s.length>max)reject('Enter a message of 1–'+max+' characters.');return s;
 }
-Deno.serve(async(req:Request)=>{
-  if(req.method==='OPTIONS')return new Response(null,{status:204,headers:CORS});
-  if(req.method!=='POST')return json({error:'Method not allowed.'},405);
-  if(req.headers.get('Origin')&&req.headers.get('Origin')!==ORIGIN)return json({error:'Origin not allowed.'},403);
-  try{
-    const user=await authenticate(req);
-    const can_write=String(user.email||'').toLowerCase()===OWNER;
-    const b=await req.json(), action=str(b?.action);
-    if(!['status','media','comments','reply','inbox','send','analytics'].includes(action))reject('Unsupported action.');
-    if(['reply','send'].includes(action)&&!can_write)reject('Only the business owner can send replies.',403);
-    const key=Deno.env.get('UPLOAD_POST_API_KEY')?.trim();
-    if(!key){
-      if(action==='status')return json({configured:false,can_write,accounts:[],message:'Add UPLOAD_POST_API_KEY in Supabase Edge Function Secrets.'});
-      reject('Connect Upload-Post using the server API key first.',409);
-    }
-    const p=await getProfile(key);
-    if(action==='status'){
-      const accounts=await Promise.all(platforms.map(async platform=>{
+async function checkAccounts(key:string,p:any){
+  const accounts=await Promise.all(platforms.map(async platform=>{
         const account=socialAccount(p,platform);
         if(!account.linked||account.reauth)return {...account,readable:false};
         try{
@@ -117,6 +118,40 @@ Deno.serve(async(req:Request)=>{
           return {...account,readable};
         }catch{return {...account,readable:false}}
       }));
+  return accounts;
+}
+Deno.serve(async(req:Request)=>{
+  if(req.method==='OPTIONS')return new Response(null,{status:204,headers:CORS});
+  if(req.method!=='POST')return json({error:'Method not allowed.'},405);
+  if(req.headers.get('Origin')&&req.headers.get('Origin')!==ORIGIN)return json({error:'Origin not allowed.'},403);
+  try{
+    const user=await authenticate(req);
+    const can_write=String(user.email||'').toLowerCase()===OWNER;
+    const b=await req.json(), action=str(b?.action);
+    if(!['status','configure','media','comments','reply','inbox','send','analytics'].includes(action))reject('Unsupported action.');
+    if(['reply','send','configure'].includes(action)&&!can_write)reject('Only the business owner can send replies or configure the integration.',403);
+    if(action==='configure'){
+      const candidate=str(b.api_key).trim();
+      if(!/^[!-~]{8,512}$/.test(candidate))reject('Enter a valid Upload-Post API key.');
+      const profile=await getProfile(candidate);
+      const accounts=await checkAccounts(candidate,profile);
+      if(accounts.some(x=>!x.linked||x.reauth))reject('The key must match @steadyhandsop and the selected Steady Hands Operations Facebook Page.',409);
+      if(!accounts.some(x=>x.readable))reject('Neither account could be verified. Check the key and permissions; nothing was saved.',409);
+      await storeCredential(candidate);
+      return json({configured:true,can_write,accounts});
+    }
+    const key=await providerCredential();
+    if(!key){
+      if(action==='status')return json({configured:false,can_write,accounts:[],message:'Activate the connection with your Upload-Post key.'});
+      reject('Connect Upload-Post using the server API key first.',409);
+    }
+    let p;
+    try{p=await getProfile(key)}catch(e){
+      if(action==='status')return json({configured:false,can_write,accounts:[],credential_invalid:true,message:'The server API key could not be verified. Check or replace it.'});
+      throw e;
+    }
+    if(action==='status'){
+      const accounts=await checkAccounts(key,p);
       return json({configured:true,can_write,accounts});
     }
     const platform=str(b.platform);if(!platforms.includes(platform))reject('Choose Instagram or Facebook.');
