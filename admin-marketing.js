@@ -53,9 +53,13 @@ function posts(){
  btn.append(thumb,body,icon('chevron-right'));btn.addEventListener('click',()=>openDetail(p));container.append(btn)}
  updateIcons();
 }
+function accountIcon(network){
+ if(network==='instagram'||network==='facebook'){const img=el('img','mk-social-icon');img.src='assets/social-'+network+'.svg';img.alt=names[network]||'';img.width=34;img.height=34;return img}
+ return icon(icons[network]||'link');
+}
 function accounts(){
  const out=$('mkAccountRows');if(!state.configured){empty(out,'Account status is not verified yet.');return}
- out.replaceChildren(...state.accounts.map(a=>{const card=el('div','mk-account');card.append(icon(icons[a.network]||'link'),el('strong','',names[a.network]||a.network),el('span','',a.name),el('small','',a.connected?'Connected'+(a.network==='google_business'?' · read only here':''):a.needs_reconnect?'Reconnect required':'Not connected'));return card}));updateIcons();
+ out.replaceChildren(...state.accounts.map(a=>{const card=el('div','mk-account');card.append(accountIcon(a.network),el('strong','',names[a.network]||a.network),el('span','',a.name),el('small','',a.connected?'Connected'+(a.network==='google_business'?' · read only here':''):a.needs_reconnect?'Reconnect required':'Not connected'));return card}));updateIcons();
 }
 async function refresh(){
  if(state.busy)return;state.busy=true;$('mkRefresh').disabled=true;stats();status('mkStatus','Checking live schedule…');
@@ -132,3 +136,4 @@ $('mkType').addEventListener('change',setType);$('mkFiles').addEventListener('ch
 calendar();posts();accounts();
 if(window.steadyHandsAdminSession)refresh();else window.addEventListener('steadyhands:admin-ready',refresh,{once:true});
 })();
+

@@ -107,7 +107,16 @@ Deno.serve(async(req:Request)=>{
     }
     const p=await getProfile(key);
     if(action==='status'){
-      const accounts=platforms.map(platform=>socialAccount(p,platform));
+      const accounts=await Promise.all(platforms.map(async platform=>{
+        const account=socialAccount(p,platform);
+        if(!account.linked||account.reauth)return {...account,readable:false};
+        try{
+          // Confirm the accounts actually respond, not merely that a Page ID is saved.
+          const d=await upstream(key,'/api/uploadposts/media'+params(platform,{limit:'1'}));
+          const readable=Array.isArray(d.media)&&(platform!=='facebook'||d.media.length===0||d.media.some((m:any)=>String(m.id||'').startsWith(FB+'_')));
+          return {...account,readable};
+        }catch{return {...account,readable:false}}
+      }));
       return json({configured:true,can_write,accounts});
     }
     const platform=str(b.platform);if(!platforms.includes(platform))reject('Choose Instagram or Facebook.');
@@ -148,3 +157,4 @@ Deno.serve(async(req:Request)=>{
     return json({success:true});
   }catch(e){return json({error:e instanceof Fault?e.message:'Social service unavailable. Refresh or check Upload-Post.'},e instanceof Fault?e.status:502)}
 });
+
