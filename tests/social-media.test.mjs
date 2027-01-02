@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 import vm from 'node:vm';
-let handle,key='test-key',role='ADMIN',owner='kiara@steadyhandsop.com',wrongPage=false,oldMessage=false,vaultKey=null,metaToken='',metaWrongIG=false;
+let handle,key='test-key',role='ADMIN',owner='kiara@steadyhandsop.com',wrongPage=false,oldMessage=false,vaultKey=null,metaToken='',metaWrongIG=false,metaPageMode='ok';
 let calls=[];
 const FB='1439095632612436',post=FB+'_1234',conv='t_1';
+const pageToken='mock-meta-page-token-readonly';
 const profile={username:'default',facebook_page_id:FB,social_accounts:{facebook:{display_name:'Kiara'},instagram:{handle:'steadyhandsop'}},platforms:['instagram']};
 const mockFetch=async(url,options={})=>{
- const u=new URL(url),method=options.method||'GET';calls.push({u,method,body:options.body});
+ const u=new URL(url),method=options.method||'GET';calls.push({u,method,body:options.body,authorization:options.headers?.Authorization});
  if(u.hostname==='example.supabase.co'){
    if(u.pathname==='/auth/v1/user')return Response.json({id:'test',email:owner});
    if(u.pathname==='/rest/v1/team_permissions')return Response.json([{active:true,role}]);
@@ -16,9 +17,16 @@ const mockFetch=async(url,options={})=>{
    if(u.pathname==='/rest/v1/rpc/sh_social_set_provider_key'){vaultKey=JSON.parse(options.body).p_key;return new Response(null,{status:204})}
  }
  if(u.hostname==='graph.facebook.com'){
-   assert.equal(options.headers.Authorization,'Bearer '+metaToken);
+   const usesPageToken=u.pathname==='/v27.0/'+FB+'/posts'||u.pathname==='/v27.0/me';
+   assert.equal(options.headers.Authorization,'Bearer '+(usesPageToken?pageToken:metaToken));
+   assert.equal(method,'GET');
    assert.equal(u.searchParams.has('access_token'),false);
    const f=u.searchParams.get('fields')||'';
+   if(u.pathname==='/v27.0/me/accounts'){
+     assert.equal(f,'id,name,tasks,access_token');
+     return Response.json({data:metaPageMode==='missing'?[{id:'other',name:'Another Page',tasks:['ANALYZE'],access_token:'other-page-token'}]:[{id:FB,name:'Steady Hands Operations',tasks:metaPageMode==='broad'?['ANALYZE','CREATE_CONTENT']:metaPageMode==='no-tasks'?[]:['ANALYZE'],access_token:metaPageMode==='no-token'?'':pageToken}]});
+   }
+   if(u.pathname==='/v27.0/me')return Response.json({id:metaPageMode==='wrong-identity'?'other':FB,name:'Steady Hands Operations'});
    if(u.pathname==='/v27.0/'+FB&&f.includes('instagram_business_account'))return Response.json({id:FB,name:'Steady Hands Operations',instagram_business_account:{id:'17841421941184601',username:metaWrongIG?'different':'steadyhandsop'}});
    if(u.pathname==='/v27.0/'+FB+'/posts')return Response.json({data:[{id:post,message:'Page post'},{id:'different_123'}],paging:{next:'https://graph.facebook.com/v27.0/ignored',cursors:{after:'next'}}});
    if(u.pathname==='/v27.0/17841421941184601/media')return Response.json({data:[{id:'178999',caption:'Instagram post',like_count:0}]});
@@ -64,4 +72,27 @@ test('direct Meta returns only scoped posts and real metrics; writes stay blocke
  const a=await (await call({action:'analytics',platform:'instagram'})).json();assert.deepEqual(a.metrics,{followers:0,posts:4});assert.equal(a.snapshot,true);
  for(const action of ['comments','inbox','reply','send'])assert.equal((await call({action,platform:'instagram'})).status,403);
  metaToken='';
+});
+test('Facebook post read derives and uses the exact Insights-only Page credential, never returning it',async()=>{
+ metaToken='mock-meta-test';calls=[];
+ const response=await call({action:'media',platform:'facebook'}),body=await response.text();
+ assert.equal(response.status,200);assert(!body.includes(pageToken));assert(!body.includes(metaToken));
+ assert(calls.some(x=>x.u.pathname.endsWith('/me/accounts')&&x.authorization==='Bearer '+metaToken));
+ assert(calls.some(x=>x.u.pathname.endsWith('/me')&&x.authorization==='Bearer '+pageToken));
+ assert(calls.some(x=>x.u.pathname.endsWith('/posts')&&x.authorization==='Bearer '+pageToken));
+ calls=[];await call({action:'media',platform:'instagram'});assert(!calls.some(x=>x.u.pathname.endsWith('/me/accounts')));
+ metaToken='';
+});
+test('a missing, broader, unverified or wrong-Page credential is never used for Facebook posts',async()=>{
+ metaToken='mock-meta-test';
+ for(const mode of ['missing','broad','no-tasks','no-token','wrong-identity']){
+   metaPageMode=mode;calls=[];
+   const response=await call({action:'media',platform:'facebook'}),body=await response.text();
+   assert.notEqual(response.status,200);assert(!body.includes(pageToken));assert(!body.includes(metaToken));
+   assert(!calls.some(x=>x.u.pathname.endsWith('/posts')));
+   if(mode!=='wrong-identity')assert(!calls.some(x=>x.authorization==='Bearer '+pageToken));
+   const status=await (await call({action:'status'})).json();
+   assert.equal(status.configured,true);assert.equal(status.accounts.find(a=>a.platform==='instagram').readable,true);assert.equal(status.accounts.find(a=>a.platform==='facebook').readable,false);
+ }
+ metaPageMode='ok';metaToken='';
 });
