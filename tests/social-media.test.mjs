@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 import vm from 'node:vm';
-let handle,key='test-key',role='ADMIN',owner='kiara@steadyhandsop.com',wrongPage=false,oldMessage=false,vaultKey=null;
+let handle,key='test-key',role='ADMIN',owner='kiara@steadyhandsop.com',wrongPage=false,oldMessage=false,vaultKey=null,metaToken='',metaWrongIG=false;
 let calls=[];
 const FB='1439095632612436',post=FB+'_1234',conv='t_1';
 const profile={username:'default',facebook_page_id:FB,social_accounts:{facebook:{display_name:'Kiara'},instagram:{handle:'steadyhandsop'}},platforms:['instagram']};
@@ -15,6 +15,16 @@ const mockFetch=async(url,options={})=>{
    if(u.pathname==='/rest/v1/rpc/sh_social_provider_key')return Response.json(vaultKey);
    if(u.pathname==='/rest/v1/rpc/sh_social_set_provider_key'){vaultKey=JSON.parse(options.body).p_key;return new Response(null,{status:204})}
  }
+ if(u.hostname==='graph.facebook.com'){
+   assert.equal(options.headers.Authorization,'Bearer '+metaToken);
+   assert.equal(u.searchParams.has('access_token'),false);
+   const f=u.searchParams.get('fields')||'';
+   if(u.pathname==='/v27.0/'+FB&&f.includes('instagram_business_account'))return Response.json({id:FB,name:'Steady Hands Operations',instagram_business_account:{id:'17841421941184601',username:metaWrongIG?'different':'steadyhandsop'}});
+   if(u.pathname==='/v27.0/'+FB+'/posts')return Response.json({data:[{id:post,message:'Page post'},{id:'different_123'}],paging:{next:'https://graph.facebook.com/v27.0/ignored',cursors:{after:'next'}}});
+   if(u.pathname==='/v27.0/17841421941184601/media')return Response.json({data:[{id:'178999',caption:'Instagram post',like_count:0}]});
+   if(u.pathname==='/v27.0/17841421941184601')return Response.json({id:'17841421941184601',username:'steadyhandsop',followers_count:0,media_count:4});
+   if(u.pathname==='/v27.0/'+FB)return Response.json({id:FB,followers_count:1,fan_count:0});
+ }
  if(u.pathname==='/api/uploadposts/users')return Response.json({profiles:[{...profile,facebook_page_id:wrongPage?'wrong':FB}]});
  if(u.pathname==='/api/uploadposts/media')return Response.json({media:[{id:post},{id:'another_123'}]});
  if(u.pathname==='/api/uploadposts/comments')return Response.json({comments:[{id:'12345'}]});
@@ -23,7 +33,7 @@ const mockFetch=async(url,options={})=>{
  if(u.pathname==='/api/analytics/default')return Response.json({facebook:{followers:11,reach:0}});
  throw Error('unexpected request '+u);
 };
-const sandbox={Deno:{env:{get:n=>n==='UPLOAD_POST_API_KEY'?key:n==='SUPABASE_URL'?'https://example.supabase.co':'test-service'},serve:fn=>{handle=fn}},fetch:mockFetch,Response,Request,URL,URLSearchParams,AbortSignal,Date,console};
+const sandbox={Deno:{env:{get:n=>n==='META_SOCIAL_ACCESS_TOKEN'?metaToken:n==='UPLOAD_POST_API_KEY'?key:n==='SUPABASE_URL'?'https://example.supabase.co':'test-service'},serve:fn=>{handle=fn}},fetch:mockFetch,Response,Request,URL,URLSearchParams,AbortSignal,Date,console};
 vm.runInNewContext(stripTypeScriptTypes(readFileSync(new URL('../supabase/functions/admin-social/index.ts',import.meta.url),'utf8'),{mode:'transform'}),sandbox);
 const call=(b,token=true)=>handle(new Request('https://function.test',{method:'POST',headers:{Origin:'https://admin.steadyhandsop.com',...(token?{Authorization:'Bearer test'}:{}),'Content-Type':'application/json'},body:JSON.stringify(b)}));
 test('authentication and active ADMIN required',async()=>{calls=[];assert.equal((await call({action:'status'},false)).status,401);assert.equal(calls.length,0);role='STAFF';assert.equal((await call({action:'status'})).status,403);role='ADMIN'});
@@ -43,3 +53,15 @@ test('setup is owner-only and validates both pinned accounts before writing the 
 });
 test('follow and unsupported endpoints are rejected',async()=>{assert.equal((await call({action:'follow',platform:'instagram'})).status,400)});
 
+
+test('direct Meta checks pinned accounts without leaking the access token',async()=>{
+ metaToken='mock-meta-test';const d=await (await call({action:'status'})).json();
+ assert.equal(d.provider,'meta');assert.equal(d.read_only,true);assert.equal(d.accounts.length,2);assert(d.accounts.every(a=>a.readable));assert(!JSON.stringify(d).includes(metaToken));
+ metaWrongIG=true;const bad=await (await call({action:'status'})).json();assert.equal(bad.configured,false);assert.equal((await call({action:'media',platform:'instagram'})).status,409);metaWrongIG=false;metaToken='';
+});
+test('direct Meta returns only scoped posts and real metrics; writes stay blocked',async()=>{
+ metaToken='mock-meta-test';const d=await (await call({action:'media',platform:'facebook'})).json();assert.equal(d.rows.length,1);assert.equal(d.rows[0].id,post);assert.equal(d.pagination.next_cursor,'next');
+ const a=await (await call({action:'analytics',platform:'instagram'})).json();assert.deepEqual(a.metrics,{followers:0,posts:4});assert.equal(a.snapshot,true);
+ for(const action of ['comments','inbox','reply','send'])assert.equal((await call({action,platform:'instagram'})).status,403);
+ metaToken='';
+});
