@@ -2,6 +2,8 @@
 const PROFILE = 'default';
 const FB = '1439095632612436';
 const IG = 'steadyhandsop';
+const IG_ID = '17841421941184601';
+const GRAPH = 'https://graph.facebook.com/v27.0';
 const OWNER = 'kiara@steadyhandsop.com';
 const ORIGIN = 'https://admin.steadyhandsop.com';
 const API = 'https://api.upload-post.com';
@@ -120,6 +122,58 @@ async function checkAccounts(key:string,p:any){
       }));
   return accounts;
 }
+// Direct Meta connection is read-only and uses a separately configured server secret.
+// No token is placed in a URL, returned to a client, or recorded in the prospect tracker.
+async function graph(token:string,path:string,fields:string,extra:Record<string,string>={}){
+  const endpoint=GRAPH+'/'+path+'?'+new URLSearchParams({fields,...extra});
+  const r=await fetch(endpoint,{headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(20000)});
+  let d:any;try{d=await r.json()}catch{reject('Meta returned an unavailable response.',502)}
+  if(!r.ok||d?.error){
+    if(r.status===429||d?.error?.code===4||d?.error?.code===17)reject('Meta rate limit reached. Try again later.',429);
+    reject('Meta could not verify this account or permission. Check the connection in Business Suite.',502);
+  }
+  return d;
+}
+async function metaIdentity(token:string){
+  const p=await graph(token,FB,'id,name,instagram_business_account{id,username}');
+  if(String(p.id)!==FB||p.name!=='Steady Hands Operations'||String(p.instagram_business_account?.id)!==IG_ID||str(p.instagram_business_account?.username).toLowerCase()!==IG)reject('Meta authorization must match both exact Steady Hands business accounts.',409);
+  return p;
+}
+async function metaMedia(token:string,platform:string,after=''){
+  const isIG=platform==='instagram';
+  const d=await graph(token,isIG?IG_ID+'/media':FB+'/posts',isIG?'id,caption,timestamp,permalink,media_type,like_count,comments_count':'id,message,created_time,permalink_url',{limit:'25',...(after?{after}:{})});
+  if(!Array.isArray(d.data))reject('Meta did not return a post list.',502);
+  const rows=d.data.filter((m:any)=>isIG||String(m.id).startsWith(FB+'_')).map((m:any)=>({
+    id:String(m.id),caption:str(m.caption||m.message),timestamp:str(m.timestamp||m.created_time),
+    permalink:str(m.permalink||m.permalink_url),media_type:str(m.media_type),
+    ...(typeof m.like_count==='number'?{like_count:m.like_count}:{}),
+    ...(typeof m.comments_count==='number'?{comments_count:m.comments_count}:{})
+  }));
+  return {rows,pagination:{next_cursor:d.paging?.next&&typeof d.paging?.cursors?.after==='string'?d.paging.cursors.after:''}};
+}
+async function metaStatus(token:string,can_write:boolean){
+  const base={provider:'meta',read_only:true,can_write};
+  try{
+    await metaIdentity(token);
+    const accounts=await Promise.all(platforms.map(async platform=>{
+      try{await metaMedia(token,platform);return {platform,name:platform==='instagram'?'@'+IG:'Steady Hands Operations',linked:true,readable:true,reauth:false}}
+      catch{return {platform,name:platform==='instagram'?'@'+IG:'Steady Hands Operations',linked:true,readable:false,reauth:false}}
+    }));
+    return {...base,configured:true,accounts};
+  }catch{return {...base,configured:false,accounts:[],credential_invalid:true,message:'Meta authorization could not be verified. Check or renew the server token.'}}
+}
+async function metaAction(token:string,action:string,b:any,can_write:boolean){
+  if(action==='status')return json(await metaStatus(token,can_write));
+  if(!['media','analytics'].includes(action))reject('Direct Meta access is read-only. Use Meta Business Suite for messages, comments and publishing.',403);
+  await metaIdentity(token);
+  const platform=str(b.platform);if(!platforms.includes(platform))reject('Choose Instagram or Facebook.');
+  if(action==='media')return json(await metaMedia(token,platform,cursor(b.cursor)));
+  const d=await graph(token,platform==='instagram'?IG_ID:FB,platform==='instagram'?'id,username,followers_count,media_count':'id,name,followers_count,fan_count');
+  if(String(d.id)!==(platform==='instagram'?IG_ID:FB))reject('Meta returned a different account.',409);
+  const metrics:Record<string,number>={};
+  for(const [source,dest] of [['followers_count','followers'],['media_count','posts'],['fan_count','pageLikes']])if(typeof d[source]==='number'&&Number.isFinite(d[source]))metrics[dest]=d[source];
+  return json({metrics,days:null,synced_at:new Date().toISOString(),snapshot:true});
+}
 Deno.serve(async(req:Request)=>{
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers:CORS});
   if(req.method!=='POST')return json({error:'Method not allowed.'},405);
@@ -140,6 +194,8 @@ Deno.serve(async(req:Request)=>{
       await storeCredential(candidate);
       return json({configured:true,can_write,accounts});
     }
+    const metaToken=Deno.env.get('META_SOCIAL_ACCESS_TOKEN')?.trim()||'';
+    if(metaToken)return await metaAction(metaToken,action,b,can_write);
     const key=await providerCredential();
     if(!key){
       if(action==='status')return json({configured:false,can_write,accounts:[],message:'Activate the connection with your Upload-Post key.'});
