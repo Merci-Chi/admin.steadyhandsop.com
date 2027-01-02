@@ -139,9 +139,26 @@ async function metaIdentity(token:string){
   if(String(p.id)!==FB||p.name!=='Steady Hands Operations'||String(p.instagram_business_account?.id)!==IG_ID||str(p.instagram_business_account?.username).toLowerCase()!==IG)reject('Meta authorization must match both exact Steady Hands business accounts.',409);
   return p;
 }
+// A system user token can read the Page identity, but Page post edges require a
+// Page token. Request it only from the authorized system user, never from a
+// browser or client. The existing Page assignment is Insights/ANALYZE only.
+async function metaPageToken(token:string){
+  const result=await graph(token,'me/accounts','id,name,tasks,access_token',{limit:'100'});
+  const page=Array.isArray(result.data)?result.data.find((p:any)=>String(p.id)===FB&&p.name==='Steady Hands Operations'):undefined;
+  if(!page)reject('Meta did not return the assigned Steady Hands Operations Page for the system user.',409);
+  const tasks=Array.isArray(page.tasks)?page.tasks:[];
+  const allowed=['ANALYZE','PROFILE_PLUS_ANALYZE'];
+  if(!tasks.length||!tasks.every((task:unknown)=>typeof task==='string'&&allowed.includes(task)))reject('The Page token assignment could not be verified as Insights-only. No Page credential was used.',403);
+  const pageToken=str(page.access_token).trim();
+  if(!/^[A-Za-z0-9_-]{20,2048}$/.test(pageToken))reject('Meta did not return a usable Page token.',502);
+  const identity=await graph(pageToken,'me','id,name');
+  if(String(identity.id)!==FB||identity.name!=='Steady Hands Operations')reject('The derived token does not match the assigned Facebook Page.',409);
+  return pageToken;
+}
 async function metaMedia(token:string,platform:string,after=''){
   const isIG=platform==='instagram';
-  const d=await graph(token,isIG?IG_ID+'/media':FB+'/posts',isIG?'id,caption,timestamp,permalink,media_type,like_count,comments_count':'id,message,created_time,permalink_url',{limit:'25',...(after?{after}:{})});
+  const credential=isIG?token:await metaPageToken(token);
+  const d=await graph(credential,isIG?IG_ID+'/media':FB+'/posts',isIG?'id,caption,timestamp,permalink,media_type,like_count,comments_count':'id,message,created_time,permalink_url',{limit:'25',...(after?{after}:{})});
   if(!Array.isArray(d.data))reject('Meta did not return a post list.',502);
   const rows=d.data.filter((m:any)=>isIG||String(m.id).startsWith(FB+'_')).map((m:any)=>({
     id:String(m.id),caption:str(m.caption||m.message),timestamp:str(m.timestamp||m.created_time),
@@ -157,7 +174,7 @@ async function metaStatus(token:string,can_write:boolean){
     await metaIdentity(token);
     const accounts=await Promise.all(platforms.map(async platform=>{
       try{await metaMedia(token,platform);return {platform,name:platform==='instagram'?'@'+IG:'Steady Hands Operations',linked:true,readable:true,reauth:false}}
-      catch{return {platform,name:platform==='instagram'?'@'+IG:'Steady Hands Operations',linked:true,readable:false,reauth:false}}
+      catch(e){return {platform,name:platform==='instagram'?'@'+IG:'Steady Hands Operations',linked:true,readable:false,reauth:false,reason:e instanceof Fault?e.message:'Meta did not return a post list.'}}
     }));
     return {...base,configured:true,accounts};
   }catch{return {...base,configured:false,accounts:[],credential_invalid:true,message:'Meta authorization could not be verified. Check or renew the server token.'}}
