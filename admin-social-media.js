@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id),db=()=>window.steadyHandsCRMClient;
 const name={instagram:'Instagram',facebook:'Facebook'};
 const labels={new:'To follow',followed:'Followed',contacted:'Contacted',skipped:'Skipped'};
-const state={tab:'prospects',platform:'instagram',accounts:[],configured:false,canWrite:false,prospects:[],prospectPage:1,serial:0,mediaCursor:'',mediaNext:'',cursor:'',next:'',post:'',mediaRows:[]};
+const state={tab:'prospects',platform:'instagram',accounts:[],configured:false,provider:'upload-post',readOnly:false,canWrite:false,prospects:[],prospectPage:1,serial:0,mediaCursor:'',mediaNext:'',cursor:'',next:'',post:'',mediaRows:[]};
 const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=String(txt);return e};
 const text=(id,msg)=>{$(id).textContent=msg};
 const icons=()=>window.lucide?.createIcons();
@@ -36,25 +36,25 @@ async function api(body){
 function connection(kind,title,message,setup=false){
  $('socialSetup').dataset.state=kind;text('socialConnectionTitle',title);text('socialStatus',message);
  const toggle=$('socialConfigToggle');
- toggle.hidden=!setup||!state.canWrite;
- toggle.replaceChildren(glyph('key-round'),document.createTextNode(state.configured?'Change API key':'Set up connection'));
- if(!setup||!state.canWrite)$('socialSecret').hidden=true;
+ toggle.hidden=!setup||!state.canWrite||state.readOnly;
+ toggle.replaceChildren(glyph('key-round'),document.createTextNode(state.configured?'Manage setup':'Set up connection'));
+ if(!setup||!state.canWrite||state.readOnly)$('socialSecret').hidden=true;
 }
 async function status(){
  connection('loading','Checking connections','Verifying Instagram and Facebook…');$('socialRefresh').disabled=true;
  try{
- const d=await api({action:'status'});state.configured=d.configured===true;state.canWrite=d.can_write===true;state.accounts=d.accounts||[];
+ const d=await api({action:'status'});state.configured=d.configured===true;state.canWrite=d.can_write===true;state.accounts=d.accounts||[];state.provider=d.provider||'upload-post';state.readOnly=d.read_only===true;
  for(const platform of ['instagram','facebook']){
   const a=state.accounts.find(x=>x.platform===platform),n=$(platform==='instagram'?'socialInstagram':'socialFacebook');
   n.textContent=!state.configured?'Setup required':a?.reauth?'Reconnect required':a?.readable?'Connected':a?.linked?'Check permissions':'Not connected';
   n.dataset.state=a?.readable&&!a.reauth?'good':'warn';
  }
  const available=state.accounts.filter(a=>a.readable&&!a.reauth).length;
- if(!state.configured)connection('warn',d.credential_invalid?'API key needs attention':'Activate the integration',state.canWrite?(d.credential_invalid?d.message:'Connect your existing Upload-Post account using its API key.'):'Ask the business owner to activate the integration.',true);
- else if(available===2)connection('good','Both accounts connected','Instagram and Facebook are responding. Manage posts, comments, messages and insights from this workspace.',true);
- else connection('warn',available?'One account connected':'Connection needs attention','Check the account permissions or reconnect in Upload-Post. Your prospect tracker remains available.',true);
+ if(!state.configured)connection('warn',d.credential_invalid?'Connection needs attention':'Activate the integration',state.canWrite?(d.credential_invalid?d.message:'Connect your existing Upload-Post account using its API key.'):'Ask the business owner to activate the integration.',true);
+ else if(available===2)connection('good','Both accounts connected',state.readOnly?'Instagram and Facebook are responding directly through Meta. View posts and available account counts; manage replies and publishing in Business Suite.':'Instagram and Facebook are responding. Manage posts, comments, messages and insights from this workspace.',true);
+ else connection('warn',available?'One account connected':'Connection needs attention','Check the account permissions or reconnect with the provider. Your prospect tracker remains available.',true);
  }catch(e){
- state.configured=false;state.canWrite=false;state.accounts=[];
+ state.configured=false;state.canWrite=false;state.accounts=[];state.readOnly=false;
  for(const k of ['socialInstagram','socialFacebook']){$(k).textContent='Unverified';$(k).dataset.state='warn'}
  connection('warn','Unable to verify',e.message,true);
  }finally{$('socialRefresh').disabled=false;icons()}
@@ -107,13 +107,26 @@ function replyBox(parent,kind,extra,id,max){
 }
 async function loadCommunity(){
  const n=++state.serial, out=$('communityRows');out.replaceChildren();text('communityNotice','Loading '+name[state.platform]+'…');
- if(!state.configured||!active()?.linked||active()?.reauth){text('communityNotice','Connect the selected account first, then refresh.');const card=el('div','sm-thread');card.append(el('strong','','Social account unavailable'),el('p','',state.configured?'Check the account connection in Upload-Post.':'Activate the server connection above to use live social data.'),button(state.configured||!state.canWrite?'Refresh connection':'Show setup',()=>{if(!state.configured&&state.canWrite){$('socialSecret').hidden=false;$('socialSecret').scrollIntoView({block:'nearest',behavior:'smooth'})}else status().then(loadCommunity)}));out.append(card);return}
+ if(!state.configured||!active()?.linked||active()?.reauth){text('communityNotice','Connect the selected account first, then refresh.');const card=el('div','sm-thread');card.append(el('strong','','Social account unavailable'),el('p','',state.configured?'Check the account connection with the provider.':'Activate the server connection above to use live social data.'),button(state.configured||!state.canWrite||state.readOnly?'Refresh connection':'Show setup',()=>{if(!state.configured&&state.canWrite&&!state.readOnly){$('socialSecret').hidden=false;$('socialSecret').scrollIntoView({block:'nearest',behavior:'smooth'})}else status().then(loadCommunity)}));out.append(card);return}
  try{
+ if(state.readOnly&&['comments','inbox'].includes(state.tab)){
+   text('communityNotice','Direct Meta connection is read-only. Reply to comments and messages in Meta Business Suite.');
+   out.append(link('https://business.facebook.com/latest/inbox?business_id=1411939317716193&asset_id=1439095632612436','Open Meta Business Suite'));return;
+ }
+ if(state.tab==='posts'){
+   const d=await request('media',{cursor:state.mediaCursor});if(!validRun(n))return;
+   text('communityNotice',d.rows.length+' posts on this page');
+   for(const m of d.rows){const row=el('article','sm-thread');row.append(el('small','sm-subtle',date(m.timestamp||m.created_time)),el('p','',m.caption||m.message||m.text||'Media post'));
+    try{const u=new URL(m.permalink||m.permalink_url||'');if(u.protocol==='https:'&&['www.instagram.com','instagram.com','www.facebook.com','facebook.com','fb.watch'].includes(u.hostname)&&!u.username&&!u.password)row.append(link(u.href,'Open post'))}catch{}
+    out.append(row)}
+   if(!d.rows.length)out.append(el('p','mk-empty','No posts returned by the account.'));
+   paginate(out,state.mediaCursor,nextCursor(d),c=>{state.mediaCursor=c;loadCommunity()});return;
+ }
  if(state.tab==='analytics'){
    const d=await request('analytics');if(!validRun(n))return;
-   const names={followers:'Followers',reach:'Reach',views:'Views',impressions:'Impressions',profileViews:state.platform==='instagram'?'Accounts engaged':'Profile views',likes:'Likes',comments:'Comments',shares:'Shares',saves:'Saves'};
+   const names={followers:'Followers',reach:'Reach',views:'Views',impressions:'Impressions',profileViews:state.platform==='instagram'?'Accounts engaged':'Profile views',likes:'Likes',comments:'Comments',shares:'Shares',saves:'Saves',posts:'Posts',pageLikes:'Page likes'};
    const grid=el('div','sm-metrics');for(const [k,v] of Object.entries(d.metrics||{}))grid.append(metric(names[k]||k,Number(v).toLocaleString()));
-   out.append(grid);text('communityNotice',grid.childElementCount?'Provider-reported metrics'+(d.days?' · Last '+d.days+' days':' · Provider reporting period'):'No metrics available for this account.');
+   out.append(grid);text('communityNotice',grid.childElementCount?(d.snapshot?'Current account counts · Meta':'Provider-reported metrics'+(d.days?' · Last '+d.days+' days':' · Provider reporting period')):'No metrics available for this account.');
  }else if(state.tab==='inbox'){
    const d=await request('inbox',{cursor:state.cursor});if(!validRun(n))return;
    text('communityNotice',d.rows.length+' conversations on this page'+(d.skipped?' · '+d.skipped+' conversation(s) temporarily unavailable':'')+'. Text replies are available to the owner for verified recent inbound messages.');
@@ -149,11 +162,11 @@ function setTab(tab,platform=state.platform){
  state.serial++;state.tab=tab;state.platform=platform;state.mediaCursor='';state.cursor='';state.post='';
  for(const b of document.querySelectorAll('[data-social-tab]'))b.setAttribute('aria-pressed',String(b.dataset.socialTab===tab));
  $('socialProspects').hidden=tab!=='prospects';$('socialCommunity').hidden=tab==='prospects';for(const b of document.querySelectorAll('[data-community-network]'))b.setAttribute('aria-pressed',String(b.dataset.communityNetwork===platform));
- if(tab!=='prospects'){text('socialCommunityTitle',{comments:'Comments',inbox:'Inbox',analytics:'Analytics'}[tab]);text('socialCommunitySub',{comments:'Read and reply to comments on your business posts.',inbox:'Read your latest conversations and respond to recent inbound messages.',analytics:'View available account metrics from the connected platform.'}[tab]);loadCommunity()}
+ if(tab!=='prospects'){text('socialCommunityTitle',{posts:'Posts',comments:'Comments',inbox:'Inbox',analytics:'Analytics'}[tab]);text('socialCommunitySub',{posts:'View published business posts.',comments:'Read and reply to comments on your business posts.',inbox:'Read your latest conversations and respond to recent inbound messages.',analytics:'View available account metrics from the connected platform.'}[tab]);loadCommunity()}
 }
 function init(){
  for(const b of document.querySelectorAll('[data-social-tab]'))b.onclick=()=>setTab(b.dataset.socialTab);
- for(const b of document.querySelectorAll('[data-network]'))b.onclick=()=>setTab('comments',b.dataset.network);
+ for(const b of document.querySelectorAll('[data-network]'))b.onclick=()=>setTab(state.readOnly?'posts':'comments',b.dataset.network);
  for(const id of ['prospectSearch','prospectFilter','prospectStatus','prospectCategoryFilter'])$(id).addEventListener(id==='prospectSearch'?'input':'change',()=>{state.prospectPage=1;renderProspects()});
  $('prospectClear').onclick=()=>{for(const id of ['prospectSearch','prospectFilter','prospectStatus','prospectCategoryFilter'])$(id).value='';state.prospectPage=1;renderProspects()};
  for(const b of document.querySelectorAll('[data-community-network]'))b.onclick=()=>setTab(state.tab,b.dataset.communityNetwork);
@@ -180,7 +193,7 @@ function init(){
  const r=await db().from('admin_social_prospects').insert({platform,handle,name:$('prospectName').value.trim(),category:$('prospectCategory').value.trim()||'Other'}).select().single();if(r.error)throw r.error;
  state.prospects.unshift(r.data);state.prospectPage=1;ev.target.reset();$('socialAdd').hidden=true;renderProspects();text('prospectNotice','Saved @'+handle+'.');
  }catch(e){text('prospectNotice',e.code==='23505'?'This prospect is already saved.':e.message)}finally{b.disabled=false}};
- const applyHash=()=>{const hash=location.hash.slice(1);if(hash==='setup'){if(state.canWrite){$('socialSecret').hidden=false;$('socialSecret').scrollIntoView({block:'nearest'})}}else if(['instagram','facebook'].includes(hash))setTab('comments',hash);else if(['comments','inbox','analytics','prospects'].includes(hash))setTab(hash);};loadProspects();status().then(()=>{applyHash();if(!location.hash&&state.tab!=='prospects')loadCommunity()});window.addEventListener('hashchange',applyHash);icons();
+ const applyHash=()=>{const hash=location.hash.slice(1);if(hash==='setup'){if(state.canWrite&&!state.readOnly){$('socialSecret').hidden=false;$('socialSecret').scrollIntoView({block:'nearest'})}}else if(['instagram','facebook'].includes(hash))setTab(state.readOnly?'posts':'comments',hash);else if(['posts','comments','inbox','analytics','prospects'].includes(hash))setTab(hash);};loadProspects();status().then(()=>{applyHash();if(!location.hash&&state.tab!=='prospects')loadCommunity()});window.addEventListener('hashchange',applyHash);icons();
 }
 if(window.steadyHandsAdminSession)init();else window.addEventListener('steadyhands:admin-ready',init,{once:true});
 })();
